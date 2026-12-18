@@ -270,7 +270,7 @@ chiff, and live scope telemetry explain the increased CPU cost relative to v1.0.
 `celluloid86 --shot` BMPs (with real DSP pre-render for live dual-trace scope
 and calibrated L/R peak LEDs):
 
-- `hero-awe.png` (255,023 B) — AWE / 0000 Amber Aperture
+- `awe-amber-aperture.png` (255,023 B) — AWE / 0000 Amber Aperture
 - `grief-winter-requiem.png` (259,550 B) — GRIEF / 0741 Winter Requiem (OPEN, live scope, modified DNA)
 - `fury-broken-pulse.png` (258,064 B) — FURY / 2937 Broken Pulse (TRI, live audio, octave 3)
 - `triumph-muted-aurora.png` (261,251 B) — TRIUMPH / 3882 Muted Aurora (OPEN, live audio, octave 5, C5)

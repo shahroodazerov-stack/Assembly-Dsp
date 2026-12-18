@@ -12,7 +12,7 @@
 ![dependencies](https://img.shields.io/badge/runtime%20deps-none-e7b567?style=flat-square&labelColor=11151b)
 ![license](https://img.shields.io/badge/license-MIT-e7b567?style=flat-square&labelColor=11151b)
 
-[![CELLULOID 86 — AWE / Amber Aperture](docs/screenshots/hero-awe.png)](docs/screenshots/hero-awe.png)
+[![CELLULOID 86 — AWE / Amber Aperture](docs/screenshots/awe-amber-aperture.png)](docs/screenshots/awe-amber-aperture.png)
 
 </div>
 
@@ -84,7 +84,7 @@ no compositing.
 |---|---|
 | ![GRIEF](docs/screenshots/grief-winter-requiem.png) | ![FURY](docs/screenshots/fury-broken-pulse.png) |
 | **TRIUMPH — 3882 Muted Aurora, live audio + OPEN + upper octave** | **AWE — 0000 Amber Aperture, landing view** |
-| ![TRIUMPH](docs/screenshots/triumph-muted-aurora.png) | ![AWE](docs/screenshots/hero-awe.png) |
+| ![TRIUMPH](docs/screenshots/triumph-muted-aurora.png) | ![AWE](docs/screenshots/awe-amber-aperture.png) |
 
 Each feel unifies its accent color across the entire instrument — Play button,
 LED rotary knob arcs, dual-trace stereo oscilloscope, calibrated L/R meters,

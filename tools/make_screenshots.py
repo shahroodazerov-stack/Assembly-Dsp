@@ -21,7 +21,7 @@ OUT = ROOT / "docs" / "screenshots"
 
 SHOTS = [
     (
-        "hero-awe.png",
+        "awe-amber-aperture.png",
         ["--preset", "0", "--tick", "4"],
         "AWE / 0000 Amber Aperture — default landing view with stereo harmonic preview.",
     ),
