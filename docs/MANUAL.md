@@ -1,0 +1,294 @@
+# CELLULOID 86 Manual
+
+## 1. Build
+
+```bash
+make            # produces build/celluloid86
+make clean      # removes build/
+make check      # QA harness (see docs/TESTING.md)
+make render     # 8 s preview -> build/preview.wav (preset 173, C4)
+```
+
+Build requirements: GNU `as`, GNU `ld`, `make`, and Linux x86-64. The default
+Makefile recipe is simply:
+
+```bash
+as --64 -Iinclude -o build/<name>.o src/<name>.s     # for 9 modules
+ld -z noexecstack --build-id=none -s -o build/celluloid86 build/*.o
+```
+
+No C compiler, libc headers, Python, fonts, or network access are needed.
+`build/celluloid86` is a 365,264-byte static stripped ELF with no dynamic
+section.
+
+To install manually:
+
+```bash
+install -Dm755 build/celluloid86 ~/.local/bin/celluloid86
+```
+
+## 2. Running the instrument
+
+```bash
+./build/celluloid86            # same as --ui
+./build/celluloid86 --ui
+```
+
+The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
+`Celluloid86`) on the local display from `DISPLAY`.
+
+### Display requirements and troubleshooting
+
+- The client connects directly to `/tmp/.X11-unix/X<N>` for display `:N`. Formats
+  accepted: `:0`, `:99`, `:0.0`, `unix:99`.
+- 24-bit TrueColor is required (the default on Xorg/Xvfb 24-bit screens).
+- If startup prints a connect or display error:
+  - Verify `DISPLAY` is set and the X server is running.
+  - If your desktop uses Xauthority cookies, the raw client cannot send them.
+    Run inside Xvfb/Xephyr instead, or allow local-user access with `xhost`
+    (for example `xhost +SI:localuser:$USER`).
+  - Launching on a headless machine: `Xvfb :99 -screen 0 1280x800x24 &` then
+    `DISPLAY=:99 ./build/celluloid86 --ui`.
+- TCP/remote displays are not supported.
+
+### Controls
+
+| Input | Result |
+|---|---|
+| <kbd>←</kbd> / <kbd>→</kbd> | Previous / next cue inside the selected feel (wraps) |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16); selects that feel's first cue |
+| <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
+| <kbd>Z</kbd> / <kbd>X</kbd> | Octave down / up (2..6); repeats the current key on the new octave if held |
+| <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave; starts audition |
+| Mouse click | Feel rows, cue rows, prev/next, Play pill, octave −/+, piano keys |
+| <kbd>Esc</kbd> / <kbd>Q</kbd> | Quit; stops audio and closes the display |
+
+The keyboard's C labels reflect the selected octave (for example C4/C5 at
+octave 4, C5/C6 at octave 5). Note numbers are MIDI: `note = (octave+1)*12 +
+semitone`, so octave 4 starts at MIDI 60 (C4).
+
+The top-right status pill shows:
+
+- **LIVE AUDIO** — the `aplay` backend is connected and PCM is flowing.
+- **WAV EXPORT READY** — no audio backend is attached; the UI still works for
+  browsing and note selection. Render with `--render` to write audio.
+
+The Play pill reads **AUDITION · SPACE** while stopped and **NOW PLAYING** while
+auditioning (including during the release tail).
+
+### Live audio backend
+
+`--ui` needs `aplay` from `alsa-utils` for speakers:
+
+```bash
+# normal path: aplay found in /usr/bin, /bin, or /usr/local/bin
+./build/celluloid86 --ui
+
+# explicit player (any executable that reads raw S16_LE 48 kHz stereo from stdin)
+CELLULOID_APLAY=/path/to/player ./build/celluloid86 --ui
+```
+
+The child command line is:
+
+```
+aplay -q -t raw -f S16_LE -r 48000 -c 2
+```
+
+If no player exists or `execve` fails, the UI stays responsive and shows the
+WAV export badge. Use the CLI to render audio in that case. When playing stops,
+the release/reverb tail is allowed to drain before the backend is closed.
+
+## 3. CLI reference
+
+```
+celluloid86 [--ui]
+celluloid86 --shot FILE.bmp [--preset N | --category C --track T]
+            [--note N] [--octave O] [--tick N] [--playing] [--audio-live]
+celluloid86 --list [--category C] [--limit N]
+celluloid86 --show N
+celluloid86 --render FILE.wav [--preset N | --category C --track T]
+            [--note N] [--velocity V] [--duration SEC] [--gate-ms MS]
+celluloid86 --bench [--preset N] [--seconds S]
+celluloid86 --version | --help
+```
+
+Options can be given in any order after the mode flag. With no arguments the
+program launches `--ui`. Invalid options, missing values, or out-of-range
+numbers print an error to stderr and exit with status **2**.
+
+### Common options
+
+| Option | Range | Default | Notes |
+|---|---|---|---|
+| `--preset N` | 0..4095 | 0 | Absolute cue index = `feel*256 + cue_in_feel` |
+| `--category C` | 0..15 | – | Selects a feel; with `--track`, sets cue `C*256 + T` |
+| `--track T` | 0..255 | – | Requires `--category`; overrides `--preset` |
+| `--note N` | 0..127 | 60 (C4) | MIDI note for render/bench/shot; default bench note is 60 |
+| `--velocity V` | 1..127 | 110 | Render velocity |
+| `--duration SEC` | 0.05..60 s | 6.0 | Render length; decimals accepted (`8`, `8.5`, `0.250`) |
+| `--gate-ms MS` | 1..duration | 70 % of duration | Note-off time within the render |
+| `--octave O` | 2..6 | 4 | Shot keyboard base octave |
+| `--tick N` | 0..1,000,000 | 0 | Shot visualizer animation phase |
+| `--seconds S` | 1..60 | 5 | Benchmark duration |
+| `--limit N` | 1..4096 | all | With `--list`; defaults to 256 when `--category` is set |
+
+### `--list`
+
+```bash
+./build/celluloid86 --list                 # header + 4096 lines
+./build/celluloid86 --list --category 2    # 256 lines for GRIEF
+./build/celluloid86 --list --limit 8       # first 8 cues
+```
+
+Line format:
+
+```
+INDEX | FEEL | NAME | SCENE — SONIC TEXTURE.
+```
+
+`--list` is fast (~20 ms for all 4,096 lines) and is the input consumed by
+`tools/verify_presets.py`.
+
+### `--show N`
+
+Prints name, feel + subtitle, full description, the eight macro values, engine
+and oscillator settings, filter, envelope/LFO, glide, and FX sends. Example:
+
+```
+Preset 1413
+Name:    Secret Echo
+Feel:    HOPE - resolve, first light, repair
+Scene:   Planting saplings along the street that burned last summer — brass swell lifting the whole horizon.
+...
+```
+
+### `--render FILE.wav`
+
+Renders one note through the full synth engine to a 48 kHz, stereo, 16-bit PCM
+WAV with a standard 44-byte RIFF/WAVE header. The note is held until `gate_ms`
+(default 70 % of duration) and then released into the FX tail.
+
+```bash
+# AWE felt piano in C4 for 8 seconds
+./build/celluloid86 --render awe.wav --preset 0 --note 60 --duration 8
+
+# GRIEF cue 17 in A3 for 6.5 seconds, velocity 100
+./build/celluloid86 --render grief.wav --category 2 --track 17 --note 57 \
+  --velocity 100 --duration 6.5
+
+# Short 1.2 s hit with gate at 0.4 s
+./build/celluloid86 --render hit.wav --preset 4095 --note 48 \
+  --duration 1.2 --gate-ms 400
+```
+
+A confirmation line with frames and path is printed to stdout. The renderer
+streams 2048-frame blocks, so file size does not affect RAM use.
+
+### `--shot FILE.bmp`
+
+Renders a deterministic 1280×800 UI frame directly from the assembly renderer
+to a top-down 32-bit BMP (4,096,054 bytes). Useful for docs, CI pixel checks,
+and previewing states without X11.
+
+```bash
+./build/celluloid86 --shot cover.bmp
+./build/celluloid86 --shot fury.bmp --preset 2937 --playing --audio-live \
+  --note 57 --octave 3 --tick 17
+```
+
+State mapping: `--preset` (or `--category` + `--track`) selects the cue and
+focuses its feel; `--playing` sets the audition state; `--audio-live` shows the
+live-audio pill; `--note` highlights a key on the current octave; `--tick` sets
+the visualizer phase. `UI_LIST_SCROLL` scrolls so the active cue sits roughly in
+the middle of the 8-row cue shelf.
+
+### `--bench`
+
+```bash
+./build/celluloid86 --bench --preset 173 --seconds 5
+```
+
+Output example:
+
+```
+CELLULOID 86 benchmark
+preset: 173
+frames: 240000 (5 s at 48 kHz)
+wall:   29.490 ms
+speed:  169.54x realtime
+maxrss: 352 kB
+```
+
+`maxrss` is the process's `VmHWM` peak resident set from `/proc/self/status`
+(falling back to `getrusage` where `/proc` is unavailable). See
+`docs/TESTING.md` for 16-voice and full-library measurements.
+
+### `--version` and `--help`
+
+`--version` prints `CELLULOID 86 1.0.0 - feel-first film score synthesizer |
+4096 presets | pure x86-64 assembly` and the preset count. `--help` prints the
+complete usage summary shown in section 3.
+
+## 4. Output formats
+
+### WAV
+
+| Field | Value |
+|---|---|
+| Container | RIFF/WAVE |
+| Format tag | 1 (PCM) |
+| Channels | 2 (stereo) |
+| Sample rate | 48,000 Hz |
+| Bit depth | 16-bit signed LE |
+| Byte rate | 192,000 B/s |
+| Block align | 4 bytes |
+| Data size | `frames × 4` |
+| Total frames | `duration_ms × 48` |
+
+The generated WAV always has exact sizes; `tools/verify_wav.py` checks the RIFF
+chunk lengths, format, peak, RMS, DC, stereo correlation, clipping, silence,
+centroid, and tail decay.
+
+### BMP
+
+| Field | Value |
+|---|---|
+| Size | 1280 × 800 |
+| Pixel format | 32 bpp BI_RGB |
+| Height field | −800 (top-down rows) |
+| File size | 4,096,054 bytes |
+| Pixel order in memory | B, G, R, 0 (matches X11 `PutImage`) |
+
+## 5. Environment variables
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `DISPLAY` | `x11.s` | Local X display (`:N`, `:N.S`, `unix:N`) |
+| `CELLULOID_APLAY` | `audio.s` | Override path to live audio player |
+| `MOCK_APLAY_OUT` | `tests/mock_aplay.sh` | Output file for the QA mock player (test only) |
+
+## 6. Exit codes
+
+| Code | Meaning |
+|---:|---|
+| 0 | Success / normal UI exit |
+| 2 | Usage error, out-of-range option, or file I/O failure |
+| non-zero | Fatal X11 connection/setup failure (reported on stderr) |
+
+## 7. Quick recipes
+
+```bash
+# Find every FURY cue mentioning "organ"
+./build/celluloid86 --list --category 11 | grep -i organ
+
+# Render one cue per feel for a quick personal tour
+for c in $(seq 0 15); do
+  ./build/celluloid86 --render "feel_${c}.wav" --category "$c" --track 0 --duration 5
+done
+
+# Check that the 16-feel tour differs in content
+sha256sum feel_*.wav | awk '{print $1}' | sort -u | wc -l
+
+# Regenerate the docs reel and screenshots (after installing Pillow)
+make docs-assets
+```
