@@ -205,116 +205,97 @@ These checks complement the repeatable harness and were run in the build VM:
 
 Every preset was rendered through the shipped CLI with
 `--render --preset N --note 60 --velocity 110 --duration 1.5 --gate-ms 1050`
-(two workers in parallel, 39 s total), then measured for peak, clipping and
+(four workers in parallel, 224.1 s total), then measured for peak, clipping and
 RMS.
 
 - **4,096 / 4,096** presets rendered; **0 silent, 0 samples at ±32767**.
-- RMS: min −23.94, p5 −22.09, median −18.09, p95 −12.83, max −10.62 dBFS.
-  No preset falls below −48 dBFS; the old quiet outliers (down to −44.4 dBFS)
-  are gone.
-- Peak: min −14.87, median −5.94, max −0.50 dBFS (hottest: preset 1059 at
-  −0.50 dBFS, still 0.50 dB below full scale).
-- Feel medians: −18.9 to −17.4 dBFS across the 16 feels.
-- Texture medians: −21.8 dBFS (warm bass) to −13.5 dBFS (glass bells).
+- RMS: min −28.76, p5 −22.68, median −18.24, p95 −13.82, max −10.86 dBFS.
+- Peak: min −19.51, median −6.17, max −0.54 dBFS (hottest: preset 1059 at
+  −0.54 dBFS; quietest: preset 2680 at −19.51 dBFS peak / −28.76 dBFS RMS).
+- Feel medians: −19.69 to −17.16 dBFS across the 16 feels.
+- Texture medians: −22.37 to −14.85 dBFS across the 16 archetypes.
 
 "Silent" means peak amplitude below 3 LSB; "clipped" means any sample at
-±32767. The limiter and soft-knee clipper keep even the hottest hybrid hits
-and 16-voice chords below full scale.
+±32767.
 
 ### Quality-lab sweep, chords and edge cases
 
-`python3 tools/quality_lab.py --sweep --duration 3.0` renders 31 cues (one
-or two per feel, all 16 feels covered, including DREAD 0373 and MIRTH 3328)
-and analyzes each with the full metric set. The sweep hard-fails analyzer
-failures plus a gate-delta ratio above 2.5 by default: **31/31 pass**
+`python3 tools/quality_lab.py --sweep` (31 cues, all 16 feels): **31/31 pass**
 (0 failures). Aggregate:
 
 | Metric | Min | Median | Max |
 |---|---:|---:|---:|
-| Peak | −14.06 dBFS | −6.36 dBFS | −0.75 dBFS |
-| RMS | −23.87 dBFS | −18.56 dBFS | −14.49 dBFS |
-| Crest | 9.11 dB | 11.94 dB | 18.05 dB |
-| Spectral centroid | 152.6 Hz | 418.0 Hz | 1535.0 Hz |
-| Stereo width | 0.03 | 0.50 | 0.85 |
-| L/R correlation | 0.15 | 0.50 | 0.97 |
-| Gate delta ratio | 0.54 | 0.93 | 1.21 |
-| Release slope | −38.42 dB/s | −19.12 dB/s | +2.63 dB/s |
-| Inharmonic content | −42.91 dB | −17.73 dB | −5.47 dB |
+| Peak | −14.20 dBFS | −7.04 dBFS | −1.01 dBFS |
+| RMS | −22.94 dBFS | −19.88 dBFS | −14.80 dBFS |
+| Crest | 7.18 dB | 12.28 dB | 18.15 dB |
+| Spectral centroid | 137.7 Hz | 412.2 Hz | 1902.8 Hz |
+| Stereo width | 0.02 | 0.38 | 1.07 |
+| L/R correlation | −0.07 | +0.62 | +0.98 |
+| Gate delta ratio | 0.54 | 0.97 | 2.30 |
+| Release slope | −58.37 dB/s | −22.55 dB/s | −0.56 dB/s |
+| Inharmonic content | −43.69 dB | −19.45 dB | −8.04 dB |
 
-The widest cue (preset 1290) has correlation 0.15 but folds to mono with only
-−2.42 dB loss, so mono compatibility is preserved. Chord renders (8 s,
-`--notes`, velocity 110, 70 % gate) on presets 0, 2937 and 4095 (16 notes
-each) and 1578 (9 notes) all pass `verify_wav.py`: peaks −0.38, −0.44, −0.39
-and −0.48 dBFS, 0 samples at ±32767. The CLI rejects with status 2: invalid
-chord syntax (`--notes 60,abc`), duplicate pitches (`--notes 60,60`),
-out-of-range `--strum-ms 1001`, `--strum-ms` without `--notes`, and any chord
-whose final onset + `--gate-ms` would not finish inside `--duration`. Valid
-strummed chords (`--notes 60,64,67 --strum-ms 200 --gate-ms 1000 --duration 3`
-and `--strum-ms 1000 --gate-ms 1000 --duration 5`) render and pass
-`verify_wav.py` (peaks −0.74 and −0.90 dBFS, tails −44.2 and −52.3 dBFS).
-Single-note edge renders (note 0 velocity 1, note 127 velocity 127, 0.05 s
-duration) exit 0 with valid RIFF headers (their extreme quietness or short
-truncated tails fall outside the default `verify_wav.py` thresholds).
+Preset 3308 (`Velvet Reverie`, Arp Pulse) has gate-delta 2.30 from its rhythmic
+gate pulse (still below the 2.5 hard limit). 16-note chords (4 s, `--notes`,
+notes 36..83) on presets 0, 2937, 4095, and 1578 all pass cleanly with 0
+samples at ±32767: peaks −0.39, −0.46, −0.34, −0.42 dBFS; RMS −11.16, −12.26,
+−12.59, −11.86 dBFS. Voicing and live-macro renders on preset 0 also pass with
+0 clips (single −2.60 dBFS, open −0.71 dBFS, macros −1.45 dBFS).
 
 ### Polyphony and speed
 
-`--bench --preset N --seconds 3` (single voice) and full CLI 16-note chord
-renders (10 s, notes 36..84, wall time including WAV writing):
+Uncontended `--bench --preset N --seconds 3` (single voice) and 5 s 16-note
+chord renders (notes 36..83, wall time including WAV write):
 
-| Voices | Presets tested | Speed | Result |
-|---:|---|---:|---|
-| 1 | 0, 173, 741, 2937, 4062 | ≈ 75–110× realtime | clean, no clipping |
-| 16 | 0, 777, 1413, 3072, 3880 | ≈ 16–24× realtime | clean, soft-limited |
+| Voices | Presets tested | Speed | Max RSS |
+|---:|---|---:|---:|
+| 1 | 0, 173, 741, 2937, 4062 | **30.16–33.79× realtime** | 548–616 kB |
+| 16 | 0, 2937, 4095 | **7.50–8.90× realtime** | — |
 
-Example bench (`--preset 173 --seconds 5`): wall 52.651 ms, 94.96× realtime,
-maxrss 384 kB. At realtime, one voice uses roughly 1 % of one CPU core and
-16 voices use about 4–6 % on the shared 2-vCPU test VM; speeds vary with VM
-load. UI redraw CPU is not included in this figure. Cutoff modulation targets
-are computed at control rate and linearly interpolated every sample; the added
-voice features and stereo FX reduce single-voice speed by roughly 40 % (old
-engine: 143–180× single, 20–28× 16-voice) in exchange for the realism upgrades.
+At realtime, one voice uses roughly **3 %** of one CPU core and 16 voices use
+roughly **11–13 %**. The v2.0 stereo shimmer, stereo air shelf, doubled dynamic
+ping-pong delay, dynamic pre-delay, moving stereo vowel formants, breath-jet
+chiff, and live scope telemetry explain the increased CPU cost relative to v1.0.
 
 ### Memory
 
-- `size -A`: `.text` 40,722 B; `.rodata` 340,572 B; `.data` 328 B; `.bss`
-  496,680 B.
-- ELF file: 386,384 bytes.
-- `--bench` (VmHWM, presets 0, 173, 741, 2937, 4062): 384–456 KB.
-- Live X11 UI RSS was not re-measured for this build because the sandbox has
-  no Xvfb/xdotool (previous build: 468 KB idle, ≈670 KB auditioning).
+- `size -A`: `.text` 51,429 B; `.rodata` 385,968 B; `.data` 328 B; `.bss`
+  668,728 B.
+- ELF file: **444,064 bytes**.
+- `--bench` (VmHWM, uncontended): **548–616 KB**.
 
 ### Documentation assets
 
 `docs/screenshots/*.png` are produced by `tools/make_screenshots.py` from
-`celluloid86 --shot` BMPs using its own standard-library BMP→PNG encoder (no
-Pillow). `docs/audio/*.wav` are produced by `tools/make_demo_reel.py`: the
-three feature cues are raw `--render` output (01: 8.00 s, peak −2.01 dBFS,
-RMS −18.38 dBFS; 02: 8.50 s, peak −8.54 dBFS, RMS −22.58 dBFS; 03: 9.00 s,
-peak −1.92 dBFS, RMS −19.77 dBFS); the 16-feel reel voices each cue as a chord
-via `--notes` + `--strum-ms`, mixes in float with 0.55 s equal-power
-crossfades, RMS-trims and safety-trims the final mix to −1 dBFS. Verified
-result: 86.75 s, 16,656,044 bytes, peak −6.38 dBFS, RMS −20.82 dBFS,
-correlation +0.50, 0 clipped samples, final 50 ms digital silence (−999 dBFS).
-All four WAVs pass `tools/verify_wav.py` and `tools/quality_lab.py`. The four
-README screenshots were regenerated from the final build (hero 166,465 B,
-grief 164,124 B, fury 161,635 B, triumph 174,441 B); hero and grief were
-opened and visually reviewed, fury and triumph were checked for size and
-structure only.
+`celluloid86 --shot` BMPs (with real DSP pre-render for live dual-trace scope
+and calibrated L/R peak LEDs):
+
+- `hero-awe.png` (255,023 B) — AWE / 0000 Amber Aperture
+- `grief-winter-requiem.png` (259,550 B) — GRIEF / 0741 Winter Requiem (OPEN, live scope, modified DNA)
+- `fury-broken-pulse.png` (258,064 B) — FURY / 2937 Broken Pulse (TRI, live audio, octave 3)
+- `triumph-muted-aurora.png` (261,251 B) — TRIUMPH / 3882 Muted Aurora (OPEN, live audio, octave 5, C5)
+
+All four screenshots were opened and visually inspected.
+
+`docs/audio/*.wav` are produced by `tools/make_demo_reel.py` and pass
+`tools/verify_wav.py`:
+
+- `celluloid86-16-feels-reel.wav`: 86.75 s, 16,656,044 B, peak −6.27 dBFS,
+  RMS −20.84 dBFS, correlation +0.634, 0 clipped, tail −999.0 dBFS.
+- `01-amber-aperture.wav`: 8.00 s, 1,536,044 B, peak −2.60 dBFS, RMS −17.91 dBFS, corr +0.843, tail −61.5 dBFS.
+- `02-winter-requiem.wav`: 8.50 s, 1,632,044 B, peak −9.68 dBFS, RMS −22.65 dBFS, corr +0.735, tail −75.9 dBFS.
+- `03-gilded-symphony.wav`: 9.00 s, 1,728,044 B, peak −2.38 dBFS, RMS −21.64 dBFS, corr +0.403, tail −56.7 dBFS.
 
 ## Known verification limits
 
 - **No physical audio device** exists in the build VM. Live playback was
   verified end-to-end through the real fork/pipe/exec path into a mock `aplay`
-  process, and all audio quality checks were done on offline WAVs with digital
-  signal analysis. The realism changes in this revision were evaluated with
-  offline digital analysis only; no listening test was possible here. On a
-  real machine, install `alsa-utils` (`aplay`) and audition.
-- **X11** could not be re-run for this build: the sandbox has no Xvfb or
-  xdotool, so `tests/run_checks.sh --no-x11` skips the 13-step smoke test.
-  `src/x11.s` is unchanged from the previous release, which was verified under
-  Xvfb with xdotool. Auth-cookie desktops and non-Xvfb compositors remain
-  untested; the client supports only unauthenticated local unix-socket
-  displays.
+  process (`tests/mock_aplay.sh`), and audio quality was verified digitally.
+- **X11** was verified under **Xvfb + xdotool** (`make check`: `PASS=45 FAIL=0`,
+  X11 smoke `PASS=13 FAIL=0`), plus a separate Xvfb check covering knob drag,
+  voicing pill click, texture filter key `]`, macro reset key `r`, and
+  `EXPORT WAV` (`celluloid86-0000.wav`, 48 kHz stereo 6.00 s). Auth-cookie
+  desktops and non-Xvfb compositors remain untested.
 - **No MIDI hardware, DAW host, or other OS** was tested; none is supported by
   this release.
 - The `maxrss` figure in `--bench` comes from `/proc/self/status` `VmHWM`

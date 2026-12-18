@@ -47,6 +47,8 @@
 .Lo_strumms:    .asciz "--strum-ms"
 .Lo_seconds:    .asciz "--seconds"
 .Lo_limit:      .asciz "--limit"
+.Lo_voicing:    .asciz "--voicing"
+.Lo_macros:     .asciz "--macros"
 
 .Lerr_unknown:      .asciz "celluloid86: unknown option: "
 .Lerr_bad_value_1:  .asciz "celluloid86: invalid value for "
@@ -62,7 +64,7 @@
 .Lnl:               .asciz "\n"
 .Ldot:              .asciz "."
 
-.Lstr_version:      .asciz "CELLULOID 86 1.0.0 - feel-first film score synthesizer | 4096 presets | pure x86-64 assembly"
+.Lstr_version:      .asciz "CELLULOID 86 2.0.0 - feel-first film score synthesizer | 4096 presets | pure x86-64 assembly"
 .Lstr_ver_presets:  .asciz "presets: "
 .Lstr_list_header:  .asciz "INDEX | FEEL | NAME | SCENE FEEL / SONIC TEXTURE"
 .Lstr_sep1:         .asciz " | "
@@ -132,18 +134,21 @@
 .Lstr_bench_rss:    .asciz "maxrss: "
 .Lstr_kb_nl:        .asciz " kB\n"
 .Lproc_status:      .asciz "/proc/self/status"
+.Lexp_prefix:       .ascii "celluloid86-"
+.Lexp_suffix:       .asciz ".wav"
 
 .Lhelp_text:
     .ascii "CELLULOID 86 - feel-first film score synthesizer (pure x86-64 assembly)\n\n"
     .ascii "USAGE\n"
     .ascii "  celluloid86 [--ui]\n"
     .ascii "  celluloid86 --shot FILE.bmp [--preset N | --category C --track T]\n"
-    .ascii "              [--note N] [--octave O] [--tick N] [--playing] [--audio-live]\n"
+    .ascii "              [--note N] [--octave O] [--tick N] [--voicing V]\n"
+    .ascii "              [--macros M1..M8] [--playing] [--audio-live]\n"
     .ascii "  celluloid86 --list [--category C] [--limit N]\n"
     .ascii "  celluloid86 --show N\n"
     .ascii "  celluloid86 --render FILE.wav [--preset N | --category C --track T]\n"
-    .ascii "              [--note N | --notes LIST] [--strum-ms MS] [--velocity V]\n"
-    .ascii "              [--duration SEC] [--gate-ms MS]\n"
+    .ascii "              [--note N | --notes LIST] [--voicing V] [--macros M1..M8]\n"
+    .ascii "              [--strum-ms MS] [--velocity V] [--duration SEC] [--gate-ms MS]\n"
     .ascii "  celluloid86 --bench [--preset N] [--seconds S]\n"
     .ascii "  celluloid86 --version | --help\n\n"
     .ascii "MODES\n"
@@ -163,6 +168,8 @@
     .ascii "  --note N         MIDI note 0..127 (default 60 = C4)\n"
     .ascii "  --notes LIST     Render a chord: comma-separated MIDI notes 0..127\n"
     .ascii "                   (1..16 notes; overrides --note; notes must be distinct)\n"
+    .ascii "  --voicing V      Chord voicing 0=single, 1=5th, 2=triad, 3=open (default 0)\n"
+    .ascii "  --macros LIST    8 comma-separated signed macro offsets (-100..100)\n"
     .ascii "  --strum-ms MS    Delay between note onsets in ms, 0..1000 (default 0)\n"
     .ascii "  --velocity V     MIDI velocity 1..127 (default 110)\n"
     .ascii "  --duration SEC   Render length in seconds, 0.05..60 (default 6.0)\n"
@@ -178,7 +185,7 @@
     .ascii "EXAMPLES\n"
     .ascii "  celluloid86 --ui\n"
     .ascii "  celluloid86 --render score_cue.wav --category 2 --track 17 --note 57 --duration 8\n"
-    .ascii "  celluloid86 --render chord.wav --preset 4095 --notes 48,55,60,64 --duration 8\n"
+    .ascii "  celluloid86 --render chord.wav --preset 4095 --voicing 3 --note 60 --duration 8\n"
     .ascii "  celluloid86 --render strum.wav --preset 0 --notes 60,64,67 --strum-ms 90\n"
     .ascii "  celluloid86 --shot cover.bmp --preset 173 --playing --audio-live\n"
     .ascii "  celluloid86 --list --category 0 --limit 8\n"
@@ -226,7 +233,7 @@
 /* ================================================================== */
 .section .bss
 .balign 16
-main_ui_ctx:        .space 64
+main_ui_ctx:        .space UI_SIZE
 main_band_buf:      .space UI_BAND_BYTES
 main_block_buf:     .space 8192
 main_name_buf:      .space 64
@@ -235,6 +242,9 @@ main_file_hdr:      .space 64
 main_rusage:        .space 256
 main_status_buf:    .space 4224
 main_notes:         .space 16
+main_opt_macros:    .space 8
+main_exp_path:      .space 48
+main_exp_notes:     .space 8
 
 .balign 8
 main_argv:          .quad 0
@@ -263,6 +273,7 @@ main_opt_notes_count: .long 0
 main_opt_strum_ms:  .long 0
 main_opt_playing:   .long 0
 main_opt_audiolive: .long 0
+main_opt_voicing:   .long 0
 main_v_cur:         .long 0
 main_v_note:        .long 0
 main_v_vel:         .long 0
@@ -770,6 +781,8 @@ main_cli:
     mov DWORD PTR [rip + main_opt_strum_ms], 0
     mov DWORD PTR [rip + main_opt_playing], 0
     mov DWORD PTR [rip + main_opt_audiolive], 0
+    mov DWORD PTR [rip + main_opt_voicing], 0
+    mov QWORD PTR [rip + main_opt_macros], 0
     mov DWORD PTR [rip + main_v_cur], 0
     mov DWORD PTR [rip + main_v_note], 60
     mov DWORD PTR [rip + main_v_vel], 110
@@ -836,6 +849,10 @@ main_cli:
     jnz .A_notes_val
     OPT_IS strumms
     jnz .A_strumms_val
+    OPT_IS voicing
+    jnz .A_voicing_val
+    OPT_IS macros
+    jnz .A_macros_val
 
     /* unknown option */
     lea rdi, [rip + .Lerr_unknown]
@@ -972,6 +989,71 @@ main_cli:
     test eax, eax
     js .Lcli_exit_2
     jmp .Larg_loop
+.A_voicing_val:
+    lea rdi, [rip + main_opt_voicing]
+    call .Ltake_int
+    test eax, eax
+    js .Lcli_exit_2
+    mov eax, DWORD PTR [rip + main_opt_voicing]
+    cmp eax, 3
+    ja .Lrange_error
+    jmp .Larg_loop
+.A_macros_val:
+    mov QWORD PTR [rip + main_cur_opt], rbx
+    cmp r14d, r12d
+    jge .Lmissing_path
+    mov rsi, QWORD PTR [r13 + r14*8]
+    inc r14d
+    /* Parse up to 8 comma-separated signed ints (-100..100) into main_opt_macros */
+    lea rdi, [rip + main_opt_macros]
+    mov QWORD PTR [rdi], 0
+    xor ecx, ecx                    /* macro idx 0..7 */
+.Lmcsv_next:
+    cmp ecx, 8
+    jge .Larg_loop
+    movzx eax, BYTE PTR [rsi]
+    test al, al
+    jz .Larg_loop
+    mov r8d, 1                      /* sign */
+    cmp al, '-'
+    jne .Lmcsv_pos
+    mov r8d, -1
+    inc rsi
+    jmp .Lmcsv_dig
+.Lmcsv_pos:
+    cmp al, '+'
+    jne .Lmcsv_dig
+    inc rsi
+.Lmcsv_dig:
+    xor edx, edx                    /* accum */
+    xor r9d, r9d                    /* digit count */
+.Lmcsv_dl:
+    movzx eax, BYTE PTR [rsi]
+    sub eax, '0'
+    cmp eax, 9
+    ja .Lmcsv_dend
+    imul edx, edx, 10
+    add edx, eax
+    inc r9d
+    inc rsi
+    jmp .Lmcsv_dl
+.Lmcsv_dend:
+    test r9d, r9d
+    jz .Lrange_error
+    imul edx, r8d
+    cmp edx, -100
+    jl .Lrange_error
+    cmp edx, 100
+    jg .Lrange_error
+    mov BYTE PTR [rdi + rcx], dl
+    inc rcx
+    movzx eax, BYTE PTR [rsi]
+    test al, al
+    jz .Larg_loop
+    cmp al, ','
+    jne .Lrange_error
+    inc rsi
+    jmp .Lmcsv_next
 
 .Lmissing_path:
     lea rdi, [rip + .Lerr_missing_1]
@@ -1089,6 +1171,47 @@ main_cli:
     mov DWORD PTR [rip + main_ui_ctx + UI_PLAYING], eax
     mov eax, DWORD PTR [rip + main_opt_audiolive]
     mov DWORD PTR [rip + main_ui_ctx + UI_AUDIO_LIVE], eax
+    mov eax, DWORD PTR [rip + main_opt_voicing]
+    mov DWORD PTR [rip + main_ui_ctx + UI_VOICING], eax
+    mov rax, QWORD PTR [rip + main_opt_macros]
+    mov QWORD PTR [rip + main_ui_ctx + UI_MACROS], rax
+
+    /* If --playing, pre-render real audio so scope & stereo meters show genuine DSP signal */
+    cmp DWORD PTR [rip + main_ui_ctx + UI_PLAYING], 0
+    je .Ls_no_prerender
+    mov edi, DWORD PTR [rip + main_v_cur]
+    call preset_get
+    mov rdi, rax
+    call dsp_init
+    lea rdi, [rip + main_ui_ctx + UI_MACROS]
+    call dsp_set_macros
+    mov edi, DWORD PTR [rip + main_ui_ctx + UI_NOTE]
+    mov esi, DWORD PTR [rip + main_ui_ctx + UI_VOICING]
+    mov edx, DWORD PTR [rip + main_ui_ctx + UI_CATEGORY]
+    lea rcx, [rip + main_exp_notes]
+    call dsp_voicing_notes
+    mov r13d, eax                   /* note count */
+    xor r15d, r15d
+.Ls_pr_on:
+    cmp r15d, r13d
+    jge .Ls_pr_render
+    lea rcx, [rip + main_exp_notes]
+    movzx esi, BYTE PTR [rcx + r15]
+    mov edx, 108
+    call dsp_note_on
+    inc r15d
+    jmp .Ls_pr_on
+.Ls_pr_render:
+    mov r13d, 9                     /* 9 * 2048 = 18,432 frames (~0.38s into note) */
+.Ls_pr_blk:
+    test r13d, r13d
+    jz .Ls_no_prerender
+    lea rdi, [rip + main_block_buf]
+    mov esi, 2048
+    call dsp_render_block
+    dec r13d
+    jmp .Ls_pr_blk
+.Ls_no_prerender:
 
     mov rdi, QWORD PTR [rip + main_opt_shot]
     call io_open_write
@@ -1528,13 +1651,19 @@ main_cli:
     call preset_get
     mov rdi, rax
     call dsp_init
-    /* One event loop renders both single notes and chords.  A single note
-       becomes a one-note list with zero strum. */
+    lea rdi, [rip + main_opt_macros]
+    call dsp_set_macros
+    /* One event loop renders both single notes and chords.  If --notes was
+       not supplied, expand --note using --voicing (0=single, 1..3=chord). */
     cmp DWORD PTR [rip + main_opt_notes_count], 0
     jne .Lrender_events
-    mov eax, DWORD PTR [rip + main_v_note]
-    mov BYTE PTR [rip + main_notes], al
-    mov DWORD PTR [rip + main_opt_notes_count], 1
+    mov edi, DWORD PTR [rip + main_v_note]
+    mov esi, DWORD PTR [rip + main_opt_voicing]
+    mov edx, DWORD PTR [rip + main_v_cur]
+    shr edx, 8
+    lea rcx, [rip + main_notes]
+    call dsp_voicing_notes
+    mov DWORD PTR [rip + main_opt_notes_count], eax
     mov DWORD PTR [rip + main_opt_strum_ms], 0
 .Lrender_events:
     mov eax, DWORD PTR [rip + main_opt_strum_ms]
@@ -1949,5 +2078,241 @@ main_cli:
     pop rbp
     ret
 .size main_cli, .-main_cli
+
+/* ================================================================== */
+/* dsp_voicing_notes(edi=root, esi=voicing 0..3, edx=cat 0..15,       */
+/*                   rcx=out_u8[8]) -> eax=note_count                  */
+/* Dark feels (1,2,7,9,10,11) pick minor 3rds; others major / add9.   */
+/* ================================================================== */
+.globl dsp_voicing_notes
+dsp_voicing_notes:
+    /* clamp root into 12..108 */
+    cmp edi, 12
+    jge .Lvn_r1
+    mov edi, 12
+.Lvn_r1:
+    cmp edi, 108
+    jle .Lvn_r2
+    mov edi, 108
+.Lvn_r2:
+    /* minor mask for cats {1,2,7,9,10,11} = (1<<1)|(1<<2)|(1<<7)|(1<<9)|(1<<10)|(1<<11) = 0x0E86 */
+    and edx, 15
+    mov r8d, 0x0E86
+    bt r8d, edx
+    mov r9d, 4                      /* major 3rd */
+    mov r10d, 14                    /* add9 for open voicing */
+    jnc .Lvn_maj
+    mov r9d, 3                      /* minor 3rd */
+    mov r10d, 15                    /* minor 3rd + oct */
+.Lvn_maj:
+    and esi, 3
+    test esi, esi
+    jnz .Lvn_v1
+    mov BYTE PTR [rcx + 0], dil
+    mov eax, 1
+    ret
+.Lvn_v1:
+    cmp esi, 1
+    jne .Lvn_v2
+    mov BYTE PTR [rcx + 0], dil
+    lea eax, [edi + 7]
+    cmp eax, 120
+    jle .Lvn_v1o
+    mov eax, 120
+.Lvn_v1o:
+    mov BYTE PTR [rcx + 1], al
+    mov eax, 2
+    ret
+.Lvn_v2:
+    cmp esi, 2
+    jne .Lvn_v3
+    mov BYTE PTR [rcx + 0], dil
+    lea eax, [edi + r9d]
+    cmp eax, 120
+    jle .Lvn_v2a
+    mov eax, 120
+.Lvn_v2a:
+    mov BYTE PTR [rcx + 1], al
+    lea eax, [edi + 7]
+    cmp eax, 120
+    jle .Lvn_v2b
+    mov eax, 120
+.Lvn_v2b:
+    mov BYTE PTR [rcx + 2], al
+    mov eax, 3
+    ret
+.Lvn_v3:
+    /* Cinematic Open: [root-12, root, root+7, root+12, root+14/15] */
+    lea eax, [edi - 12]
+    cmp eax, 12
+    jge .Lvn_v3a
+    mov eax, edi
+.Lvn_v3a:
+    mov BYTE PTR [rcx + 0], al
+    mov BYTE PTR [rcx + 1], dil
+    lea eax, [edi + 7]
+    cmp eax, 120
+    jle .Lvn_v3b
+    mov eax, 120
+.Lvn_v3b:
+    mov BYTE PTR [rcx + 2], al
+    lea eax, [edi + r10d]
+    cmp eax, 120
+    jle .Lvn_v3c
+    mov eax, 120
+.Lvn_v3c:
+    mov BYTE PTR [rcx + 3], al
+    mov eax, 4
+    ret
+
+/* ================================================================== */
+/* main_export_cue_wav(edi=preset, esi=note, edx=voicing, rcx=s8[8])  */
+/* Writes ./celluloid86-XXXX.wav (6 s, 48 kHz stereo S16).            */
+/* Returns eax=1 ok, 0 error.                                         */
+/* ================================================================== */
+.globl main_export_cue_wav
+main_export_cue_wav:
+    push rbp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 24
+    mov r12d, edi                   /* preset */
+    mov r13d, esi                   /* note */
+    mov DWORD PTR [rsp + 0], edx    /* voicing */
+    mov QWORD PTR [rsp + 8], rcx    /* macros ptr */
+
+    /* Build filename: celluloid86-XXXX.wav */
+    lea rdi, [rip + main_exp_path]
+    lea rsi, [rip + .Lexp_prefix]
+    mov ecx, 12
+    rep movsb
+    mov eax, r12d
+    mov r8d, 1000
+    xor edx, edx
+    div r8d
+    add al, '0'
+    mov BYTE PTR [rdi], al
+    mov eax, edx
+    mov r8d, 100
+    xor edx, edx
+    div r8d
+    add al, '0'
+    mov BYTE PTR [rdi + 1], al
+    mov eax, edx
+    mov r8d, 10
+    xor edx, edx
+    div r8d
+    add al, '0'
+    mov BYTE PTR [rdi + 2], al
+    add dl, '0'
+    mov BYTE PTR [rdi + 3], dl
+    add rdi, 4
+    lea rsi, [rip + .Lexp_suffix]
+    mov ecx, 5
+    rep movsb
+
+    /* Open file */
+    lea rdi, [rip + main_exp_path]
+    call io_open_write
+    test rax, rax
+    js .Lmx_fail
+    mov r14d, eax                   /* fd */
+
+    /* Write 6 s WAV header (288,000 frames = 1,152,000 bytes) */
+    lea rsi, [rip + .Lwav_template]
+    lea rdi, [rip + main_file_hdr]
+    mov ecx, 44
+    cld
+    rep movsb
+    mov DWORD PTR [rip + main_file_hdr + 4], 1152036
+    mov DWORD PTR [rip + main_file_hdr + 40], 1152000
+    mov edi, r14d
+    lea rsi, [rip + main_file_hdr]
+    mov edx, 44
+    call io_write_all
+    test rax, rax
+    js .Lmx_close_fail
+
+    /* Init DSP with live macros & voicing notes */
+    mov edi, r12d
+    call preset_get
+    mov rdi, rax
+    call dsp_init
+    mov rdi, QWORD PTR [rsp + 8]
+    call dsp_set_macros
+    mov edi, r13d
+    mov esi, DWORD PTR [rsp + 0]
+    mov edx, r12d
+    shr edx, 8
+    lea rcx, [rip + main_exp_notes]
+    call dsp_voicing_notes
+    mov r15d, eax
+    xor ebx, ebx
+.Lmx_on:
+    cmp ebx, r15d
+    jge .Lmx_render
+    lea rcx, [rip + main_exp_notes]
+    movzx esi, BYTE PTR [rcx + rbx]
+    mov edx, 108
+    call dsp_note_on
+    inc ebx
+    jmp .Lmx_on
+
+.Lmx_render:
+    xor ebx, ebx                    /* frames done */
+    mov DWORD PTR [rsp + 16], 0     /* gate_off_sent */
+.Lmx_loop:
+    cmp ebx, 288000
+    jae .Lmx_ok
+    cmp DWORD PTR [rsp + 16], 0
+    jne .Lmx_blk
+    cmp ebx, 201600                 /* 4.2 s gate off -> 1.8 s natural tail */
+    jb .Lmx_blk
+    xor edi, edi
+    call dsp_note_off
+    mov DWORD PTR [rsp + 16], 1
+.Lmx_blk:
+    mov eax, 288000
+    sub eax, ebx
+    cmp eax, 2048
+    jbe .Lmx_go
+    mov eax, 2048
+.Lmx_go:
+    mov r13d, eax
+    lea rdi, [rip + main_block_buf]
+    mov esi, r13d
+    call dsp_render_block
+    mov edi, r14d
+    lea rsi, [rip + main_block_buf]
+    mov edx, r13d
+    shl edx, 2
+    call io_write_all
+    test rax, rax
+    js .Lmx_close_fail
+    add ebx, r13d
+    jmp .Lmx_loop
+
+.Lmx_ok:
+    mov edi, r14d
+    call io_close
+    mov eax, 1
+    jmp .Lmx_ret
+.Lmx_close_fail:
+    mov edi, r14d
+    call io_close
+.Lmx_fail:
+    xor eax, eax
+.Lmx_ret:
+    add rsp, 24
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
 
 .section .note.GNU-stack,"",@progbits

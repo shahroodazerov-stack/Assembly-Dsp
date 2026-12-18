@@ -18,7 +18,7 @@ ld -z noexecstack --build-id=none -s -o build/celluloid86 build/*.o
 ```
 
 No C compiler, libc headers, Python, fonts, or network access are needed.
-`build/celluloid86` is a 386,384-byte static stripped ELF with no dynamic
+`build/celluloid86` is a 444,064-byte static stripped ELF with no dynamic
 section.
 
 To install manually:
@@ -55,13 +55,22 @@ The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
 
 | Input | Result |
 |---|---|
-| <kbd>←</kbd> / <kbd>→</kbd> | Previous / next cue inside the selected feel (wraps) |
-| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16); selects that feel's first cue |
+| <kbd>←</kbd> / <kbd>→</kbd> | Previous / next cue inside the selected feel (respects active texture filter) |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16) |
+| <kbd>[</kbd> / <kbd>]</kbd> | Cycle cue-library texture filter (`ALL TEXTURES` or any of the 16 archetypes) |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Octave down / up (2..6); repeats the current key on the new octave if held |
+| <kbd>V</kbd> | Cycle chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
+| <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
+| <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave; starts audition |
-| Mouse click | Feel rows, cue rows, prev/next, Play pill, octave −/+, piano keys |
+| Drag knob / double-click knob | Adjust live Timbre DNA macro offset (−100..+100) / reset single knob |
+| Mouse click | Feel rows, texture filter arrows, cue cards, `RANDOM`, `EXPORT WAV`, `RESET`, prev/next, Play button, octave −/+, voicing pills, piano keys |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Quit; stops audio and closes the display |
+
+Live Timbre DNA macro tweaks apply immediately without cutting active voices
+or reverb tails, and persist across cue browsing until cleared with <kbd>R</kbd>,
+double-click, or the `RESET` button.
 
 The keyboard's C labels reflect the selected octave (for example C4/C5 at
 octave 4, C5/C6 at octave 5). Note numbers are MIDI: `note = (octave+1)*12 +
@@ -70,10 +79,10 @@ semitone`, so octave 4 starts at MIDI 60 (C4).
 The top-right status pill shows:
 
 - **LIVE AUDIO** — the `aplay` backend is connected and PCM is flowing.
-- **WAV EXPORT READY** — no audio backend is attached; the UI still works for
-  browsing and note selection. Render with `--render` to write audio.
+- **OFFLINE · WAV READY** — no audio backend is attached; the UI still works for
+  browsing, tweaking macros, and exporting WAVs via `EXPORT WAV`, <kbd>P</kbd>, or `--render`.
 
-The Play pill reads **AUDITION · SPACE** while stopped and **NOW PLAYING** while
+The Play button reads **AUDITION** while stopped and **PLAYING** while
 auditioning (including during the release tail).
 
 ### Live audio backend
@@ -103,12 +112,13 @@ the release/reverb tail is allowed to drain before the backend is closed.
 ```
 celluloid86 [--ui]
 celluloid86 --shot FILE.bmp [--preset N | --category C --track T]
-            [--note N] [--octave O] [--tick N] [--playing] [--audio-live]
+            [--note N] [--octave O] [--tick N] [--voicing V]
+            [--macros M1..M8] [--playing] [--audio-live]
 celluloid86 --list [--category C] [--limit N]
 celluloid86 --show N
 celluloid86 --render FILE.wav [--preset N | --category C --track T]
-            [--note N | --notes LIST] [--strum-ms MS] [--velocity V]
-            [--duration SEC] [--gate-ms MS]
+            [--note N | --notes LIST] [--voicing V] [--macros M1..M8]
+            [--strum-ms MS] [--velocity V] [--duration SEC] [--gate-ms MS]
 celluloid86 --bench [--preset N] [--seconds S]
 celluloid86 --version | --help
 ```
@@ -126,6 +136,8 @@ numbers print an error to stderr and exit with status **2**.
 | `--track T` | 0..255 | – | Requires `--category`; overrides `--preset` |
 | `--note N` | 0..127 | 60 (C4) | MIDI note for render/bench/shot; default bench note is 60 |
 | `--notes LIST` | 1..16 notes, each 0..127 | – | Comma-separated chord notes for `--render`; overrides `--note`; pitches must be distinct |
+| `--voicing V` | 0..3 | 0 | Chord voicing: `0` single, `1` 5th, `2` triad (feel-matched major/minor), `3` open chord (expanded from `--note` when `--notes` is omitted) |
+| `--macros LIST` | 8 ints, −100..100 | 0..0 | Comma-separated signed offsets for Warmth, Air, Grit, Width, Motion, Tension, Space, Bloom |
 | `--strum-ms MS` | 0..1000 | 0 | Delay between note onsets in ms; requires `--notes`; each note releases `gate-ms` after its own onset, and the final onset + gate must finish inside `--duration` |
 | `--velocity V` | 1..127 | 110 | Render velocity |
 | `--duration SEC` | 0.05..60 s | 6.0 | Render length; decimals accepted (`8`, `8.5`, `0.250`) |
@@ -244,7 +256,7 @@ maxrss: 384 kB
 
 ### `--version` and `--help`
 
-`--version` prints `CELLULOID 86 1.0.0 - feel-first film score synthesizer |
+`--version` prints `CELLULOID 86 2.0.0 - feel-first film score synthesizer |
 4096 presets | pure x86-64 assembly` and the preset count. `--help` prints the
 complete usage summary shown in section 3.
 

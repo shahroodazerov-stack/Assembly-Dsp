@@ -4,8 +4,8 @@
 Outputs (docs/audio/):
   celluloid86-16-feels-reel.wav  one cue per feel, equal-power crossfaded
   01-amber-aperture.wav          raw single-note render, no post-processing
-  02-ivory-harbor.wav            raw single-note render, no post-processing
-  03-amber-postcard.wav          raw single-note render, no post-processing
+  02-winter-requiem.wav          raw single-note render, no post-processing
+  03-gilded-symphony.wav         raw single-note render, no post-processing
 
 The reel tours the 16 feels with one showcase cue each.  When the CLI supports
 polyphonic rendering (`--notes LIST` and `--strum-ms MS`, detected from
@@ -44,28 +44,28 @@ OUT = ROOT / "docs" / "audio"
 # gate are tuned per archetype so attacks open naturally and releases breathe
 # into the 0.55 s crossfades.
 FEELS = [
-    ("AWE",        "Amber Aperture",        0,    60, (48, 55, 60, 64, 67, 72),     40, 4400, 6.5),
-    ("DREAD",      "Dusk Season",           373,  55, (43, 50, 55, 58),             30, 3800, 5.5),
-    ("GRIEF",      "Ivory Harbor",          741,  52, (40, 47, 52, 55),             35, 4200, 6.0),
-    ("TENDERNESS", "Feral Halo",            768,  64, (52, 56, 59, 64, 68),         45, 3600, 5.5),
-    ("NOSTALGIA",  "Silent Cathedral",      1066, 57, (45, 52, 57, 61, 64),         30, 3900, 5.5),
-    ("HOPE",       "Restless Nocturne",     1315, 67, (60, 64, 67, 72, 76, 79),     75, 4300, 6.5),
-    ("HEROISM",    "Wandering Harbor",      1578, 52, (40, 47, 52, 56, 59, 64),     35, 4200, 6.0),
-    ("SUSPENSE",   "Pale Meridian",         2027, 55, (43, 55, 61),                 25, 3400, 5.0),
-    ("ROMANCE",    "Pale Daybreak",         2133, 57, (45, 52, 57, 61, 64, 69),     40, 3900, 5.5),
-    ("MYSTERY",    "Dusk Halo",             2389, 55, (43, 50, 55, 59),             35, 3800, 5.5),
-    ("SOLITUDE",   "Gentle Reliquary",      2560, 60, (48, 55, 60, 64),            200, 3700, 6.0),
-    ("FURY",       "Cinder Signal",         2937, 45, (40, 45, 52, 57, 61, 64),     15, 4300, 6.0),
-    ("REVERIE",    "Soft Prelude",          3301, 60, (48, 55, 60, 64, 67, 74),     55, 4100, 6.0),
-    ("MIRTH",      "Pale Aurora",           3328, 67, (55, 60, 64, 67, 71, 76),     70, 3200, 5.0),
-    ("REVERENCE",  "Scarlet Constellation", 3669, 48, (36, 43, 48, 52, 55, 60),     45, 4600, 6.5),
-    ("TRIUMPH",    "Amber Postcard",        4095, 60, (36, 48, 55, 60, 64, 67, 72), 12, 3600, 8.0),
+    ("AWE",        "Amber Aperture",     0,    60, (48, 55, 60, 64, 67, 72),     40, 4400, 6.5),
+    ("DREAD",      "Drowned Signal",     373,  55, (43, 50, 55, 58),             30, 3800, 5.5),
+    ("GRIEF",      "Winter Requiem",     741,  52, (40, 47, 52, 55),             35, 4200, 6.0),
+    ("TENDERNESS", "Pearl Keeper",       768,  64, (52, 56, 59, 64, 68),         45, 3600, 5.5),
+    ("NOSTALGIA",  "Fading Compass",     1066, 57, (45, 52, 57, 61, 64),         30, 3900, 5.5),
+    ("HOPE",       "First Tide",         1315, 67, (60, 64, 67, 72, 76, 79),     75, 4300, 6.5),
+    ("HEROISM",    "Iron Choir",         1578, 52, (40, 47, 52, 56, 59, 64),     35, 4200, 6.0),
+    ("SUSPENSE",   "Restless Hourglass", 2027, 55, (43, 55, 61),                 25, 3400, 5.0),
+    ("ROMANCE",    "Quiet Sapphire",     2133, 57, (45, 52, 57, 61, 64, 69),     40, 3900, 5.5),
+    ("MYSTERY",    "Black Vessel",       2389, 55, (43, 50, 55, 59),             35, 3800, 5.5),
+    ("SOLITUDE",   "Silent Passage",     2560, 60, (48, 55, 60, 64),            200, 3700, 6.0),
+    ("FURY",       "Broken Pulse",       2937, 45, (40, 45, 52, 57, 61, 64),     15, 4300, 6.0),
+    ("REVERIE",    "Azure Lullaby",      3301, 60, (48, 55, 60, 64, 67, 74),     55, 4100, 6.0),
+    ("MIRTH",      "Winter Serenade",    3328, 67, (55, 60, 64, 67, 71, 76),     70, 3200, 5.0),
+    ("REVERENCE",  "Crystal Vigil",      3669, 48, (36, 43, 48, 52, 55, 60),     45, 4600, 6.5),
+    ("TRIUMPH",    "Gilded Symphony",    4095, 60, (36, 48, 55, 60, 64, 67, 72), 12, 3600, 8.0),
 ]
 
 FEATURES = [
-    ("01-amber-aperture.wav",  "AWE / 0000 Amber Aperture",  0,    60, 8.0),
-    ("02-ivory-harbor.wav",    "GRIEF / 0741 Ivory Harbor",  741,  55, 8.5),
-    ("03-amber-postcard.wav",  "TRIUMPH / 4095 Amber Postcard", 4095, 60, 9.0),
+    ("01-amber-aperture.wav",  "AWE / 0000 Amber Aperture",        0,    60, 8.0),
+    ("02-winter-requiem.wav",  "GRIEF / 0741 Winter Requiem",      741,  55, 8.5),
+    ("03-gilded-symphony.wav", "TRIUMPH / 4095 Gilded Symphony",   4095, 60, 9.0),
 ]
 
 FS = 48000

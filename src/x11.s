@@ -92,6 +92,11 @@ s_title_audio:
     .long (XK_DOWN << 16)   | 116
     .long (XK_HOME << 16)   | 110
     .long (XK_END << 16)    | 115
+    .long (0x0072 << 16)    | 27      /* r - reset macros */
+    .long (0x0076 << 16)    | 55      /* v - cycle voicing */
+    .long (0x0070 << 16)    | 33      /* p - export WAV */
+    .long (0x005b << 16)    | 34      /* [ - prev texture filter */
+    .long (0x005d << 16)    | 35      /* ] - next texture filter */
     .long 0
 
 /* ================================================================== */
@@ -126,6 +131,8 @@ x11_put_hdr:
     .zero 32
 x11_pollfd:
     .zero 8
+x11_vnotes:
+    .zero 8
 
 .balign 4
 x11_fd:               .zero 4
@@ -147,6 +154,8 @@ x11_backend_ready:    .zero 4
 x11_backend_failed:   .zero 4
 x11_last_preset:      .zero 4
 x11_last_note:        .zero 4
+x11_last_voicing:     .zero 4
+x11_btn_down:         .zero 4
 x11_blocks_since_draw:.zero 4
 
 /* ================================================================== */
@@ -939,6 +948,10 @@ x11_blocks_since_draw:.zero 4
     je .Lp_keypress
     cmp eax, 0x04
     je .Lp_buttonpress
+    cmp eax, 0x05
+    je .Lp_buttonrelease
+    cmp eax, 0x06
+    je .Lp_motion
     cmp eax, 0x0c
     je .Lp_redraw_evt
     cmp eax, 0x11
@@ -978,6 +991,7 @@ x11_blocks_since_draw:.zero 4
 .Lp_buttonpress:
     cmp BYTE PTR [r13 + 1], 1       /* left button */
     jne .Lp_next
+    mov DWORD PTR [rip + x11_btn_down], 1
     mov rdi, r12
     movsx esi, WORD PTR [r13 + 24]  /* event-x */
     movsx edx, WORD PTR [r13 + 26]  /* event-y */
@@ -989,6 +1003,24 @@ x11_blocks_since_draw:.zero 4
 .Lp_after_click:
     cmp DWORD PTR [r12 + UI_NEED_REDRAW], 0
     je .Lp_next
+    mov DWORD PTR [rip + x11_dirty], 1
+    jmp .Lp_next
+
+.Lp_buttonrelease:
+    mov DWORD PTR [rip + x11_btn_down], 0
+    mov rdi, r12
+    call ui_release
+    jmp .Lp_next
+
+.Lp_motion:
+    cmp DWORD PTR [rip + x11_btn_down], 0
+    je .Lp_next
+    mov rdi, r12
+    movsx esi, WORD PTR [r13 + 24]
+    movsx edx, WORD PTR [r13 + 26]
+    call ui_drag
+    test eax, eax
+    jz .Lp_next
     mov DWORD PTR [rip + x11_dirty], 1
     jmp .Lp_next
 
@@ -1051,17 +1083,45 @@ x11_blocks_since_draw:.zero 4
     ret
 
 /* ------------------------------------------------------------------ */
-/* .Lsync_audio() — reconcile UI play state with DSP + live backend.   */
-/* Retriggers on preset/note change; latches gate on; releases all.    */
+/* .Lsync_audio() — reconcile UI play state, macros, voicing, export.  */
 /* ------------------------------------------------------------------ */
 .Lsync_audio:
     push rbx
     push r12
     push r13                        /* aligned */
     lea r12, [rip + x11_ctx]
+
+    /* Handle quick WAV export request from EXPORT WAV button / 'p' key */
+    cmp DWORD PTR [r12 + UI_EXPORT_REQ], 0
+    je .Lsa_no_export
+    mov DWORD PTR [r12 + UI_EXPORT_REQ], 0
+    mov edi, DWORD PTR [r12 + UI_CUR_PRESET]
+    mov esi, DWORD PTR [r12 + UI_NOTE]
+    mov edx, DWORD PTR [r12 + UI_VOICING]
+    lea rcx, [r12 + UI_MACROS]
+    call main_export_cue_wav
+    mov DWORD PTR [r12 + UI_EXPORT_OK], eax
+    mov DWORD PTR [r12 + UI_EXPORT_FLASH], 18
+    /* Restore DSP to current cue if live engine was on */
+    cmp DWORD PTR [rip + x11_gate], 0
+    je .Lsa_exp_mark
+    mov DWORD PTR [rip + x11_last_preset], -1
+.Lsa_exp_mark:
+    mov DWORD PTR [rip + x11_dirty], 1
+.Lsa_no_export:
+
+    /* Handle live macro edits without resetting voices or FX tails */
+    cmp DWORD PTR [r12 + UI_MACROS_DIRTY], 0
+    je .Lsa_no_macros
+    mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0
+    lea rdi, [r12 + UI_MACROS]
+    call dsp_set_macros
+    mov DWORD PTR [rip + x11_dirty], 1
+.Lsa_no_macros:
+
     cmp DWORD PTR [r12 + UI_PLAYING], 0
     je .Lsa_not_playing
-    /* Playing: need trigger if gate off, or cue/note changed. */
+    /* Playing: need trigger if gate off, or cue/note/voicing changed. */
     cmp DWORD PTR [rip + x11_gate], 0
     je .Lsa_trigger
     mov eax, DWORD PTR [r12 + UI_CUR_PRESET]
@@ -1070,6 +1130,9 @@ x11_blocks_since_draw:.zero 4
     mov eax, DWORD PTR [r12 + UI_NOTE]
     cmp eax, DWORD PTR [rip + x11_last_note]
     jne .Lsa_trigger
+    mov eax, DWORD PTR [r12 + UI_VOICING]
+    cmp eax, DWORD PTR [rip + x11_last_voicing]
+    jne .Lsa_trigger
     jmp .Lsa_done
 
 .Lsa_trigger:
@@ -1077,13 +1140,31 @@ x11_blocks_since_draw:.zero 4
     call preset_get
     mov rdi, rax
     call dsp_init
-    mov esi, DWORD PTR [r12 + UI_NOTE]
-    mov edx, 105
+    lea rdi, [r12 + UI_MACROS]
+    call dsp_set_macros
+    mov edi, DWORD PTR [r12 + UI_NOTE]
+    mov esi, DWORD PTR [r12 + UI_VOICING]
+    mov edx, DWORD PTR [r12 + UI_CATEGORY]
+    lea rcx, [rip + x11_vnotes]
+    call dsp_voicing_notes
+    mov r13d, eax                   /* note count */
+    xor ebx, ebx
+.Lsa_vn_loop:
+    cmp ebx, r13d
+    jge .Lsa_vn_done
+    lea rcx, [rip + x11_vnotes]
+    movzx esi, BYTE PTR [rcx + rbx]
+    mov edx, 106
     call dsp_note_on
+    inc ebx
+    jmp .Lsa_vn_loop
+.Lsa_vn_done:
     mov eax, DWORD PTR [r12 + UI_CUR_PRESET]
     mov DWORD PTR [rip + x11_last_preset], eax
     mov eax, DWORD PTR [r12 + UI_NOTE]
     mov DWORD PTR [rip + x11_last_note], eax
+    mov eax, DWORD PTR [r12 + UI_VOICING]
+    mov DWORD PTR [rip + x11_last_voicing], eax
     mov DWORD PTR [rip + x11_gate], 1
     mov DWORD PTR [rip + x11_engine_on], 1
     /* Start live backend lazily on first need; never retry a hard failure. */
@@ -1242,6 +1323,8 @@ x11_run:
     mov DWORD PTR [rip + x11_backend_failed], 0
     mov DWORD PTR [rip + x11_last_preset], -1
     mov DWORD PTR [rip + x11_last_note], -1
+    mov DWORD PTR [rip + x11_last_voicing], -1
+    mov DWORD PTR [rip + x11_btn_down], 0
     mov DWORD PTR [rip + x11_blocks_since_draw], 0
 
     mov rdi, r12
@@ -1266,8 +1349,13 @@ x11_run:
     jmp .Lxr_poll
 .Lxr_to_anim:
     cmp DWORD PTR [r12 + UI_PLAYING], 0
-    je .Lxr_to_idle
+    je .Lxr_to_flash
     mov edi, 40
+    jmp .Lxr_poll
+.Lxr_to_flash:
+    cmp DWORD PTR [r12 + UI_EXPORT_FLASH], 0
+    jle .Lxr_to_idle
+    mov edi, 80
     jmp .Lxr_poll
 .Lxr_to_idle:
     mov edi, 250
@@ -1279,6 +1367,13 @@ x11_run:
     js .Lxr_fatal
     call .Lsync_audio
     call .Laudio_step
+    /* Count down WAV export toast */
+    cmp DWORD PTR [r12 + UI_EXPORT_FLASH], 0
+    jle .Lxr_no_flash
+    dec DWORD PTR [r12 + UI_EXPORT_FLASH]
+    jnz .Lxr_no_flash
+    mov DWORD PTR [rip + x11_dirty], 1
+.Lxr_no_flash:
     cmp DWORD PTR [rip + x11_title_dirty], 0
     je .Lxr_no_title
     call .Lupdate_title

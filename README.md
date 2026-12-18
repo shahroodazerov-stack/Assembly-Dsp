@@ -6,7 +6,7 @@
 **4,096 cues in 16 feelings. Every line of runtime code is pure x86-64 assembly.**
 
 ![x86-64](https://img.shields.io/badge/x86--64-pure%20assembly-e7b567?style=flat-square&labelColor=11151b)
-![binary](https://img.shields.io/badge/binary-377%20KB-e7b567?style=flat-square&labelColor=11151b)
+![binary](https://img.shields.io/badge/binary-434%20KB-e7b567?style=flat-square&labelColor=11151b)
 ![presets](https://img.shields.io/badge/presets-4%2C096-e7b567?style=flat-square&labelColor=11151b)
 ![feels](https://img.shields.io/badge/feels-16-e7b567?style=flat-square&labelColor=11151b)
 ![dependencies](https://img.shields.io/badge/runtime%20deps-none-e7b567?style=flat-square&labelColor=11151b)
@@ -17,7 +17,7 @@
 </div>
 
 CELLULOID 86 is a complete software film-score synthesizer that fits in a single
-377 KB Linux ELF binary. There is no libc, no framework, no dynamic linker, no
+434 KiB Linux ELF binary (`444,064` bytes). There is no libc, no framework, no dynamic linker, no
 VST host, no Electron shell, and no C. The DSP engine, the 4,096-cue preset library,
 the software UI renderer, the font raster data, the X11 protocol client, the WAV
 writer, and the CLI are all written in GNU x86-64 assembly.
@@ -25,7 +25,7 @@ writer, and the CLI are all written in GNU x86-64 assembly.
 It is organized the way a film composer thinks: **by the feeling of the scene**,
 not by oscillator type. Choose a feel, read the scene, pick the cue, hit
 <kbd>Space</kbd>. Every cue is a complete sonic answer: a scene moment, a
-specific texture, a tuned synth patch, and eight timbre-DNA macros.
+specific texture, a tuned synth patch, and eight live timbre-DNA macros.
 
 ---
 
@@ -40,13 +40,13 @@ the shipped presets.
 |---|---|---|
 | [**celluloid86-16-feels-reel.wav**](docs/audio/celluloid86-16-feels-reel.wav) | 86.75 s | The full tour: AWE → TRIUMPH, one chord-voiced cue per feel |
 | [01-amber-aperture.wav](docs/audio/01-amber-aperture.wav) | 8.00 s | AWE / 0000 Amber Aperture — raw single-note render |
-| [02-ivory-harbor.wav](docs/audio/02-ivory-harbor.wav) | 8.50 s | GRIEF / 0741 Ivory Harbor — raw single-note render |
-| [03-amber-postcard.wav](docs/audio/03-amber-postcard.wav) | 9.00 s | TRIUMPH / 4095 Amber Postcard — raw single-note render |
+| [02-winter-requiem.wav](docs/audio/02-winter-requiem.wav) | 8.50 s | GRIEF / 0741 Winter Requiem — raw single-note render |
+| [03-gilded-symphony.wav](docs/audio/03-gilded-symphony.wav) | 9.00 s | TRIUMPH / 4095 Gilded Symphony — raw single-note render |
 
-All files are 48 kHz stereo 16-bit PCM WAV. The reel peaks at −6.38 dBFS, averages
-−20.82 dBFS RMS, has stereo correlation +0.50, and has zero clipped samples.
-The three feature cues are raw single-note `--render` output with no
-post-processing.
+All files are 48 kHz stereo 16-bit PCM WAV. The reel peaks at −6.27 dBFS, averages
+−20.84 dBFS RMS, has stereo correlation +0.634, and has zero clipped samples
+(final 50 ms digital silence). The three feature cues are raw single-note
+`--render` output with no post-processing.
 
 <details>
 <summary><b>Reel timeline (16 feels)</b></summary>
@@ -54,21 +54,21 @@ post-processing.
 | Start | Feel | Cue | ID |
 |---:|---|---|---:|
 | 00:00.00 | AWE | Amber Aperture | 0000 |
-| 00:05.95 | DREAD | Dusk Season | 0373 |
-| 00:10.90 | GRIEF | Ivory Harbor | 0741 |
-| 00:16.35 | TENDERNESS | Feral Halo | 0768 |
-| 00:21.30 | NOSTALGIA | Silent Cathedral | 1066 |
-| 00:26.25 | HOPE | Restless Nocturne | 1315 |
-| 00:32.20 | HEROISM | Wandering Harbor | 1578 |
-| 00:37.65 | SUSPENSE | Pale Meridian | 2027 |
-| 00:42.10 | ROMANCE | Pale Daybreak | 2133 |
-| 00:47.05 | MYSTERY | Dusk Halo | 2389 |
-| 00:52.00 | SOLITUDE | Gentle Reliquary | 2560 |
-| 00:57.45 | FURY | Cinder Signal | 2937 |
-| 01:02.90 | REVERIE | Soft Prelude | 3301 |
-| 01:08.35 | MIRTH | Pale Aurora | 3328 |
-| 01:12.80 | REVERENCE | Scarlet Constellation | 3669 |
-| 01:18.75 | TRIUMPH | Amber Postcard | 4095 |
+| 00:05.95 | DREAD | Drowned Signal | 0373 |
+| 00:10.90 | GRIEF | Winter Requiem | 0741 |
+| 00:16.35 | TENDERNESS | Pearl Keeper | 0768 |
+| 00:21.30 | NOSTALGIA | Fading Compass | 1066 |
+| 00:26.25 | HOPE | First Tide | 1315 |
+| 00:32.20 | HEROISM | Iron Choir | 1578 |
+| 00:37.65 | SUSPENSE | Restless Hourglass | 2027 |
+| 00:42.10 | ROMANCE | Quiet Sapphire | 2133 |
+| 00:47.05 | MYSTERY | Black Vessel | 2389 |
+| 00:52.00 | SOLITUDE | Silent Passage | 2560 |
+| 00:57.45 | FURY | Broken Pulse | 2937 |
+| 01:02.90 | REVERIE | Azure Lullaby | 3301 |
+| 01:08.35 | MIRTH | Winter Serenade | 3328 |
+| 01:12.80 | REVERENCE | Crystal Vigil | 3669 |
+| 01:18.75 | TRIUMPH | Gilded Symphony | 4095 |
 
 </details>
 
@@ -80,15 +80,17 @@ Every frame below is rendered by the assembly UI (`celluloid86 --shot`) and
 converted from its top-down 32-bit BMP to PNG. No HTML mockups, no design tool,
 no compositing.
 
-| GRIEF — 0741 Ivory Harbor, auditioning | FURY — 2937 Cinder Signal, live audio + low octave |
+| GRIEF — 0741 Winter Requiem, live scope + OPEN + modified DNA | FURY — 2937 Broken Pulse, live audio + TRI + low octave |
 |---|---|
-| ![GRIEF](docs/screenshots/grief-ivory-harbor.png) | ![FURY](docs/screenshots/fury-cinder-signal.png) |
-| **TRIUMPH — 3882 Soft Symphony, live audio + upper octave** | **AWE — 0000 Amber Aperture, landing view** |
-| ![TRIUMPH](docs/screenshots/triumph-soft-symphony.png) | ![AWE](docs/screenshots/hero-awe.png) |
+| ![GRIEF](docs/screenshots/grief-winter-requiem.png) | ![FURY](docs/screenshots/fury-broken-pulse.png) |
+| **TRIUMPH — 3882 Muted Aurora, live audio + OPEN + upper octave** | **AWE — 0000 Amber Aperture, landing view** |
+| ![TRIUMPH](docs/screenshots/triumph-muted-aurora.png) | ![AWE](docs/screenshots/hero-awe.png) |
 
-Each feel recolors the active state, rotary DNA knobs, waveform, and piano
-highlight. The 1280×800 interface is drawn in 50 horizontal bands of 16 rows,
-so the program never allocates a full-screen framebuffer.
+Each feel unifies its accent color across the entire instrument — Play button,
+LED rotary knob arcs, dual-trace stereo oscilloscope, calibrated L/R meters,
+voicing pill, active cue card, and Steinway key highlight. The 1280×800
+interface is drawn in 50 horizontal bands of 16 rows, so the program never
+allocates a full-screen framebuffer.
 
 ---
 
@@ -160,42 +162,43 @@ so the program never allocates a full-screen framebuffer.
 
 | Measurement | Result |
 |---|---|
-| Stripped static ELF on disk | **386,384 bytes** (≈ 377 KiB) |
-| `.text` (all code) | **40,722 bytes** |
-| `.rodata` (preset table, phrases, font atlases, constants) | **340,572 bytes** |
+| Stripped static ELF on disk | **444,064 bytes** (≈ 434 KiB) |
+| `.text` (all code) | **51,429 bytes** |
+| `.rodata` (preset table, phrases, 7-font atlases, constants) | **385,968 bytes** |
 | `.data` | **328 bytes** |
-| `.bss` (zero-filled working memory, pages touched on demand) | **496,680 bytes** |
-| Peak RSS during `--bench` (1–5 s cue, VmHWM) | **384–456 KB** |
-| RSS of live X11 UI, idle / auditioning | **not measured for this build** (no Xvfb/xdotool in the build sandbox) |
-| Render speed, single voice | **≈ 75–110× realtime** (varies with VM load) |
-| Render speed, 16-voice chord | **≈ 16–24× realtime** (varies with VM load) |
+| `.bss` (zero-filled working memory, pages touched on demand) | **668,728 bytes** |
+| Peak RSS during `--bench` (3 s cue, VmHWM) | **548–616 KB** |
+| Render speed, single voice | **≈ 30–34× realtime** (varies with VM load) |
+| Render speed, 16-voice chord (incl. WAV I/O) | **≈ 7.5–8.9× realtime** (varies with VM load) |
 | Runtime dependencies | **none** (no libc, libX11, libasound, dynamic loader, or framework) |
 
-That is roughly **1 % of one CPU core** for one voice in real time and
-**4–6 %** for a full 16-voice chord. Numbers were measured in the Linux x86-64
+That is roughly **3 % of one CPU core** for one voice in real time and
+**11–13 %** for a full 16-voice chord. Numbers were measured in the Linux x86-64
 test VM; timings vary by machine. The UI's own redraw cost is not included in
 the audio benchmark.
 
 ### Verification at a glance
 
-- `tests/run_checks.sh`: **44 checks pass** in this sandbox with the X11 stage
-  skipped (45 with Xvfb + xdotool available) — CLI, preset validation,
-  benchmark, 17 audio renders across every feel analyzed with
-  `tools/verify_wav.py`, audio-quality guards (`tools/quality_lab.py`
-  selftest, render determinism, C4/A4 pitch guards, 17-cue quality batch),
-  3 UI screenshots, and the live 13-step X11 smoke test (window, geometry,
-  keys, mouse, audio pipe, clean exit).
+- `make check` (`tests/run_checks.sh`): **45/45 checks pass** including the
+  13-step live **Xvfb + xdotool** X11 smoke test (window, geometry, keys,
+  mouse click on piano key, mock `aplay` PCM pipe, clean Escape exit), CLI,
+  `verify_presets.py`, `--bench`, 17 cues across all 16 feels,
+  `tools/quality_lab.py` (selftest 14/14, determinism, C4 +7.7 c / A4 +2.0 c
+  pitch guards, 17-cue batch), and 3 BMP screenshots.
+- Additional interactive X11 check under Xvfb verified knob drag, `OPEN`
+  voicing click, `]` texture filter, `R` macro reset, and `EXPORT WAV`
+  writing a valid 6.00 s 48 kHz stereo `celluloid86-0000.wav`.
 - Full-library DSP sweep (1.5 s per preset, C4, velocity 110): **4,096/4,096
   presets render with 0 silent patches and 0 samples at ±32767**; RMS spans
-  −23.94 to −10.62 dBFS with median −18.09 dBFS; peak stays at or below
-  −0.50 dBFS. Feel medians span −18.9 to −17.4 dBFS; texture medians span
-  −21.8 to −13.5 dBFS.
+  −28.76 to −10.86 dBFS (median −18.24 dBFS, p5 −22.68, p95 −13.82); peak
+  stays at or below −0.54 dBFS (preset 1059). Feel medians span −19.69 to
+  −17.16 dBFS; texture medians span −22.37 to −14.85 dBFS.
 - 31-cue quality sweep (`tools/quality_lab.py --sweep`, 3 s each, all 16
-  feels): **31/31 pass**; stereo correlation min 0.15 / median 0.50,
-  gate-delta ratio max 1.21 (below the 2.5 hard limit), and the widest cue
-  still folds to mono with only −2.42 dB loss.
-- 16-note chords on presets 0, 2937 and 4095, and a 9-note chord on preset
-  1578, render clean: peaks −0.48 to −0.38 dBFS, 0 samples at ±32767.
+  feels): **31/31 pass**; stereo correlation min −0.07 / median +0.62 / max
+  +0.98, width 0.02–1.07 (median 0.38), gate-delta ratio max 2.30 (preset
+  3308 rhythmic Arp Pulse; hard limit 2.5).
+- 16-note chords on presets 0, 2937, 4095, and 1578 render clean: peaks −0.46
+  to −0.34 dBFS, RMS −12.59 to −11.16 dBFS, 0 samples at ±32767.
 - All 4,096 names and 4,096 descriptions are unique; every feel contains
   exactly 256 cues.
 
@@ -239,16 +242,21 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 
 | Input | Action |
 |---|---|
-| <kbd>←</kbd> / <kbd>→</kbd> | Previous / next cue inside the current feel |
+| <kbd>←</kbd> / <kbd>→</kbd> | Previous / next cue inside the current feel (respects active texture filter) |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16 feels) |
+| <kbd>[</kbd> / <kbd>]</kbd> | Cycle cue-library texture filter (`ALL TEXTURES` or any of the 16 archetypes) |
 | <kbd>Space</kbd> / <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2–6) |
+| <kbd>V</kbd> | Cycle feel-matched chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
+| <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
+| <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Play C · C♯ · D · D♯ · E · F · F♯ · G · G♯ · A · A♯ · B · C from the current octave |
-| Mouse | Click feels, cue cards, prev/next, Play, octave −/+, or any piano key |
+| Drag knob / double-click knob | Adjust live Timbre DNA macro offset (−100..+100) / reset single knob |
+| Mouse | Click feels, texture filter arrows, cue cards, `RANDOM`, `EXPORT WAV`, `RESET`, prev/next, Play, octave −/+, voicing pills, or any piano key |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Quit (audio backend is stopped and reaped) |
 
 The status pill in the top bar reads **LIVE AUDIO** when `aplay` is connected
-and **WAV EXPORT READY** when it is not. See
+and **OFFLINE · WAV READY** when it is not. See
 [docs/MANUAL.md](docs/MANUAL.md) for display and audio troubleshooting.
 
 ### CLI in ten seconds
@@ -258,18 +266,17 @@ and **WAV EXPORT READY** when it is not. See
 ./build/celluloid86 --list --category 2 --limit 8
 ./build/celluloid86 --show 741
 ./build/celluloid86 --render my_cue.wav --preset 741 --note 55 --duration 8
-./build/celluloid86 --render pad.wav --category 12 --track 229 --note 60 --duration 10
+./build/celluloid86 --render pad.wav --preset 741 --note 60 --voicing 3 --macros 15,20,30,10,0,25,-10,0
 ./build/celluloid86 --render chord.wav --preset 4095 --notes 48,55,60,64 --duration 8
 ./build/celluloid86 --render strum.wav --preset 0 --notes 60,64,67 --strum-ms 90
-./build/celluloid86 --shot cover.bmp --preset 2937 --playing --audio-live --note 57 --octave 3
+./build/celluloid86 --shot cover.bmp --preset 2937 --playing --audio-live --voicing 2 --note 57 --octave 3
 ./build/celluloid86 --bench --preset 173 --seconds 5
 ```
 
 `--list` prints all 4,096 cues; `--show N` prints one cue's full description and
-every synth parameter; `--render` writes a 48 kHz stereo 16-bit WAV and
-`--notes LIST` (1–16 notes) with `--strum-ms MS` renders chords and strummed
-voicings; `--shot` writes a 1280×800 32-bit BMP directly from the assembly UI
-renderer.
+every synth parameter; `--render` writes a 48 kHz stereo 16-bit WAV with
+optional `--voicing`, `--macros`, `--notes` (1–16 notes), and `--strum-ms`;
+`--shot` writes a 1280×800 32-bit BMP directly from the assembly UI renderer.
 
 ---
 
@@ -278,21 +285,21 @@ renderer.
 | # | Feel | Emotional territory | Showcase cue |
 |---:|---|---|---|
 | 01 | **AWE** | scale, wonder, the sublime | 0000 Amber Aperture |
-| 02 | **DREAD** | fear, foreboding, unease | 0373 Dusk Season |
-| 03 | **GRIEF** | loss, absence, letting go | 0741 Ivory Harbor |
-| 04 | **TENDERNESS** | intimacy, care, quiet love | 0768 Feral Halo |
-| 05 | **NOSTALGIA** | memory, youth, what remains | 1066 Silent Cathedral |
-| 06 | **HOPE** | resolve, first light, repair | 1315 Restless Nocturne |
-| 07 | **HEROISM** | courage, sacrifice, ascent | 1578 Wandering Harbor |
-| 08 | **SUSPENSE** | tension, pursuit, the edge | 2027 Pale Meridian |
-| 09 | **ROMANCE** | longing, devotion, desire | 2133 Pale Daybreak |
-| 10 | **MYSTERY** | secrets, shadows, the unsaid | 2389 Dusk Halo |
-| 11 | **SOLITUDE** | isolation, stillness, inward | 2560 Gentle Reliquary |
-| 12 | **FURY** | rage, rupture, collision | 2937 Cinder Signal |
-| 13 | **REVERIE** | dream, drift, weightless | 3301 Soft Prelude |
-| 14 | **MIRTH** | play, mischief, delight | 3328 Pale Aurora |
-| 15 | **REVERENCE** | sacred, solemn, eternal | 3669 Scarlet Constellation |
-| 16 | **TRIUMPH** | catharsis, victory, homecoming | 4095 Amber Postcard |
+| 02 | **DREAD** | fear, foreboding, unease | 0373 Drowned Signal |
+| 03 | **GRIEF** | loss, absence, letting go | 0741 Winter Requiem |
+| 04 | **TENDERNESS** | intimacy, care, quiet love | 0768 Pearl Keeper |
+| 05 | **NOSTALGIA** | memory, youth, what remains | 1066 Fading Compass |
+| 06 | **HOPE** | resolve, first light, repair | 1315 First Tide |
+| 07 | **HEROISM** | courage, sacrifice, ascent | 1578 Iron Choir |
+| 08 | **SUSPENSE** | tension, pursuit, the edge | 2027 Restless Hourglass |
+| 09 | **ROMANCE** | longing, devotion, desire | 2133 Quiet Sapphire |
+| 10 | **MYSTERY** | secrets, shadows, the unsaid | 2389 Black Vessel |
+| 11 | **SOLITUDE** | isolation, stillness, inward | 2560 Silent Passage |
+| 12 | **FURY** | rage, rupture, collision | 2937 Broken Pulse |
+| 13 | **REVERIE** | dream, drift, weightless | 3301 Azure Lullaby |
+| 14 | **MIRTH** | play, mischief, delight | 3328 Winter Serenade |
+| 15 | **REVERENCE** | sacred, solemn, eternal | 3669 Crystal Vigil |
+| 16 | **TRIUMPH** | catharsis, victory, homecoming | 4095 Gilded Symphony |
 
 More on the taxonomy, record format, and regeneration in
 [docs/PRESETS.md](docs/PRESETS.md).
@@ -302,16 +309,16 @@ More on the taxonomy, record format, and regeneration in
 ## Architecture at a glance
 
 ```
-src/main.s         CLI, WAV + BMP writers, benchmark         → _start
+src/main.s         CLI, WAV + BMP writers, voicings, export  → _start
 src/io.s           raw-syscall I/O, parsing, env, time
-src/dsp.s          16-voice SSE2 synthesis engine + voice FX sends
-src/fx.s           stereo FX bus: chorus, delay, FDN reverb, shimmer, limiter
+src/dsp.s          16-voice SSE2 synthesis engine + live macro overrides
+src/fx.s           stereo FX bus: chorus, dynamic delay, FDN reverb, stereo shimmer, telemetry
 src/presets.s      4,096 × 40-byte packed preset table
 src/preset_text.s  feels, scene/texture/name pools, text builders
 src/audio.s        live PCM pipe backend (aplay) with CLOEXEC handshake
-src/ui.s           band-based 1280×800 software renderer + input
-src/font.s         generated 8-bit alpha glyph atlases (5 fonts, 102 glyphs)
-src/x11.s          X11 wire-protocol client, event loop, audio state machine
+src/ui.s           Luxury Scoring-Stage Console 1280×800 band renderer + input
+src/font.s         generated 8-bit alpha glyph atlases (7 fonts, 102 glyphs)
+src/x11.s          X11 wire-protocol client, event loop, drag/export/audio state machine
 include/celluloid.inc  the single shared ABI contract
 ```
 
@@ -327,7 +334,7 @@ include/celluloid.inc  the single shared ABI contract
 - **No full-screen framebuffer.** `ui_render_band(ctx, y, buf)` draws 16 rows
   at a time into an 80 KB buffer. The same renderer feeds X11 and `--shot`.
 - **No heap.** Every buffer is a static `.bss` symbol; pages are faulted in only
-  when used. That is why a 377 KB binary can run an X11 instrument inside a
+  when used. That is why a 434 KiB binary can run an X11 instrument inside a
   sub-megabyte working set.
 
 Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -335,7 +342,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ### How "pure assembly" is kept honest
 
 - Runtime code and generated data live in `src/*.s` and `include/celluloid.inc`
-  (≈ 27,800 lines, including generated preset/font data). Everything assembled
+  (34,236 lines, including generated preset/font data). Everything assembled
   into the binary is GNU x86-64 assembly.
 - `tools/gen_presets.py`, `tools/gen_fonts.py`, `tools/verify_*.py`,
   `tools/quality_lab.py`, `tools/wav_common.py`, and `tools/make_*.py` are
@@ -360,14 +367,13 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
-## Scope and known limits (v1.0)
+## Scope and known limits (v2.0)
 
 - CELLULOID 86 is a **Linux x86-64** instrument. It is not a macOS/Windows
   binary, a VST/AU plug-in, or a sample library. It is a parametric synthesizer.
-- The live UI auditions **one note/cue at a time**; the DSP underneath is
-  16-voice polyphonic and `--render --notes LIST [--strum-ms MS]` renders
-  chords and strummed voicings offline, but there is no sequencer or MIDI
-  input yet.
+- The live UI supports **feel-matched chord voicings** (`1`, `5TH`, `TRI`, `OPEN`)
+  and `--render --notes LIST [--strum-ms MS]` renders up to 16-note strummed
+  chords offline; there is no built-in sequencer or MIDI hardware input yet.
 - The X11 client supports **local unix-socket displays** (`:N`, `unix:N`) with
   no Xauthority cookie exchange. On a desktop that protects the local display
   with cookies, run under Xvfb/Xephyr or grant local-user access (`xhost`).
@@ -382,5 +388,5 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ---
 
 <div align="center">
-<sub>CELLULOID 86 — 4,096 ways to score a scene, in 377 KB of assembly.</sub>
+<sub>CELLULOID 86 — 4,096 ways to score a scene, in 434 KiB of assembly.</sub>
 </div>

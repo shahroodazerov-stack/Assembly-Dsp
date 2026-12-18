@@ -23,24 +23,25 @@ SHOTS = [
     (
         "hero-awe.png",
         ["--preset", "0", "--tick", "4"],
-        "AWE / 0000 Amber Aperture — the default landing view.",
+        "AWE / 0000 Amber Aperture — default landing view with stereo harmonic preview.",
     ),
     (
-        "grief-ivory-harbor.png",
-        ["--preset", "741", "--playing", "--note", "60", "--tick", "8"],
-        "GRIEF / 0741 Ivory Harbor — auditioning a felt brass swell.",
+        "grief-winter-requiem.png",
+        ["--preset", "741", "--playing", "--voicing", "3",
+         "--macros", "15,20,30,10,0,25,-10,0", "--note", "60", "--tick", "8"],
+        "GRIEF / 0741 Winter Requiem — live dual-trace scope, OPEN voicing, modified DNA knobs.",
     ),
     (
-        "fury-cinder-signal.png",
-        ["--preset", "2937", "--playing", "--audio-live", "--note", "57",
-         "--octave", "3", "--tick", "17"],
-        "FURY / 2937 Cinder Signal — live audio indicator, low octave.",
+        "fury-broken-pulse.png",
+        ["--preset", "2937", "--playing", "--audio-live", "--voicing", "2",
+         "--note", "57", "--octave", "3", "--tick", "17"],
+        "FURY / 2937 Broken Pulse — live audio indicator, TRI voicing, low octave.",
     ),
     (
-        "triumph-soft-symphony.png",
-        ["--preset", "3882", "--playing", "--audio-live", "--note", "72",
-         "--octave", "5", "--tick", "23"],
-        "TRIUMPH / 3882 Soft Symphony — upper octave, playing state.",
+        "triumph-muted-aurora.png",
+        ["--preset", "3882", "--playing", "--audio-live", "--voicing", "3",
+         "--note", "72", "--octave", "5", "--tick", "23"],
+        "TRIUMPH / 3882 Muted Aurora — upper octave, OPEN voicing, playing state.",
     ),
 ]
 

@@ -1,85 +1,136 @@
-/* CELLULOID 86 — pure x86-64 software UI renderer.
+/* CELLULOID 86 — Luxury Scoring-Stage Console (pure x86-64 software renderer).
  * 1280x800 pixels, rendered in 50 independent 16-row bands (81,920 B buffer).
- * No libc, no external graphics library. Pixel format: 0x00RRGGBB.
- * Uses the shared ABI in include/celluloid.inc and the generated font atlas
- * in src/font.s.
+ * Zero libc, zero external graphics library. Pixel format: 0x00RRGGBB.
  */
 .intel_syntax noprefix
 .include "celluloid.inc"
 
 /* ------------------------------------------------------------------ */
-/* Palette                                                             */
+/* Palette (brushed obsidian, warm champagne ivory, unified feel LEDs) */
 /* ------------------------------------------------------------------ */
-.equ C_INK,        0x070A0E
-.equ C_INK2,       0x0B1016
-.equ C_IVORY,      0xF3EBDD
-.equ C_IVORY_DIM,  0xD8CEBE
-.equ C_SECONDARY,  0xB3AA9C
-.equ C_MUTED,      0x7C7D7C
-.equ C_FAINT,      0x565B62
-.equ C_GOLD,       0xE9B86B
-.equ C_GOLD_LIGHT, 0xF7D79C
-.equ C_GOLD_DEEP,  0xB48344
-.equ C_ROSE,       0xDD8B73
-.equ C_PANEL,      0x0D1218
-.equ C_BORDER,     0x2A3038
-.equ C_DARKTXT,    0x1C150B
+.equ C_INK,         0x06080C
+.equ C_INK2,        0x0A0E14
+.equ C_SIDEBAR,     0x090C11
+.equ C_PANEL,       0x0C1118
+.equ C_PANEL_HI,    0x121821
+.equ C_WELL,        0x05080B
+.equ C_BORDER,      0x222933
+.equ C_BORDER_HI,   0x313B48
+.equ C_SPECULAR,    0xFFFFFF
+.equ C_IVORY,       0xF5EFE3
+.equ C_IVORY_DIM,   0xD8CFC0
+.equ C_SECONDARY,   0xAAA397
+.equ C_MUTED,       0x828992
+.equ C_FAINT,       0x636B76
+.equ C_GOLD,        0xEBB966
+.equ C_GOLD_LIGHT,  0xF8DDA6
+.equ C_DARKTXT,     0x15110B
+.equ C_FELT_RED,    0x5A1E22
+.equ C_METER_HOT,   0xE86A54
+.equ C_METER_WARN,  0xEBB966
 
 /* ------------------------------------------------------------------ */
-/* Layout constants (shared by renderer and hit-testing)               */
+/* Master Layout Constants (shared by renderer & hit-testing)          */
 /* ------------------------------------------------------------------ */
-.equ SIDEBAR_W,    288
-.equ CAT_X,        14
-.equ CAT_Y,        172
-.equ CAT_PITCH,    32
-.equ CAT_W,        260
-.equ CAT_H,        29
-.equ HERO_X,       320
-.equ PLAY_X,       956
-.equ PLAY_Y,       64
-.equ PLAY_W,       168
-.equ PLAY_H,       44
-.equ PREV_CX,      1160
-.equ NEXT_CX,      1212
-.equ CTRL_CY,      86
-.equ CTRL_R,       20
-.equ CUE_X,        956
-.equ CUE_Y,        150
-.equ CUE_W,        300
-.equ CUE_H,        474
-.equ CUE_ROW_X,    964
-.equ CUE_ROW_Y,    160
-.equ CUE_ROW_W,    284
-.equ CUE_ROW_H,    52
-.equ CUE_ROW_PITCH, 57
-.equ VIS_X,        320
-.equ VIS_Y,        292
-.equ VIS_W,        610
-.equ VIS_H,        194
-.equ KNOB_X0,      358
-.equ KNOB_DX,      76
-.equ KNOB_CY,      581
-.equ KBD_X,        320
-.equ KBD_Y,        660
-.equ KBD_W,        936
-.equ KBD_H,        128
-.equ KEY_X0,       490
-.equ KEY_Y0,       676
-.equ KEY_W,        54
-.equ KEY_H,        96
-.equ BLACK_W,      34
-.equ BLACK_H,      61
-.equ OCT_M_CX,     354
-.equ OCT_P_CX,     452
-.equ OCT_CY,       716
-.equ OCT_R,        14
+.equ SIDEBAR_W,     236
+.equ CAT_X,         12
+.equ CAT_Y,         122
+.equ CAT_PITCH,     34
+.equ CAT_W,         212
+.equ CAT_H,         30
 
-/* UI internal font ids */
-.equ FONT_DISPLAY, 0
-.equ FONT_ITALIC,  1
-.equ FONT_UI,      2
-.equ FONT_LABEL,   3
-.equ FONT_CUE,     4
+.equ TOPBAR_H,      48
+.equ SHUF_X,        818
+.equ SHUF_Y,        10
+.equ SHUF_W,        88
+.equ SHUF_H,        28
+.equ EXP_X,         916
+.equ EXP_Y,         10
+.equ EXP_W,         118
+.equ EXP_H,         28
+.equ STAT_X,        1044
+.equ STAT_Y,        10
+.equ STAT_W,        212
+.equ STAT_H,        28
+
+.equ HERO_X,        260
+.equ PLAY_X,        762
+.equ PLAY_Y,        66
+.equ PLAY_W,        154
+.equ PLAY_H,        42
+.equ PREV_CX,       780
+.equ NEXT_CX,       824
+.equ CTRL_CY,       136
+.equ CTRL_R,        18
+.equ RESET_X,       850
+.equ RESET_Y,       118
+.equ RESET_W,       66
+.equ RESET_H,       36
+
+.equ CUE_X,         936
+.equ CUE_Y,         60
+.equ CUE_W,         322
+.equ CUE_H,         590
+.equ FLT_X,         946
+.equ FLT_Y,         92
+.equ FLT_W,         302
+.equ FLT_H,         26
+.equ CUE_ROW_X,     946
+.equ CUE_ROW_Y,     128
+.equ CUE_ROW_W,     302
+.equ CUE_ROW_H,     58
+.equ CUE_ROW_PITCH, 64
+
+.equ VIS_X,         260
+.equ VIS_Y,         204
+.equ VIS_W,         656
+.equ VIS_H,         240
+.equ SCOPE_X,       274
+.equ SCOPE_Y,       238
+.equ SCOPE_W,       580
+.equ SCOPE_H,       140
+.equ METER_X,       866
+.equ METER_Y,       238
+.equ METER_W,       34
+.equ METER_H,       140
+
+.equ RACK_X,        260
+.equ RACK_Y,        456
+.equ RACK_W,        656
+.equ RACK_H,        194
+.equ KNOB_X0,       301
+.equ KNOB_DX,       82
+.equ KNOB_CY,       550
+.equ KNOB_R,        26
+
+.equ KBD_X,         260
+.equ KBD_Y,         664
+.equ KBD_W,         1000
+.equ KBD_H,         124
+.equ OCT_M_CX,      294
+.equ OCT_P_CX,      458
+.equ OCT_CY,        710
+.equ OCT_R,         15
+.equ VOICE_X0,      278
+.equ VOICE_Y,       736
+.equ VOICE_W,       45
+.equ VOICE_H,       26
+.equ VOICE_PITCH,   49
+.equ KEY_X0,        504
+.equ KEY_Y0,        678
+.equ KEY_W,         53
+.equ KEY_H,         96
+.equ BLACK_W,       31
+.equ BLACK_H,       58
+
+/* UI internal font ids (matches tools/gen_fonts.py) */
+.equ FONT_DISPLAY,  0
+.equ FONT_ITALIC,   1
+.equ FONT_UI,       2
+.equ FONT_LABEL,    3
+.equ FONT_CUE,      4
+.equ FONT_BRAND,    5
+.equ FONT_VAL,      6
 
 /* ------------------------------------------------------------------ */
 /* Read-only data                                                      */
@@ -112,14 +163,25 @@
 .Lf_16_0:   .float 16.0
 .Lf_20_0:   .float 20.0
 .Lf_21_0:   .float 21.0
+.Lf_24_0:   .float 24.0
+.Lf_26_0:   .float 26.0
+.Lf_28_0:   .float 28.0
+.Lf_18_0:   .float 18.0
+.Lf_18_5:   .float 18.5
+.Lf_19_0:   .float 19.0
+.Lf_22_0:   .float 22.0
+.Lf_2_6:    .float 2.6
+.Lf_1_8:    .float 1.8
+.Lf_1_4:    .float 1.4
+.Lf_3_5:    .float 3.5
 
-/* 16 curated feel accents */
+/* 16 curated cinema-grade unified feel accents */
 .globl ui_accents
 ui_accents:
-    .long 0xE8B566, 0xD4525A, 0x7E9BBF, 0xE59A9B
-    .long 0xD2A060, 0xD7D68A, 0xC98352, 0xA8B36B
-    .long 0xC46A78, 0x6FA3A6, 0x8C9BAD, 0xE26448
-    .long 0xC29BD6, 0xE8B27F, 0xCDA857, 0xEBD3A0
+    .long 0xEBB966, 0xD95858, 0x7FA2C8, 0xE6A1A3
+    .long 0xD8A366, 0xD5D985, 0xDF8E54, 0xA9BA6E
+    .long 0xCE7082, 0x6FB1B5, 0x90A3B8, 0xEC6246
+    .long 0xC49EE0, 0xF0BA72, 0xD9B462, 0xF2D49B
 
 /* Knob labels */
 .Lknob_ptrs:
@@ -134,54 +196,159 @@ ui_accents:
 .Lk_space:   .asciz "SPACE"
 .Lk_bloom:   .asciz "BLOOM"
 
+/* Archetype full & short badge names (0..15) */
+.Ltex_full_ptrs:
+    .quad .Ltf_0,.Ltf_1,.Ltf_2,.Ltf_3,.Ltf_4,.Ltf_5,.Ltf_6,.Ltf_7
+    .quad .Ltf_8,.Ltf_9,.Ltf_10,.Ltf_11,.Ltf_12,.Ltf_13,.Ltf_14,.Ltf_15
+.Ltf_0:  .asciz "FELT PIANO"
+.Ltf_1:  .asciz "STRINGS"
+.Ltf_2:  .asciz "GLASS BELLS"
+.Ltf_3:  .asciz "FM BELLS"
+.Ltf_4:  .asciz "SUB PULSE"
+.Ltf_5:  .asciz "BRASS SWELL"
+.Ltf_6:  .asciz "CHOIR PAD"
+.Ltf_7:  .asciz "HARP"
+.Ltf_8:  .asciz "BREATHY FLUTE"
+.Ltf_9:  .asciz "ORGAN"
+.Ltf_10: .asciz "SUPERSAW"
+.Ltf_11: .asciz "NOISE BED"
+.Ltf_12: .asciz "ARP PULSE"
+.Ltf_13: .asciz "WARM BASS"
+.Ltf_14: .asciz "DRONE"
+.Ltf_15: .asciz "HYBRID HIT"
+
+.Ltex_tag_ptrs:
+    .quad .Ltt_0,.Ltt_1,.Ltt_2,.Ltt_3,.Ltt_4,.Ltt_5,.Ltt_6,.Ltt_7
+    .quad .Ltt_8,.Ltt_9,.Ltt_10,.Ltt_11,.Ltt_12,.Ltt_13,.Ltt_14,.Ltt_15
+.Ltt_0:  .asciz "PIANO"
+.Ltt_1:  .asciz "STR"
+.Ltt_2:  .asciz "GLASS"
+.Ltt_3:  .asciz "FM"
+.Ltt_4:  .asciz "SUB"
+.Ltt_5:  .asciz "BRASS"
+.Ltt_6:  .asciz "CHOIR"
+.Ltt_7:  .asciz "HARP"
+.Ltt_8:  .asciz "FLUTE"
+.Ltt_9:  .asciz "ORGAN"
+.Ltt_10: .asciz "SAW"
+.Ltt_11: .asciz "NOISE"
+.Ltt_12: .asciz "ARP"
+.Ltt_13: .asciz "BASS"
+.Ltt_14: .asciz "DRONE"
+.Ltt_15: .asciz "HIT"
+
+.Leng_ptrs:
+    .quad .Le_0,.Le_1,.Le_2,.Le_3,.Le_4,.Le_5,.Le_6,.Le_7
+.Le_0: .asciz "ANALOG"
+.Le_1: .asciz "ENSEMBLE"
+.Le_2: .asciz "FM BELL"
+.Le_3: .asciz "FORMANT"
+.Le_4: .asciz "PLUCK"
+.Le_5: .asciz "SUB BASS"
+.Le_6: .asciz "DRAWBAR"
+.Le_7: .asciz "HYBRID"
+
+.Lflt_ptrs:
+    .quad .Lf_0,.Lf_1,.Lf_2,.Lf_3,.Lf_4
+.Lf_0: .asciz "LP24"
+.Lf_1: .asciz "LP12"
+.Lf_2: .asciz "BP"
+.Lf_3: .asciz "HP"
+.Lf_4: .asciz "NOTCH"
+
+.Lwave_ptrs:
+    .quad .Lw_0,.Lw_1,.Lw_2,.Lw_3,.Lw_4,.Lw_5,.Lw_6,.Lw_7
+.Lw_0: .asciz "SIN"
+.Lw_1: .asciz "TRI"
+.Lw_2: .asciz "SAW"
+.Lw_3: .asciz "SQR"
+.Lw_4: .asciz "PLS"
+.Lw_5: .asciz "SSAW"
+.Lw_6: .asciz "HOL"
+.Lw_7: .asciz "HYB"
+
+.Llfo_ptrs:
+    .quad .Ll_0,.Ll_1,.Ll_2,.Ll_3,.Ll_4
+.Ll_0: .asciz "SIN"
+.Ll_1: .asciz "TRI"
+.Ll_2: .asciz "SAW"
+.Ll_3: .asciz "SQR"
+.Ll_4: .asciz "S&H"
+
+.Lvoice_ptrs:
+    .quad .Lv_0,.Lv_1,.Lv_2,.Lv_3
+.Lv_0: .asciz "1"
+.Lv_1: .asciz "5TH"
+.Lv_2: .asciz "TRI"
+.Lv_3: .asciz "OPEN"
+
 .Ls_brand:      .asciz "Celluloid"
 .Ls_86:         .asciz "86"
-.Ls_tagline:    .asciz "/ FEEL-FIRST FILM SYNTH"
+.Ls_tagline:    .asciz "FILM SCORE SYNTH"
 .Ls_feelib:     .asciz "FEEL LIBRARY"
-.Ls_16feels:    .asciz "16 FEELS"
-.Ls_scoreeng:   .asciz "SCORE ENGINE"
-.Ls_engineinfo: .asciz "48 kHz  /  16 voices  /  SSE2"
-.Ls_cues4096:   .asciz "4096 CUES"
+.Ls_16feels:    .asciz "16"
+.Ls_scoreeng:   .asciz "SCORING CONSOLE"
+.Ls_engineinfo: .asciz "48 kHz \xc2\xb7 16V \xc2\xb7 SSE2 \xc2\xb7 4096 CUES"
+.Ls_random:     .asciz "RANDOM"
+.Ls_export:     .asciz "EXPORT WAV"
+.Ls_saved:      .asciz "SAVED WAV"
+.Ls_expfail:    .asciz "EXP FAIL"
 .Ls_live:       .asciz "LIVE AUDIO"
-.Ls_offline:    .asciz "WAV EXPORT READY"
+.Ls_offline:    .asciz "OFFLINE \xc2\xb7 WAV READY"
 .Ls_pure:       .asciz "PURE x86-64 ASSEMBLY"
-.Ls_zero:       .asciz "ZERO LIBC  /  48 kHz  /  4096 CUES"
-.Ls_edition:    .asciz "v1.0  /  SCORE EDITION"
+.Ls_zero:       .asciz "48 kHz \xc2\xb7 16V \xc2\xb7 SSE2"
+.Ls_edition:    .asciz "ZERO LIBC \xc2\xb7 v2.0"
 .Ls_feel:       .asciz "FEEL "
+.Ls_dotsep:     .asciz " \xc2\xb7 "
 .Ls_slash:      .asciz " / "
 .Ls_cue:        .asciz "CUE "
-.Ls_cueof:      .asciz " / 256"
+.Ls_of:         .asciz " OF "
 .Ls_audition:   .asciz "AUDITION"
-.Ls_playing:    .asciz "NOW PLAYING"
-.Ls_space:      .asciz "SPACE"
-.Ls_sigreel:    .asciz "SIGNAL REEL"
-.Ls_stereo:     .asciz "TRUE STEREO"
-.Ls_sse:        .asciz "48 kHz / SSE2"
-.Ls_reel:       .asciz "REEL "
-.Ls_scene:      .asciz "  /  SCENE "
-.Ls_tcprefix:   .asciz "  /  00:"
+.Ls_playing:    .asciz "PLAYING"
+.Ls_reset:      .asciz "RESET"
+.Ls_sigscope:   .asciz "SIGNAL SCOPE"
+.Ls_sigprev:    .asciz "SIGNAL PREVIEW"
+.Ls_lr_lbl:     .asciz "L / R"
+.Ls_l_ch:       .asciz "L"
+.Ls_r_ch:       .asciz "R"
+.Ls_adsr_lbl:   .asciz "ADSR"
+.Ls_flt_lbl:    .asciz "FILTER"
+.Ls_eng_k:      .asciz "ENG "
+.Ls_osc_k:      .asciz "OSC "
+.Ls_flt_k:      .asciz "FLT "
+.Ls_rev_k:      .asciz "REV "
+.Ls_dly_k:      .asciz "DLY "
+.Ls_shm_k:      .asciz "SHM "
+.Ls_env_k:      .asciz "A "
+.Ls_rel_k:      .asciz " R "
+.Ls_lfo_k:      .asciz "LFO "
+.Ls_hz:         .asciz "Hz"
+.Ls_khz:        .asciz "k"
+.Ls_pct:        .asciz "%"
+.Ls_ms:         .asciz "ms"
+.Ls_sec:        .asciz "s"
 .Ls_timbre:     .asciz "TIMBRE DNA"
-.Ls_macros:     .asciz "8 MACROS  /  PRESET PROFILE"
-.Ls_cueshead:   .asciz "CUES IN THIS FEEL"
+.Ls_macros_h:   .asciz "DRAG KNOBS \xc2\xb7 DBL-CLICK / R RESET"
+.Ls_modified:   .asciz "MODIFIED"
+.Ls_cueshead:   .asciz "CUE LIBRARY"
+.Ls_all_tex:    .asciz "ALL TEXTURES"
 .Ls_playsurf:   .asciz "PLAY SURFACE"
 .Ls_octave:     .asciz "OCTAVE"
-.Ls_zx:         .asciz "Z / X  CHANGE OCTAVE"
-.Ls_ak:         .asciz "A-K  PLAY NOTES"
+.Ls_hint:       .asciz "Z/X OCT \xc2\xb7 A-K PLAY \xc2\xb7 V VOICE"
 .Ls_c:          .asciz "C"
 .Ls_ellipsis:   .asciz "..."
 .Ls_dotdot:     .asciz "..."
-.Ls_arrow_l:    .asciz "\xe2\x86\x90"
-.Ls_arrow_r:    .asciz "\xe2\x86\x92"
 .Ls_minus:      .asciz "-"
 .Ls_plus:       .asciz "+"
-.Ls_dash:       .asciz "  /  "
-.Ls_dot:        .asciz "  \xc2\xb7  "
-.Ls_shortdash:  .asciz " / "
-.Ls_C4:         .asciz "C"
+.Ls_colon:      .asciz ":"
+.Ls_emdash:     .asciz "\xe2\x80\x94 "
 .Ls_white_semi: .byte 0,2,4,5,7,9,11
 .Ls_black_semi: .byte 1,3,6,8,10
 .Ls_black_pos:  .byte 0,1,3,4,5
 .Ls_digits:     .ascii "0123456789"
+.Ls_note_names:
+    .ascii "C \0C#\0D \0D#\0E \0F \0F#\0G \0G#\0A \0A#\0B \0"
+
 /* ASCII keysym -> semitone offset relative to C; 255 = not a note key */
 ui_keymap:
     .byte 255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255
@@ -193,44 +360,40 @@ ui_keymap:
     .byte 255,0,255,255,4,3,5,7,9,255,11,12,255,255,255,255
     .byte 255,255,255,2,6,10,255,1,255,8,255,255,255,255,255,255
 
-/* Knob unit-circle table: 240 steps (1.5 deg), pairs of signed short (cos,sin) * 4096.
- * 0 deg points right, 90 deg points down.  135 deg = index 90, 405 deg = index 30.
- */
+/* Exact circular unit-circle table: 240 steps (1.5 deg), (cos,sin)*4096 */
 .balign 16
 .globl ui_sin_tab
 ui_sin_tab:
     .short 4096,0,4095,107,4090,214,4083,321,4074,428,4061,535,4046,641,4027,746
     .short 4006,852,3983,956,3956,1060,3927,1163,3896,1266,3861,1367,3824,1468,3784,1567
     .short 3742,1666,3697,1763,3650,1860,3600,1954,3547,2048,3492,2140,3435,2231,3376,2320
-    .short 3314,2408,3252,2494,3186,2580,3119,2664,3050,2747,2978,2828,2905,2907,2831,2984
-    .short 2755,3060,2678,3134,2599,3207,2519,3277,2438,3346,2355,3413,2272,3477,2187,3540
-    .short 2101,3601,2014,3659,1927,3716,1838,3770,1749,3822,1660,3872,1569,3919,1478,3964
-    .short 1386,4006,1294,4046,1202,4083,1109,4118,1016,4150,923,4179,829,4206,736,4229
-    .short 642,4250,548,4268,454,4283,360,4295,267,4303,173,4309,79,4312,0,4313
-    .short -79,4312,-173,4309,-267,4303,-360,4295,-454,4283,-548,4268,-642,4250,-736,4229
-    .short -829,4206,-923,4179,-1016,4150,-1109,4118,-1202,4083,-1294,4046,-1386,4006,-1478,3964
-    .short -1569,3919,-1660,3872,-1749,3822,-1838,3770,-1927,3716,-2014,3659,-2101,3601,-2187,3540
-    .short -2272,3477,-2355,3413,-2438,3346,-2519,3277,-2599,3207,-2678,3134,-2755,3060,-2831,2984
-    .short -2905,2907,-2978,2828,-3050,2747,-3119,2664,-3186,2580,-3252,2494,-3314,2408,-3376,2320
-    .short -3435,2231,-3492,2140,-3547,2048,-3600,1954,-3650,1860,-3697,1763,-3742,1666,-3784,1567
-    .short -3824,1468,-3861,1367,-3896,1266,-3927,1163,-3956,1060,-3983,956,-4006,852,-4027,746
-    .short -4046,641,-4061,535,-4074,428,-4083,321,-4090,214,-4095,107,-4096,0,-4095,-107
-    .short -4090,-214,-4083,-321,-4074,-428,-4061,-535,-4046,-641,-4027,-746,-4006,-852,-3983,-956
-    .short -3956,-1060,-3927,-1163,-3896,-1266,-3861,-1367,-3824,-1468,-3784,-1567,-3742,-1666,-3697,-1763
-    .short -3650,-1860,-3600,-1954,-3547,-2048,-3492,-2140,-3435,-2231,-3376,-2320,-3314,-2408,-3252,-2494
-    .short -3186,-2580,-3119,-2664,-3050,-2747,-2978,-2828,-2905,-2907,-2831,-2984,-2755,-3060,-2678,-3134
-    .short -2599,-3207,-2519,-3277,-2438,-3346,-2355,-3413,-2272,-3477,-2187,-3540,-2101,-3601,-2014,-3659
-    .short -1927,-3716,-1838,-3770,-1749,-3822,-1660,-3872,-1569,-3919,-1478,-3964,-1386,-4006,-1294,-4046
-    .short -1202,-4083,-1109,-4118,-1016,-4150,-923,-4179,-829,-4206,-736,-4229,-642,-4250,-548,-4268
-    .short -454,-4283,-360,-4295,-267,-4303,-173,-4309,-79,-4312,0,-4313,79,-4312,173,-4309
-    .short 267,-4303,360,-4295,454,-4283,548,-4268,642,-4250,736,-4229,829,-4206,923,-4179
-    .short 1016,-4150,1109,-4118,1202,-4083,1294,-4046,1386,-4006,1478,-3964,1569,-3919,1660,-3872
-    .short 1749,-3822,1838,-3770,1927,-3716,2014,-3659,2101,-3601,2187,-3540,2272,-3477,2355,-3413
-    .short 2438,-3346,2519,-3277,2599,-3207,2678,-3134,2755,-3060,2831,-2984,2905,-2907,2978,-2828
-    .short 3050,-2747,3119,-2664,3186,-2580,3252,-2494,3314,-2408,3376,-2320,3435,-2231,3492,-2140
-    .short 3547,-2048,3600,-1954,3650,-1860,3697,-1763,3742,-1666,3784,-1567,3824,-1468,3861,-1367
-    .short 3896,-1266,3927,-1163,3956,-1060,3983,-956,4006,-852,4027,-746,4046,-641,4061,-535
-    .short 4074,-428,4083,-321,4090,-214,4095,-107
+    .short 3314,2408,3250,2493,3183,2578,3115,2660,3044,2741,2971,2820,2896,2896,2820,2971
+    .short 2741,3044,2660,3115,2578,3183,2493,3250,2408,3314,2320,3376,2231,3435,2140,3492
+    .short 2048,3547,1954,3600,1860,3650,1763,3697,1666,3742,1567,3784,1468,3824,1367,3861
+    .short 1266,3896,1163,3927,1060,3956,956,3983,852,4006,746,4027,641,4046,535,4061
+    .short 428,4074,321,4083,214,4090,107,4095,0,4096,-107,4095,-214,4090,-321,4083
+    .short -428,4074,-535,4061,-641,4046,-746,4027,-852,4006,-956,3983,-1060,3956,-1163,3927
+    .short -1266,3896,-1367,3861,-1468,3824,-1567,3784,-1666,3742,-1763,3697,-1860,3650,-1954,3600
+    .short -2048,3547,-2140,3492,-2231,3435,-2320,3376,-2408,3314,-2493,3250,-2578,3183,-2660,3115
+    .short -2741,3044,-2820,2971,-2896,2896,-2971,2820,-3044,2741,-3115,2660,-3183,2578,-3250,2493
+    .short -3314,2408,-3376,2320,-3435,2231,-3492,2140,-3547,2048,-3600,1954,-3650,1860,-3697,1763
+    .short -3742,1666,-3784,1567,-3824,1468,-3861,1367,-3896,1266,-3927,1163,-3956,1060,-3983,956
+    .short -4006,852,-4027,746,-4046,641,-4061,535,-4074,428,-4083,321,-4090,214,-4095,107
+    .short -4096,0,-4095,-107,-4090,-214,-4083,-321,-4074,-428,-4061,-535,-4046,-641,-4027,-746
+    .short -4006,-852,-3983,-956,-3956,-1060,-3927,-1163,-3896,-1266,-3861,-1367,-3824,-1468,-3784,-1567
+    .short -3742,-1666,-3697,-1763,-3650,-1860,-3600,-1954,-3547,-2048,-3492,-2140,-3435,-2231,-3376,-2320
+    .short -3314,-2408,-3250,-2493,-3183,-2578,-3115,-2660,-3044,-2741,-2971,-2820,-2896,-2896,-2820,-2971
+    .short -2741,-3044,-2660,-3115,-2578,-3183,-2493,-3250,-2408,-3314,-2320,-3376,-2231,-3435,-2140,-3492
+    .short -2048,-3547,-1954,-3600,-1860,-3650,-1763,-3697,-1666,-3742,-1567,-3784,-1468,-3824,-1367,-3861
+    .short -1266,-3896,-1163,-3927,-1060,-3956,-956,-3983,-852,-4006,-746,-4027,-641,-4046,-535,-4061
+    .short -428,-4074,-321,-4083,-214,-4090,-107,-4095,0,-4096,107,-4095,214,-4090,321,-4083
+    .short 428,-4074,535,-4061,641,-4046,746,-4027,852,-4006,956,-3983,1060,-3956,1163,-3927
+    .short 1266,-3896,1367,-3861,1468,-3824,1567,-3784,1666,-3742,1763,-3697,1860,-3650,1954,-3600
+    .short 2048,-3547,2140,-3492,2231,-3435,2320,-3376,2408,-3314,2493,-3250,2578,-3183,2660,-3115
+    .short 2741,-3044,2820,-2971,2896,-2896,2971,-2820,3044,-2741,3115,-2660,3183,-2578,3250,-2493
+    .short 3314,-2408,3376,-2320,3435,-2231,3492,-2140,3547,-2048,3600,-1954,3650,-1860,3697,-1763
+    .short 3742,-1666,3784,-1567,3824,-1468,3861,-1367,3896,-1266,3927,-1163,3956,-1060,3983,-956
+    .short 4006,-852,4027,-746,4046,-641,4061,-535,4074,-428,4083,-321,4090,-214,4095,-107
 
 /* ------------------------------------------------------------------ */
 /* BSS                                                                 */
@@ -251,6 +414,10 @@ ui_fmt2:     .space 512
 ui_fmt3:     .space 512
 ui_wrap_buf: .space 256
 ui_tmp_str:  .space 512
+ui_rng_s:    .space 4
+ui_scope_pts:   .space 4*600
+ui_scope_pts_r: .space 4*600
+ui_curve_pts:   .space 4*120
 
 /* ================================================================== */
 /* TEXT and low-level drawing primitives                               */
@@ -1787,32 +1954,298 @@ ui_wrap_text:
 /* Entry points (render/draw routines added below)                     */
 /* ------------------------------------------------------------------ */
 .globl ui_init
-ui_init:
-    /* memset 64 bytes to zero */
+/* ================================================================== */
+/*  LUXURY SCORING-STAGE CONSOLE — layers, telemetry & interaction     */
+/* ================================================================== */
+
+/* ---------------- tiny local string & color helpers ---------------- */
+/* .Lu_copy(rdi=dst, rsi=src) -> rax=end (pointing at NUL) */
+.Lu_copy:
+    mov al, BYTE PTR [rsi]
+    mov BYTE PTR [rdi], al
+    inc rsi
+    inc rdi
+    test al, al
+    jnz .Lu_copy
+    lea rax, [rdi - 1]
+    ret
+
+/* .Lu_pad(rdi=dst, esi=val, edx=min_digits) -> rax=end */
+.Lu_pad:
+    push rbx
+    sub rsp, 32
+    mov eax, esi
+    mov ebx, edx
+    lea rcx, [rsp + 31]
+    mov BYTE PTR [rcx], 0
+    mov r8d, 10
+    xor r9d, r9d
+.Lupd_d:
+    xor edx, edx
+    div r8d
+    add dl, '0'
+    dec rcx
+    mov BYTE PTR [rcx], dl
+    inc r9d
+    test eax, eax
+    jnz .Lupd_d
+.Lupd_z:
+    cmp r9d, ebx
+    jge .Lupd_cp
+    dec rcx
+    mov BYTE PTR [rcx], '0'
+    inc r9d
+    jmp .Lupd_z
+.Lupd_cp:
+    mov al, BYTE PTR [rcx]
+    mov BYTE PTR [rdi], al
+    inc rcx
+    inc rdi
+    test al, al
+    jnz .Lupd_cp
+    lea rax, [rdi - 1]
+    add rsp, 32
+    pop rbx
+    ret
+
+/* .Lu_signed(rdi=dst, esi=val) -> rax=end ("+12" / "-5") */
+.Lu_signed:
+    test esi, esi
+    jns .Lus_pos
+    mov BYTE PTR [rdi], '-'
+    inc rdi
+    neg esi
+    jmp .Lus_num
+.Lus_pos:
+    mov BYTE PTR [rdi], '+'
+    inc rdi
+.Lus_num:
+    xor edx, edx
+    jmp .Lu_pad
+
+/* .Lu_accent(edi=cat) -> eax=0xRRGGBB */
+.Lu_accent:
+    and edi, 15
+    lea rax, [rip + ui_accents]
+    mov eax, DWORD PTR [rax + rdi*4]
+    ret
+
+/* .Lu_ink_for(edi=0xRRGGBB) -> eax=dark obsidian or bright ivory */
+.Lu_ink_for:
+    mov eax, edi
+    shr eax, 16
+    and eax, 255
+    imul eax, eax, 299
+    mov ecx, edi
+    shr ecx, 8
+    and ecx, 255
+    imul ecx, ecx, 587
+    add eax, ecx
+    mov ecx, edi
+    and ecx, 255
+    imul ecx, ecx, 114
+    add eax, ecx
+    cmp eax, 128000
+    jg .Linf_dark
+    mov eax, C_IVORY
+    ret
+.Linf_dark:
+    mov eax, C_DARKTXT
+    ret
+
+/* .Lu_eff_macro(rdi=ctx, rsi=preset, edx=k 0..7) -> eax=0..255 effective byte */
+.Lu_eff_macro:
+    movzx eax, BYTE PTR [rsi + PR_M_WARMTH + rdx]
+    movsx ecx, BYTE PTR [rdi + UI_MACROS + rdx]
+    imul ecx, ecx, 255
+    /* divide by 100 approx: add offset*2.5 -> scale ecx/100 */
+    push rdx
+    mov r8d, eax
+    mov eax, ecx
+    cdq
+    mov ecx, 100
+    idiv ecx
+    add eax, r8d
+    pop rdx
+    test eax, eax
+    jns .Lem_lo
     xor eax, eax
-    mov ecx, 8
-.Lui_zero:
-    mov QWORD PTR [rdi + rcx*8 - 8], rax
-    dec ecx
-    jnz .Lui_zero
-    mov DWORD PTR [rdi + UI_CUR_PRESET], 0
-    mov DWORD PTR [rdi + UI_CATEGORY], 0
-    mov DWORD PTR [rdi + UI_LIST_SCROLL], 0
-    mov DWORD PTR [rdi + UI_PLAYING], 0
-    mov DWORD PTR [rdi + UI_NOTE], 60
-    mov DWORD PTR [rdi + UI_OCTAVE], 4
-    mov DWORD PTR [rdi + UI_TICK], 0
-    mov DWORD PTR [rdi + UI_AUDIO_LIVE], 0
-    mov DWORD PTR [rdi + UI_STATUS], 0
+.Lem_lo:
+    cmp eax, 255
+    jle .Lem_ok
+    mov eax, 255
+.Lem_ok:
+    ret
+
+/* .Lu_any_mod(rdi=ctx) -> eax=1 if any UI_MACROS byte != 0 */
+.Lu_any_mod:
+    mov rax, QWORD PTR [rdi + UI_MACROS]
+    test rax, rax
+    jz .Lam_no
+    mov eax, 1
+    ret
+.Lam_no:
+    xor eax, eax
+    ret
+
+/* .Lu_filt_count(rdi=ctx) -> eax = 256 if all, else 16 */
+.Lu_filt_count:
+    cmp DWORD PTR [rdi + UI_TEX_FILTER], 0
+    jl .Lfc_all
+    mov eax, 16
+    ret
+.Lfc_all:
+    mov eax, 256
+    ret
+
+/* .Lu_filt_local(rdi=ctx, esi=row_idx) -> eax = local cue 0..255 */
+.Lu_filt_local:
+    mov ecx, DWORD PTR [rdi + UI_TEX_FILTER]
+    test ecx, ecx
+    js .Lfl_raw
+    shl esi, 4
+    and ecx, 15
+    lea eax, [rsi + rcx]
+    and eax, 255
+    ret
+.Lfl_raw:
+    mov eax, esi
+    and eax, 255
+    ret
+
+/* .Lu_local_to_pos(rdi=ctx, esi=local) -> eax = filtered row pos 0..255/15 */
+.Lu_local_to_pos:
+    cmp DWORD PTR [rdi + UI_TEX_FILTER], 0
+    jl .Llp_raw
+    mov eax, esi
+    shr eax, 4
+    and eax, 15
+    ret
+.Llp_raw:
+    mov eax, esi
+    and eax, 255
+    ret
+
+/* .Lu_set_grad(edi=top_col, esi=bot_col, edx=y0, ecx=h) */
+.Lu_set_grad:
+    mov DWORD PTR [rip + ui_gcol1], edi
+    mov DWORD PTR [rip + ui_gcol2], esi
+    mov DWORD PTR [rip + ui_gorigy], edx
+    mov DWORD PTR [rip + ui_gorigh], ecx
+    ret
+
+/* .Lu_line2(edi=x0, esi=y0, edx=x1, ecx=y1, r8d=col, r9d=alpha) */
+.Lu_line2:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 40
+    mov r12d, edi                   /* x0 */
+    mov r13d, esi                   /* y0 */
+    mov r14d, edx                   /* x1 */
+    mov r15d, ecx                   /* y1 */
+    mov DWORD PTR [rsp + 0], r8d    /* col */
+    mov DWORD PTR [rsp + 4], r9d    /* alpha */
+    /* band reject */
+    mov eax, r13d
+    mov ecx, r15d
+    cmp eax, ecx
+    jle .Lll_mm
+    xchg eax, ecx
+.Lll_mm:
+    cmp ecx, DWORD PTR [rip + ui_y0]
+    jl .Lll_ret
+    cmp eax, DWORD PTR [rip + ui_y1]
+    jge .Lll_ret
+    /* dx = abs(x1-x0), sx = x0<x1 ? 1 : -1 */
+    mov eax, r14d
+    sub eax, r12d
+    mov ebx, 1
+    jns .Lll_dxok
+    neg eax
+    mov ebx, -1
+.Lll_dxok:
+    mov DWORD PTR [rsp + 8], eax    /* dx */
+    mov DWORD PTR [rsp + 12], ebx   /* sx */
+    /* dy = -abs(y1-y0), sy = y0<y1 ? 1 : -1 */
+    mov eax, r15d
+    sub eax, r13d
+    mov ebx, 1
+    jns .Lll_dyok
+    neg eax
+    mov ebx, -1
+.Lll_dyok:
+    neg eax
+    mov DWORD PTR [rsp + 16], eax   /* -dy */
+    mov DWORD PTR [rsp + 20], ebx   /* sy */
+    /* err = dx + (-dy) */
+    mov ebx, DWORD PTR [rsp + 8]
+    add ebx, eax
+    mov DWORD PTR [rsp + 24], ebx   /* err */
+    mov DWORD PTR [rsp + 28], 0     /* guard */
+.Lll_loop:
+    mov edi, r12d
+    mov esi, r13d
+    mov edx, DWORD PTR [rsp + 0]
+    mov ecx, DWORD PTR [rsp + 4]
+    call ui_px
+    cmp r12d, r14d
+    jne .Lll_step
+    cmp r13d, r15d
+    je .Lll_ret
+.Lll_step:
+    inc DWORD PTR [rsp + 28]
+    cmp DWORD PTR [rsp + 28], 1600
+    jg .Lll_ret
+    mov eax, DWORD PTR [rsp + 24]
+    add eax, eax                    /* e2 */
+    mov ecx, DWORD PTR [rsp + 16]   /* -dy */
+    cmp eax, ecx
+    jl .Lll_cy
+    add DWORD PTR [rsp + 24], ecx
+    add r12d, DWORD PTR [rsp + 12]
+.Lll_cy:
+    mov ecx, DWORD PTR [rsp + 8]    /* dx */
+    cmp eax, ecx
+    jg .Lll_loop
+    add DWORD PTR [rsp + 24], ecx
+    add r13d, DWORD PTR [rsp + 20]
+    jmp .Lll_loop
+.Lll_ret:
+    add rsp, 40
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
     ret
 
 /* ================================================================== */
-/* DRAWING LAYERS                                                      */
+/*  ui_init(rdi=ctx)                                                   */
 /* ================================================================== */
+.globl ui_init
+ui_init:
+    xor eax, eax
+    mov ecx, UI_SIZE / 8
+.Lui_z:
+    mov QWORD PTR [rdi + rcx*8 - 8], rax
+    dec ecx
+    jnz .Lui_z
+    mov DWORD PTR [rdi + UI_NOTE], 60
+    mov DWORD PTR [rdi + UI_OCTAVE], 4
+    mov DWORD PTR [rdi + UI_TEX_FILTER], -1
+    mov DWORD PTR [rdi + UI_DRAG_KNOB], -1
+    mov DWORD PTR [rdi + UI_LAST_KNOB], -1
+    ret
 
-/* ------------------------------------------------------------------ */
-/* Background: ink gradient, category glow, vignette grain             */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/*  LAYER 1: Background (obsidian stage + ambient feel aura + grain)   */
+/* ================================================================== */
 .section .bss
 .balign 16
 ui_lut: .space 4*160
@@ -1825,131 +2258,129 @@ draw_background:
     push r13
     push r14
     push r15
-    /* accent color -> ebx */
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov eax, DWORD PTR [rax + UI_CATEGORY]
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + rax*4]
-    mov r12d, DWORD PTR [rip + ui_y0]
-    mov r13d, DWORD PTR [rip + ui_y1]
+    sub rsp, 16
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
+    call .Lu_accent
+    mov r14d, eax                   /* feel accent */
+
+    /* base deep gradient fill row by row in this band */
+    mov r13d, DWORD PTR [rip + ui_y0]
 .Lbg_row:
-    /* ---- sidebar base color in r14d, main base in r15d ---- */
-    mov eax, r12d
+    cmp r13d, DWORD PTR [rip + ui_y1]
+    jge .Lbg_glows
+    mov eax, r13d
     imul eax, eax, 255
     xor edx, edx
-    mov ecx, 799
+    mov ecx, UI_HEIGHT
     div ecx
-    mov r14d, eax                   /* t */
-    mov edx, r14d
-    mov edi, 0x0A0E13
-    mov esi, 0x0D121A
+    mov edx, eax
+    mov edi, 0x0A0E15
+    mov esi, 0x05070B
     call ui_lerp_color
-    mov r15d, eax                   /* sidebar color */
-    mov edx, r14d
-    mov edi, C_INK
-    mov esi, C_INK2
-    call ui_lerp_color
-    mov r14d, eax                   /* main base color */
-    /* build glow LUT from main base */
-    lea r11, [rip + ui_lut]
-    xor r8d, r8d                    /* s */
-.Lbg_lut:
-    mov eax, ebx
-    shr eax, 16
-    and eax, 255
-    imul eax, r8d
-    shr eax, 10
-    mov edx, r14d
+    mov r8d, eax
+    xor edi, edi
+    mov esi, r13d
+    mov edx, UI_WIDTH
+    lea ecx, [r13d + 1]
+    mov r9d, 255
+    call ui_fill_rect
+    inc r13d
+    jmp .Lbg_row
+
+.Lbg_glows:
+    /* subtle architectural ambient glow behind hero & scope */
+    mov edi, 520
+    mov esi, 130
+    mov edx, 480
+    mov ecx, 240
+    mov r8d, r14d
+    mov r9d, 22
+    call ui_glow
+
+    mov edi, 580
+    mov esi, 320
+    mov edx, 380
+    mov ecx, 180
+    mov r8d, r14d
+    mov r9d, 10
+    call ui_glow
+
+    /* subtle film grain on band pixels (deterministic hash per x,y) */
+    mov r15, QWORD PTR [rip + ui_fb]
+    mov r13d, DWORD PTR [rip + ui_y0]
+.Lbg_gy:
+    cmp r13d, DWORD PTR [rip + ui_y1]
+    jge .Lbg_done
+    mov ebx, r13d
+    sub ebx, DWORD PTR [rip + ui_y0]
+    imul rbx, rbx, UI_WIDTH * 4
+    add rbx, r15
+    xor r10d, r10d
+.Lbg_gx:
+    mov eax, r10d
+    imul eax, eax, 374761393
+    mov ecx, r13d
+    imul ecx, ecx, 668265263
+    xor eax, ecx
+    imul eax, eax, 1274126177
+    shr eax, 29                     /* 0..7 -> center around 3 */
+    cmp eax, 3
+    je .Lbg_gn
+    mov r11d, DWORD PTR [rbx + r10*4]
+    mov r8d, eax
+    sub r8d, 3                      /* -3..+4 -> keep subtle -1..+1 */
+    sar r8d, 1
+    /* R,G,B clamp */
+    mov edx, r11d
     shr edx, 16
     and edx, 255
-    add eax, edx
-    shl eax, 16
-    mov ecx, ebx
-    shr ecx, 8
-    and ecx, 255
-    imul ecx, r8d
-    shr ecx, 10
-    mov edx, r14d
-    shr edx, 8
-    and edx, 255
-    add ecx, edx
-    shl ecx, 8
-    or eax, ecx
-    mov ecx, ebx
-    and ecx, 255
-    imul ecx, r8d
-    shr ecx, 10
-    mov edx, r14d
-    and edx, 255
-    add ecx, edx
-    or eax, ecx
-    mov DWORD PTR [r11 + r8*4], eax
-    inc r8d
-    cmp r8d, 132
-    jl .Lbg_lut
-    /* base pointers for this row */
-    mov eax, r12d
-    sub eax, DWORD PTR [rip + ui_y0]
-    imul eax, eax, 5120
-    mov rdi, QWORD PTR [rip + ui_fb]
-    add rdi, rax
-    /* sidebar x=0..286 */
-    mov r8d, r15d                   /* color */
-    mov ecx, r12d
-    and ecx, 1
-    xor ecx, 1
-    test ecx, ecx
-    jz .Lbg_side_go
-    add r8d, 0x010101
-.Lbg_side_go:
-    xor r9d, r9d
-.Lbg_side_col:
-    mov edx, r8d
-    test r9d, 1
-    jz .Lbg_side_plain
-    add edx, 0x010101
-.Lbg_side_plain:
-    mov DWORD PTR [rdi + r9*4], edx
-    inc r9d
-    cmp r9d, 287
-    jl .Lbg_side_col
-    mov DWORD PTR [rdi + 287*4], 0x242A32
-    /* main x=288..1279 */
-    mov eax, r12d
-    sub eax, 340
-    sar eax, 3
-    imul eax, eax                  /* dy^2 */
-    mov r10d, eax
-    mov r9d, 288
-.Lbg_main_col:
-    mov eax, r9d
-    sub eax, 700
-    sar eax, 3
-    imul eax, eax
-    add eax, r10d                  /* d2 */
-    xor r8d, r8d
-    cmp eax, 4200
-    jge .Lbg_noglow
-    mov ecx, 4200
-    sub ecx, eax
-    shr ecx, 5
-    mov r8d, ecx
-.Lbg_noglow:
-    lea r11, [rip + ui_lut]
-    mov edx, DWORD PTR [r11 + r8*4]
-    mov eax, r9d
-    add eax, r12d
-    test eax, 1
-    jz .Lbg_main_plain
-    add edx, 0x010101
-.Lbg_main_plain:
-    mov DWORD PTR [rdi + r9*4], edx
-    inc r9d
-    cmp r9d, UI_WIDTH
-    jl .Lbg_main_col
-    inc r12d
-    cmp r12d, r13d
-    jl .Lbg_row
+    add edx, r8d
+    test edx, edx
+    jns .Lbg_r1
+    xor edx, edx
+.Lbg_r1:
+    cmp edx, 255
+    jle .Lbg_r2
+    mov edx, 255
+.Lbg_r2:
+    mov esi, r11d
+    shr esi, 8
+    and esi, 255
+    add esi, r8d
+    test esi, esi
+    jns .Lbg_g1
+    xor esi, esi
+.Lbg_g1:
+    cmp esi, 255
+    jle .Lbg_g2
+    mov esi, 255
+.Lbg_g2:
+    mov edi, r11d
+    and edi, 255
+    add edi, r8d
+    test edi, edi
+    jns .Lbg_b1
+    xor edi, edi
+.Lbg_b1:
+    cmp edi, 255
+    jle .Lbg_b2
+    mov edi, 255
+.Lbg_b2:
+    shl edx, 16
+    shl esi, 8
+    or edx, esi
+    or edx, edi
+    mov DWORD PTR [rbx + r10*4], edx
+.Lbg_gn:
+    inc r10d
+    cmp r10d, UI_WIDTH
+    jl .Lbg_gx
+    inc r13d
+    jmp .Lbg_gy
+
+.Lbg_done:
+    add rsp, 16
     pop r15
     pop r14
     pop r13
@@ -1958,9 +2389,9 @@ draw_background:
     pop rbp
     ret
 
-/* ------------------------------------------------------------------ */
-/* Sidebar                                                             */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/*  LAYER 2: Left Sidebar (Brand, 16 Feel Rows w/ dots, footer)        */
+/* ================================================================== */
 draw_sidebar:
     push rbp
     push rbx
@@ -1968,195 +2399,252 @@ draw_sidebar:
     push r13
     push r14
     push r15
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 122
-    jge .Lsb_cats
-    /* wordmark */
-    lea rdi, [rip + .Ls_brand]
-    mov esi, 30
-    mov edx, 84
-    mov ecx, FONT_DISPLAY
-    mov r8d, 0xF3EBDD
-    xor r9d, r9d
-    call ui_text
-    lea rdi, [rip + .Ls_86]
-    mov esi, 32
-    mov edx, 110
-    mov ecx, FONT_LABEL
-    mov r8d, 0xE9B86B
-    mov r9d, 1
-    call ui_text
-    lea rdi, [rip + .Ls_86]
-    mov esi, FONT_LABEL
-    mov edx, 1
-    call ui_text_width
-    lea esi, [rax + 42]
-    lea rdi, [rip + .Ls_tagline]
-    mov edx, 110
-    mov ecx, FONT_LABEL
-    mov r8d, 0x8F8B84
-    mov r9d, 1
-    call ui_text
-    /* divider */
-    mov edi, 32
-    mov esi, 130
-    mov edx, 257
-    mov ecx, 131
-    mov r8d, 0x262C34
+    sub rsp, 24
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    mov r15d, DWORD PTR [r12 + UI_CATEGORY]
+    mov edi, r15d
+    call .Lu_accent
+    mov r14d, eax
+
+    /* obsidian sidebar panel + vertical divider */
+    xor edi, edi
+    xor esi, esi
+    mov edx, SIDEBAR_W
+    mov ecx, UI_HEIGHT
+    mov r8d, C_SIDEBAR
+    mov r9d, 238
+    call ui_fill_rect
+    mov edi, SIDEBAR_W
+    xor esi, esi
+    lea edx, [edi + 1]
+    mov ecx, UI_HEIGHT
+    mov r8d, C_BORDER
     mov r9d, 255
     call ui_fill_rect
-    /* FEEL LIBRARY */
-    lea rdi, [rip + .Ls_feelib]
-    mov esi, 32
-    mov edx, 159
+    /* subtle inner specular line on right edge of sidebar */
+    mov edi, SIDEBAR_W - 1
+    xor esi, esi
+    mov edx, SIDEBAR_W
+    mov ecx, UI_HEIGHT
+    mov r8d, C_SPECULAR
+    mov r9d, 10
+    call ui_fill_rect
+
+    /* Brand wordmark */
+    lea rdi, [rip + .Ls_brand]
+    mov esi, 20
+    mov edx, 52
+    mov ecx, FONT_BRAND
+    mov r8d, C_IVORY
+    xor r9d, r9d
+    call ui_text
+
+    /* "86" pill badge in feel accent */
+    mov edi, 182
+    mov esi, 28
+    mov edx, 32
+    mov ecx, 20
+    mov r8d, 5
+    mov r9d, r14d
+    mov r10d, 38
+    call ui_rrect
+    mov edi, 182
+    mov esi, 28
+    mov edx, 32
+    mov ecx, 20
+    mov r8d, 5
+    mov r9d, r14d
+    mov r10d, 140
+    call ui_rrect_stroke
+    lea rdi, [rip + .Ls_86]
+    mov esi, 198
+    mov edx, 42
+    mov ecx, FONT_VAL
+    mov r8d, r14d
+    mov r9d, 1
+    call ui_text_center
+
+    lea rdi, [rip + .Ls_tagline]
+    mov esi, 22
+    mov edx, 72
     mov ecx, FONT_LABEL
-    mov r8d, 0x84837F
+    mov r8d, C_MUTED
+    mov r9d, 2
+    call ui_text
+
+    /* divider under brand */
+    mov edi, 20
+    mov esi, 86
+    mov edx, SIDEBAR_W - 20
+    mov ecx, 87
+    mov r8d, C_BORDER
+    mov r9d, 220
+    call ui_fill_rect
+
+    /* FEEL LIBRARY header */
+    lea rdi, [rip + .Ls_feelib]
+    mov esi, 20
+    mov edx, 108
+    mov ecx, FONT_LABEL
+    mov r8d, C_FAINT
     mov r9d, 2
     call ui_text
     lea rdi, [rip + .Ls_16feels]
-    mov esi, 257
-    mov edx, 159
+    mov esi, SIDEBAR_W - 20
+    mov edx, 108
     mov ecx, FONT_LABEL
-    mov r8d, 0xB99C6F
+    mov r8d, C_FAINT
     mov r9d, 1
     call ui_text_right
-.Lsb_cats:
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 684
-    jge .Lsb_foot
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 172
-    jle .Lsb_foot
-    mov r12d, 0
-.Lsb_catloop:
-    mov r13d, r12d
-    shl r13d, 5
-    add r13d, CAT_Y                   /* row top */
-    lea eax, [r13d + 30]
-    cmp eax, DWORD PTR [rip + ui_y0]
-    jle .Lsb_nextcat
-    cmp r13d, DWORD PTR [rip + ui_y1]
-    jge .Lsb_nextcat
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov r14d, DWORD PTR [rax + UI_CATEGORY]
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + r14*4]
-    xor r15d, r15d                    /* active flag */
-    cmp r12d, r14d
-    sete r15b
-    test r15d, r15d
-    jz .Lsb_noactive
+
+    /* 16 feel rows */
+    xor ebx, ebx
+.Lsb_loop:
+    cmp ebx, CATEGORY_COUNT
+    jge .Lsb_footer
+    mov eax, ebx
+    imul eax, eax, CAT_PITCH
+    add eax, CAT_Y
+    mov DWORD PTR [rsp + 0], eax    /* row_y */
+    /* band skip */
+    lea ecx, [eax + CAT_H + 4]
+    cmp ecx, DWORD PTR [rip + ui_y0]
+    jl .Lsb_next
+    lea ecx, [eax - 4]
+    cmp ecx, DWORD PTR [rip + ui_y1]
+    jge .Lsb_next
+
+    mov edi, ebx
+    call .Lu_accent
+    mov DWORD PTR [rsp + 4], eax    /* row accent */
+
+    cmp ebx, r15d
+    jne .Lsb_inactive
+    /* active row: subtle feel-tinted pill + glow + 3px accent rail */
     mov edi, CAT_X
-    mov esi, r13d
+    mov esi, DWORD PTR [rsp + 0]
     mov edx, CAT_W
     mov ecx, CAT_H
     mov r8d, 6
-    mov r9d, ebx
-    mov r10d, 24
+    mov r9d, r14d
+    mov r10d, 26
     call ui_rrect
     mov edi, CAT_X
-    mov esi, r13d
+    mov esi, DWORD PTR [rsp + 0]
     mov edx, CAT_W
     mov ecx, CAT_H
     mov r8d, 6
-    mov r9d, ebx
-    mov r10d, 62
+    mov r9d, r14d
+    mov r10d, 120
     call ui_rrect_stroke
-    mov edi, 19
-    lea esi, [r13d + 7]
-    mov edx, 3
-    mov ecx, 15
-    mov r8d, 1
-    mov r9d, ebx
-    mov r10d, 255
-    call ui_rrect
-    movss xmm0, DWORD PTR [rip + .Lf_2_2]
-    mov edi, 251
-    lea esi, [r13d + 14]
-    mov r8d, ebx
-    mov r9d, 255
-    call ui_disc
-.Lsb_noactive:
-    /* number */
-    lea rdi, [rip + ui_fmt3]
-    lea edi, [r12d + 1]
-    lea rsi, [rip + ui_fmt3]
-    mov ecx, 2
-    call ui_itoa
-    lea rdi, [rip + ui_fmt3]
-    mov esi, 34
-    lea edx, [r13d + 19]
-    mov ecx, FONT_LABEL
-    mov r8d, ebx
-    test r15d, r15d
-    jnz .Lsb_numcol
-    mov r8d, 0x62666D
-.Lsb_numcol:
-    mov r9d, 1
-    call ui_text
-    /* category name */
-    mov edi, r12d
-    call preset_category_name
-    mov rdi, rax
-    mov esi, 64
-    lea edx, [r13d + 20]
-    mov ecx, FONT_CUE
-    mov r8d, 0xC4B9AA
-    test r15d, r15d
-    jz .Lsb_namecol
-    mov r8d, 0xF3EBDD
-.Lsb_namecol:
-    mov r9d, 1
-    call ui_text
-.Lsb_nextcat:
-    inc r12d
-    cmp r12d, 16
-    jl .Lsb_catloop
-.Lsb_foot:
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 788
-    jge .Lsb_done
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 704
-    jle .Lsb_done
-    mov edi, 32
-    mov esi, 706
-    mov edx, 257
-    mov ecx, 707
-    mov r8d, 0x232931
+    /* left glowing rail */
+    mov edi, CAT_X + 1
+    mov esi, DWORD PTR [rsp + 0]
+    add esi, 6
+    lea edx, [edi + 3]
+    mov ecx, DWORD PTR [rsp + 0]
+    add ecx, CAT_H - 6
+    mov r8d, r14d
     mov r9d, 255
     call ui_fill_rect
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov eax, DWORD PTR [rax + UI_CATEGORY]
-    lea rdx, [rip + ui_accents]
-    mov r8d, DWORD PTR [rdx + rax*4]
-    movss xmm0, DWORD PTR [rip + .Lf_3_0]
-    mov edi, 36
-    mov esi, 734
+    /* right indicator dot */
+    mov edi, CAT_X + CAT_W - 14
+    mov esi, DWORD PTR [rsp + 0]
+    add esi, CAT_H / 2
+    movss xmm0, [rip + .Lf_2_6]
+    mov r8d, r14d
     mov r9d, 255
     call ui_disc
-    lea rdi, [rip + .Ls_pure]
-    mov esi, 47
-    mov edx, 738
+    jmp .Lsb_text
+
+.Lsb_inactive:
+    /* subtle colored dot showing each feel's hue */
+    mov edi, CAT_X + 12
+    mov esi, DWORD PTR [rsp + 0]
+    add esi, CAT_H / 2
+    movss xmm0, [rip + .Lf_2_2]
+    mov r8d, DWORD PTR [rsp + 4]
+    mov r9d, 150
+    call ui_disc
+
+.Lsb_text:
+    /* two-digit index 01..16 */
+    lea rdi, [rip + ui_fmt1]
+    lea esi, [ebx + 1]
+    mov edx, 2
+    call .Lu_pad
+    mov eax, DWORD PTR [rsp + 0]
+    add eax, 20
+    lea rdi, [rip + ui_fmt1]
+    mov esi, CAT_X + 24
+    mov edx, eax
     mov ecx, FONT_LABEL
-    mov r8d, 0xA39C90
+    mov r8d, C_FAINT
+    cmp ebx, r15d
+    jne .Lsb_idx_c
+    mov r8d, r14d
+.Lsb_idx_c:
+    mov r9d, 1
+    call ui_text
+
+    /* feel name */
+    mov edi, ebx
+    call preset_category_name
+    mov rdi, rax
+    mov eax, DWORD PTR [rsp + 0]
+    add eax, 20
+    mov esi, CAT_X + 48
+    mov edx, eax
+    mov ecx, FONT_CUE
+    mov r8d, C_SECONDARY
+    cmp ebx, r15d
+    jne .Lsb_nm_c
+    mov r8d, C_IVORY
+.Lsb_nm_c:
+    mov r9d, 1
+    call ui_text
+
+.Lsb_next:
+    inc ebx
+    jmp .Lsb_loop
+
+.Lsb_footer:
+    mov edi, 20
+    mov esi, 700
+    mov edx, SIDEBAR_W - 20
+    mov ecx, 701
+    mov r8d, C_BORDER
+    mov r9d, 200
+    call ui_fill_rect
+    mov edi, 24
+    mov esi, 721
+    movss xmm0, [rip + .Lf_2_2]
+    mov r8d, r14d
+    mov r9d, 230
+    call ui_disc
+    lea rdi, [rip + .Ls_pure]
+    mov esi, 34
+    mov edx, 725
+    mov ecx, FONT_LABEL
+    mov r8d, C_IVORY_DIM
     mov r9d, 1
     call ui_text
     lea rdi, [rip + .Ls_zero]
-    mov esi, 32
-    mov edx, 759
+    mov esi, 20
+    mov edx, 746
     mov ecx, FONT_LABEL
-    mov r8d, 0x5F646C
+    mov r8d, C_MUTED
     xor r9d, r9d
     call ui_text
     lea rdi, [rip + .Ls_edition]
-    mov esi, 32
-    mov edx, 776
+    mov esi, 20
+    mov edx, 764
     mov ecx, FONT_LABEL
-    mov r8d, 0x4D535B
+    mov r8d, C_FAINT
     xor r9d, r9d
     call ui_text
-.Lsb_done:
+
+    add rsp, 24
     pop r15
     pop r14
     pop r13
@@ -2165,9 +2653,9 @@ draw_sidebar:
     pop rbp
     ret
 
-/* ------------------------------------------------------------------ */
-/* Top bar                                                             */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/*  LAYER 3: Top Console Bar (status, RANDOM, EXPORT WAV, audio pill)  */
+/* ================================================================== */
 draw_topbar:
     push rbp
     push rbx
@@ -2175,110 +2663,204 @@ draw_topbar:
     push r13
     push r14
     push r15
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 50
-    jge .Ltb_done
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov r12d, DWORD PTR [rax + UI_CATEGORY]
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + r12*4]
-    /* accent dot + label */
-    movss xmm0, DWORD PTR [rip + .Lf_3_0]
-    mov edi, 322
-    mov esi, 25
-    mov r8d, ebx
+    sub rsp, 16
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    cmp DWORD PTR [rip + ui_y0], TOPBAR_H + 2
+    jg .Ltb_done
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
+    call .Lu_accent
+    mov r14d, eax
+
+    /* translucent glass bar + bottom hairline */
+    mov edi, SIDEBAR_W + 1
+    xor esi, esi
+    mov edx, UI_WIDTH
+    mov ecx, TOPBAR_H
+    mov r8d, 0x0B0F15
+    mov r9d, 215
+    call ui_fill_rect
+    mov edi, SIDEBAR_W + 1
+    mov esi, TOPBAR_H
+    mov edx, UI_WIDTH
+    mov ecx, TOPBAR_H + 1
+    mov r8d, C_BORDER
+    mov r9d, 255
+    call ui_fill_rect
+
+    /* Status LED */
+    mov edi, HERO_X + 6
+    mov esi, 24
+    movss xmm0, [rip + .Lf_3_0]
+    mov r8d, C_MUTED
+    cmp DWORD PTR [r12 + UI_PLAYING], 0
+    je .Ltb_led_c
+    mov r8d, r14d
+.Ltb_led_c:
     mov r9d, 255
     call ui_disc
     lea rdi, [rip + .Ls_scoreeng]
-    mov esi, 336
-    mov edx, 29
+    mov esi, HERO_X + 18
+    mov edx, 28
     mov ecx, FONT_LABEL
-    mov r8d, 0xD3C8B6
+    mov r8d, C_IVORY
     mov r9d, 2
     call ui_text
+    /* vertical divider between console title and engine spec */
+    mov edi, HERO_X + 180
+    mov esi, 17
+    mov edx, HERO_X + 181
+    mov ecx, 31
+    mov r8d, C_BORDER_HI
+    mov r9d, 190
+    call ui_fill_rect
     lea rdi, [rip + .Ls_engineinfo]
-    mov esi, 472
-    mov edx, 29
+    mov esi, HERO_X + 196
+    mov edx, 28
     mov ecx, FONT_LABEL
-    mov r8d, 0x6E737A
+    mov r8d, C_MUTED
     mov r9d, 1
     call ui_text
-    lea rdi, [rip + .Ls_cues4096]
-    mov esi, 1071
-    mov edx, 29
+
+    /* RANDOM button */
+    mov edi, SHUF_X
+    mov esi, SHUF_Y
+    mov edx, SHUF_W
+    mov ecx, SHUF_H
+    mov r8d, 6
+    mov r9d, C_PANEL_HI
+    mov r10d, 225
+    call ui_rrect
+    mov edi, SHUF_X
+    mov esi, SHUF_Y
+    mov edx, SHUF_W
+    mov ecx, SHUF_H
+    mov r8d, 6
+    mov r9d, C_BORDER_HI
+    mov r10d, 200
+    call ui_rrect_stroke
+    lea rdi, [rip + .Ls_random]
+    mov esi, SHUF_X + SHUF_W / 2
+    mov edx, 28
     mov ecx, FONT_LABEL
-    mov r8d, 0x7C7D7C
+    mov r8d, C_IVORY_DIM
     mov r9d, 1
-    call ui_text_right
-    /* status pill */
-    mov edi, 1090
-    mov esi, 11
-    mov edx, 166
-    mov ecx, 26
-    mov r8d, 13
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov r13d, DWORD PTR [rax + UI_AUDIO_LIVE]
-    test r13d, r13d
-    jz .Ltb_offline
+    call ui_text_center
+
+    /* EXPORT WAV button (flashes accent/coral on save) */
+    mov r15d, C_PANEL_HI
+    mov ebx, C_BORDER_HI
+    lea r13, [rip + .Ls_export]
+    mov DWORD PTR [rsp + 0], C_IVORY_DIM
+    cmp DWORD PTR [r12 + UI_EXPORT_FLASH], 0
+    jle .Ltb_exp_draw
+    cmp DWORD PTR [r12 + UI_EXPORT_OK], 0
+    je .Ltb_exp_bad
+    mov r15d, r14d
+    mov ebx, r14d
+    lea r13, [rip + .Ls_saved]
+    mov DWORD PTR [rsp + 0], r14d
+    jmp .Ltb_exp_draw
+.Ltb_exp_bad:
+    mov r15d, C_METER_HOT
+    mov ebx, C_METER_HOT
+    lea r13, [rip + .Ls_expfail]
+    mov DWORD PTR [rsp + 0], C_METER_HOT
+.Ltb_exp_draw:
+    mov r10d, 225
+    cmp DWORD PTR [r12 + UI_EXPORT_FLASH], 0
+    jle .Ltb_exp_a
+    mov r10d, 48
+.Ltb_exp_a:
+    mov edi, EXP_X
+    mov esi, EXP_Y
+    mov edx, EXP_W
+    mov ecx, EXP_H
+    mov r8d, 6
+    mov r9d, r15d
+    call ui_rrect
+    mov edi, EXP_X
+    mov esi, EXP_Y
+    mov edx, EXP_W
+    mov ecx, EXP_H
+    mov r8d, 6
     mov r9d, ebx
+    mov r10d, 220
+    call ui_rrect_stroke
+    mov rdi, r13
+    mov esi, EXP_X + EXP_W / 2
+    mov edx, 28
+    mov ecx, FONT_LABEL
+    mov r8d, DWORD PTR [rsp + 0]
+    mov r9d, 1
+    call ui_text_center
+
+    /* Audio status pill */
+    cmp DWORD PTR [r12 + UI_AUDIO_LIVE], 0
+    je .Ltb_offline
+    mov edi, STAT_X
+    mov esi, STAT_Y
+    mov edx, STAT_W
+    mov ecx, STAT_H
+    mov r8d, 14
+    mov r9d, r14d
     mov r10d, 30
     call ui_rrect
-    mov edi, 1090
-    mov esi, 11
-    mov edx, 166
-    mov ecx, 26
-    mov r8d, 13
-    mov r9d, ebx
-    mov r10d, 130
+    mov edi, STAT_X
+    mov esi, STAT_Y
+    mov edx, STAT_W
+    mov ecx, STAT_H
+    mov r8d, 14
+    mov r9d, r14d
+    mov r10d, 170
     call ui_rrect_stroke
-    movss xmm0, DWORD PTR [rip + .Lf_3_0]
-    mov edi, 1108
+    mov edi, STAT_X + 20
     mov esi, 24
-    mov r8d, ebx
+    movss xmm0, [rip + .Lf_3_0]
+    mov r8d, r14d
     mov r9d, 255
     call ui_disc
     lea rdi, [rip + .Ls_live]
-    mov esi, 1120
+    mov esi, STAT_X + 34
     mov edx, 28
     mov ecx, FONT_LABEL
-    mov r8d, 0xF7D79C
-    mov r9d, 1
+    mov r8d, r14d
+    mov r9d, 2
     call ui_text
-    jmp .Ltb_line
+    jmp .Ltb_done
+
 .Ltb_offline:
-    mov r9d, 0x10161D
-    mov r10d, 220
+    mov edi, STAT_X
+    mov esi, STAT_Y
+    mov edx, STAT_W
+    mov ecx, STAT_H
+    mov r8d, 14
+    mov r9d, C_PANEL_HI
+    mov r10d, 210
     call ui_rrect
-    mov edi, 1090
-    mov esi, 11
-    mov edx, 166
-    mov ecx, 26
-    mov r8d, 13
-    mov r9d, 0x2D343D
-    mov r10d, 255
+    mov edi, STAT_X
+    mov esi, STAT_Y
+    mov edx, STAT_W
+    mov ecx, STAT_H
+    mov r8d, 14
+    mov r9d, C_BORDER_HI
+    mov r10d, 180
     call ui_rrect_stroke
-    movss xmm0, DWORD PTR [rip + .Lf_2_5]
-    mov edi, 1108
+    mov edi, STAT_X + 18
     mov esi, 24
-    mov r8d, 0x7F8080
+    movss xmm0, [rip + .Lf_2_6]
+    mov r8d, C_MUTED
     mov r9d, 255
     call ui_disc
     lea rdi, [rip + .Ls_offline]
-    mov esi, 1120
+    mov esi, STAT_X + 30
     mov edx, 28
     mov ecx, FONT_LABEL
-    mov r8d, 0x9D978D
+    mov r8d, C_SECONDARY
     mov r9d, 1
     call ui_text
-.Ltb_line:
-    mov edi, 288
-    mov esi, 47
-    mov edx, UI_WIDTH
-    mov ecx, 48
-    mov r8d, 0x151B22
-    mov r9d, 255
-    call ui_fill_rect
+
 .Ltb_done:
+    add rsp, 16
     pop r15
     pop r14
     pop r13
@@ -2287,9 +2869,9 @@ draw_topbar:
     pop rbp
     ret
 
-/* ------------------------------------------------------------------ */
-/* Hero: breadcrumb, preset name, scene description                    */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/*  LAYER 4: Hero (breadcrumb, archetype badge, 52px title, quote)     */
+/* ================================================================== */
 draw_hero:
     push rbp
     push rbx
@@ -2297,130 +2879,186 @@ draw_hero:
     push r13
     push r14
     push r15
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 288
-    jge .Lhe_done
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 64
-    jle .Lhe_done
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov r12d, DWORD PTR [rax + UI_CUR_PRESET]
-    mov r13d, DWORD PTR [rax + UI_CATEGORY]
-    mov edi, r12d
+    sub rsp, 32
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    cmp DWORD PTR [rip + ui_y0], 208
+    jge .Lhr_done
+    cmp DWORD PTR [rip + ui_y1], 48
+    jle .Lhr_done
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
+    call .Lu_accent
+    mov r14d, eax
+    mov edi, DWORD PTR [r12 + UI_CUR_PRESET]
     call preset_get
-    mov r14, rax                      /* preset ptr */
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + r13*4]
-    /* FEEL xx / NAME */
+    mov r13, rax                    /* preset record* */
+
+    /* breadcrumb: FEEL 01 · AWE  /  CUE 001 OF 256 */
     lea rdi, [rip + ui_fmt1]
     lea rsi, [rip + .Ls_feel]
-    call ui_stpcpy
-    mov r15, rax
-    lea edi, [r13d + 1]
-    mov rsi, r15
-    mov ecx, 2
-    call ui_itoa
-    add r15, rax
-    mov rdi, r15
-    lea rsi, [rip + .Ls_slash]
-    call ui_stpcpy
-    mov r15, rax
-    mov edi, r13d
+    call .Lu_copy
+    mov rdi, rax
+    mov esi, DWORD PTR [r12 + UI_CATEGORY]
+    inc esi
+    mov edx, 2
+    call .Lu_pad
+    mov rdi, rax
+    lea rsi, [rip + .Ls_dotsep]
+    call .Lu_copy
+    mov rbx, rax
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
     call preset_category_name
-    mov rdi, r15
+    mov rdi, rbx
     mov rsi, rax
-    call ui_stpcpy
+    call .Lu_copy
     lea rdi, [rip + ui_fmt1]
     mov esi, HERO_X
-    mov edx, 83
+    mov edx, 74
     mov ecx, FONT_LABEL
-    mov r8d, ebx
-    mov r9d, 2
-    call ui_text
-    /* breadcrumb continue */
-    lea rdi, [rip + ui_fmt1]
-    mov esi, FONT_LABEL
-    mov edx, 2
-    call ui_text_width
-    lea r15d, [eax + HERO_X + 22]
-    mov r13d, r12d
-    and r13d, 255
-    lea rdi, [rip + ui_fmt2]
-    lea rsi, [rip + .Ls_cue]
-    call ui_stpcpy
-    mov r12, rax
-    lea edi, [r13d + 1]
-    mov rsi, r12
-    mov ecx, 3
-    call ui_itoa
-    add r12, rax
-    mov rdi, r12
-    lea rsi, [rip + .Ls_cueof]
-    call ui_stpcpy
-    lea rdi, [rip + ui_fmt2]
-    mov esi, r15d
-    mov edx, 83
-    mov ecx, FONT_LABEL
-    mov r8d, 0x767A80
+    mov r8d, r14d
     mov r9d, 1
     call ui_text
-    /* preset name */
-    mov rdi, r14
-    lea rsi, [rip + ui_fmt2]
-    call preset_build_name
+    mov ebx, eax                    /* end_x */
+
     lea rdi, [rip + ui_fmt2]
-    mov esi, 321
-    mov edx, 144
-    mov ecx, FONT_DISPLAY
-    mov r8d, 0x04060A
-    xor r9d, r9d
+    lea rsi, [rip + .Ls_slash]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_cue]
+    call .Lu_copy
+    mov rdi, rax
+    mov eax, DWORD PTR [r12 + UI_CUR_PRESET]
+    and eax, 255
+    inc eax
+    mov esi, eax
+    mov edx, 3
+    call .Lu_pad
+    mov rdi, rax
+    lea rsi, [rip + .Ls_of]
+    call .Lu_copy
+    mov rdi, rax
+    mov esi, 256
+    mov edx, 3
+    call .Lu_pad
+    lea rdi, [rip + ui_fmt2]
+    lea esi, [ebx + 4]
+    mov edx, 74
+    mov ecx, FONT_LABEL
+    mov r8d, C_MUTED
+    mov r9d, 1
     call ui_text
-    lea rdi, [rip + ui_fmt2]
-    mov esi, FONT_DISPLAY
-    xor edx, edx
+    mov ebx, eax
+
+    /* Archetype badge pill */
+    movzx eax, BYTE PTR [r13 + PR_TEXTURE]
+    and eax, 15
+    lea rcx, [rip + .Ltex_full_ptrs]
+    mov r15, QWORD PTR [rcx + rax*8]
+    mov rdi, r15
+    mov esi, FONT_LABEL
+    mov edx, 1
     call ui_text_width
-    xor r15d, r15d
-    cmp eax, 606
-    jle .Lhe_trackok
-    mov r15d, -2
-.Lhe_trackok:
-    lea rdi, [rip + ui_fmt2]
+    add eax, 18
+    lea ebx, [ebx + 14]
+    mov DWORD PTR [rsp + 0], ebx
+    mov DWORD PTR [rsp + 4], eax
+    mov edi, ebx
+    mov esi, 61
+    mov edx, eax
+    mov ecx, 18
+    mov r8d, 4
+    mov r9d, r14d
+    mov r10d, 26
+    call ui_rrect
+    mov edi, DWORD PTR [rsp + 0]
+    mov esi, 61
+    mov edx, DWORD PTR [rsp + 4]
+    mov ecx, 18
+    mov r8d, 4
+    mov r9d, r14d
+    mov r10d, 110
+    call ui_rrect_stroke
+    mov rdi, r15
+    mov esi, DWORD PTR [rsp + 0]
+    mov eax, DWORD PTR [rsp + 4]
+    shr eax, 1
+    add esi, eax
+    mov edx, 74
+    mov ecx, FONT_LABEL
+    mov r8d, r14d
+    mov r9d, 1
+    call ui_text_center
+
+    /* Large Cormorant Garamond 52px cue title */
+    mov rdi, r13
+    lea rsi, [rip + ui_fmt1]
+    call preset_build_name
+    lea rdi, [rip + ui_fmt1]
     mov esi, HERO_X
-    mov edx, 142
+    mov edx, 124
     mov ecx, FONT_DISPLAY
     mov r8d, C_IVORY
-    mov r9d, r15d
-    call ui_text
-    /* description */
-    mov rdi, r14
-    lea rsi, [rip + ui_fmt3]
-    call preset_build_desc
-    push 0
-    push 4
-    push 28
-    lea rdi, [rip + ui_fmt3]
-    mov esi, 340
-    mov edx, 188
+    xor r9d, r9d
+    sub rsp, 16
+    mov QWORD PTR [rsp], 748
+    call ui_text_clip
+    add rsp, 16
+
+    /* Scene sentence wrapped italic 21px */
+    mov rdi, r13
+    lea rsi, [rip + ui_fmt2]
+    call preset_build_scene
+    lea rdi, [rip + ui_fmt2]
+    mov esi, HERO_X + 14
+    mov edx, 152
     mov ecx, FONT_ITALIC
-    mov r8d, 0xE4DAC9
-    mov r9d, 576
+    mov r8d, C_IVORY_DIM
+    mov r9d, 472
+    sub rsp, 32
+    mov QWORD PTR [rsp + 0], 21     /* line_height */
+    mov QWORD PTR [rsp + 8], 2      /* max_lines */
+    mov QWORD PTR [rsp + 16], 0     /* tracking */
     call ui_wrap_text
-    add rsp, 24
-    test eax, eax
-    jle .Lhe_done
-    dec eax
-    imul eax, eax, 28
-    add eax, 20
-    mov r12d, eax
-    mov edi, HERO_X
-    mov esi, 178
-    mov edx, 3
-    mov ecx, r12d
-    mov r8d, 1
-    mov r9d, ebx
-    mov r10d, 235
-    call ui_rrect
-.Lhe_done:
+    add rsp, 32
+    mov ebx, 174
+    cmp eax, 2
+    jl .Lhr_tex_y
+    mov ebx, 193
+.Lhr_tex_y:
+    /* Left accent quote rule sized to 1 or 2 wrapped lines + signature */
+    mov edi, HERO_X + 2
+    mov esi, 138
+    mov edx, HERO_X + 4
+    lea ecx, [ebx + 3]
+    mov r8d, r14d
+    mov r9d, 225
+    call ui_fill_rect
+    /* Texture signature directly underneath in softened accent */
+    mov rdi, r13
+    lea rsi, [rip + ui_fmt3]
+    call preset_build_texture
+    lea rdi, [rip + ui_fmt1]
+    lea rsi, [rip + .Ls_emdash]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + ui_fmt3]
+    call .Lu_copy
+    mov edi, r14d
+    mov esi, C_IVORY_DIM
+    mov edx, 115
+    call ui_lerp_color
+    mov r8d, eax
+    lea rdi, [rip + ui_fmt1]
+    mov esi, HERO_X + 14
+    mov edx, ebx
+    mov ecx, FONT_UI
+    mov r9d, 0
+    sub rsp, 16
+    mov QWORD PTR [rsp], 750
+    call ui_text_clip
+    add rsp, 16
+
+.Lhr_done:
+    add rsp, 32
     pop r15
     pop r14
     pop r13
@@ -2429,10 +3067,9 @@ draw_hero:
     pop rbp
     ret
 
-/* remaining layers are defined in the next block */
-/* ------------------------------------------------------------------ */
-/* Play pill, prev / next round buttons                                */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/*  LAYER 5: Transport Controls (unified feel accent Play + < > RST)   */
+/* ================================================================== */
 draw_controls:
     push rbp
     push rbx
@@ -2440,158 +3077,220 @@ draw_controls:
     push r13
     push r14
     push r15
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 110
-    jge .Lct_done
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 62
-    jle .Lct_done
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov r12d, DWORD PTR [rax + UI_PLAYING]
-    mov r13d, DWORD PTR [rax + UI_CATEGORY]
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + r13*4]
-    mov edi, 1040
-    mov esi, 86
-    mov edx, 120
-    mov ecx, 36
-    mov r8d, C_GOLD
-    mov r9d, 26
+    sub rsp, 16
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    cmp DWORD PTR [rip + ui_y0], 164
+    jg .Lct_done
+    cmp DWORD PTR [rip + ui_y1], 56
+    jl .Lct_done
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
+    call .Lu_accent
+    mov r14d, eax
+    mov edi, r14d
+    call .Lu_ink_for
+    mov r15d, eax                   /* high-contrast text/icon ink */
+
+    /* Soft glow when playing */
+    cmp DWORD PTR [r12 + UI_PLAYING], 0
+    je .Lct_btn
+    mov edi, PLAY_X + PLAY_W / 2
+    mov esi, PLAY_Y + PLAY_H / 2
+    mov edx, 108
+    mov ecx, 42
+    mov r8d, r14d
+    mov r9d, 68
     call ui_glow
-    test r12d, r12d
-    jz .Lct_nohalo
-    mov edi, 950
-    mov esi, 58
-    mov edx, 180
-    mov ecx, 56
-    mov r8d, 28
-    mov r9d, ebx
-    mov r10d, 30
-    call ui_rrect
-    mov edi, 950
-    mov esi, 58
-    mov edx, 180
-    mov ecx, 56
-    mov r8d, 28
-    mov r9d, ebx
-    mov r10d, 90
-    call ui_rrect_stroke
-.Lct_nohalo:
-    mov DWORD PTR [rip + ui_gcol1], 0xF4CD87
-    mov DWORD PTR [rip + ui_gcol2], 0xDBA255
+
+.Lct_btn:
+    /* Unified feel accent pill with brushed top-to-bottom bevel */
+    mov edi, r14d
+    mov esi, 0xFFFFFF
+    mov edx, 36
+    call ui_lerp_color
+    mov ebx, eax
+    mov edi, r14d
+    mov esi, 0x000000
+    mov edx, 48
+    call ui_lerp_color
+    mov edi, ebx
+    mov esi, eax
+    mov edx, PLAY_Y
+    mov ecx, PLAY_H
+    call .Lu_set_grad
     mov edi, PLAY_X
     mov esi, PLAY_Y
     mov edx, PLAY_W
     mov ecx, PLAY_H
-    mov r8d, 22
+    mov r8d, 21
     mov r9d, 255
     call ui_rrect_grad
     mov edi, PLAY_X
     mov esi, PLAY_Y
     mov edx, PLAY_W
     mov ecx, PLAY_H
-    mov r8d, 22
-    mov r9d, 0xFFE6B4
-    mov r10d, 90
+    mov r8d, 21
+    mov r9d, 0xFFFFFF
+    mov r10d, 68
     call ui_rrect_stroke
-    test r12d, r12d
-    jnz .Lct_stop
-    xor r14d, r14d
-.Lct_tri:
-    lea esi, [r14d + 80]
-    cmp r14d, 5
-    jg .Lct_tri2
-    lea r15d, [r14d + 1]
-    shl r15d, 1
-    jmp .Lct_tri3
-.Lct_tri2:
-    mov r15d, 12
-    sub r15d, r14d
-    shl r15d, 1
-.Lct_tri3:
-    mov edi, 974
-    mov edx, edi
-    add edx, r15d
-    lea ecx, [esi + 1]
-    mov r8d, C_DARKTXT
-    mov r9d, 255
+
+    /* Crisp vector Play triangle or Stop square inside pill */
+    cmp DWORD PTR [r12 + UI_PLAYING], 0
+    je .Lct_play_tri
+    mov edi, PLAY_X + 34
+    mov esi, PLAY_Y + 15
+    mov edx, PLAY_X + 46
+    mov ecx, PLAY_Y + 27
+    mov r8d, r15d
+    mov r9d, 240
     call ui_fill_rect
-    inc r14d
-    cmp r14d, 12
-    jl .Lct_tri
-    lea rdi, [rip + .Ls_audition]
-    mov esi, 992
-    mov edx, 91
-    mov ecx, FONT_CUE
-    mov r8d, C_DARKTXT
-    xor r9d, r9d
-    call ui_text
-    lea rdi, [rip + .Ls_space]
-    mov esi, 1114
-    mov edx, 90
-    mov ecx, FONT_LABEL
-    mov r8d, 0x5B431F
-    xor r9d, r9d
-    call ui_text_right
-    jmp .Lct_rounds
-.Lct_stop:
-    mov edi, 973
-    mov esi, 80
-    mov edx, 12
-    mov ecx, 12
-    mov r8d, 2
-    mov r9d, C_DARKTXT
-    mov r10d, 255
-    call ui_rrect
     lea rdi, [rip + .Ls_playing]
-    mov esi, 992
-    mov edx, 91
+    mov esi, PLAY_X + 90
+    mov edx, PLAY_Y + 26
     mov ecx, FONT_CUE
-    mov r8d, C_DARKTXT
-    xor r9d, r9d
-    call ui_text
-.Lct_rounds:
-    /* previous */
-    movss xmm0, DWORD PTR [rip + .Lf_20_0]
+    mov r8d, r15d
+    mov r9d, 1
+    call ui_text_center
+    jmp .Lct_prevnext
+
+.Lct_play_tri:
+    /* Filled triangle (height 12, width 10) at x=PLAY_X+28, cy=PLAY_Y+21 */
+    xor ebx, ebx
+.Lct_tri:
+    cmp ebx, 10
+    jge .Lct_tri_done
+    mov eax, ebx
+    imul eax, eax, 6
+    xor edx, edx
+    mov ecx, 10
+    div ecx                         /* 0..5 half height */
+    mov edi, PLAY_X + 28
+    add edi, ebx
+    mov esi, PLAY_Y + 15
+    add esi, eax
+    lea edx, [edi + 1]
+    mov ecx, PLAY_Y + 27
+    sub ecx, eax
+    mov r8d, r15d
+    mov r9d, 240
+    call ui_fill_rect
+    inc ebx
+    jmp .Lct_tri
+.Lct_tri_done:
+    lea rdi, [rip + .Ls_audition]
+    mov esi, PLAY_X + 89
+    mov edx, PLAY_Y + 26
+    mov ecx, FONT_CUE
+    mov r8d, r15d
+    mov r9d, 1
+    call ui_text_center
+
+.Lct_prevnext:
+    /* Prev circular button */
     mov edi, PREV_CX
     mov esi, CTRL_CY
-    mov r8d, 0x3B434D
-    mov r9d, 255
+    movss xmm0, [rip + .Lf_18_0]
+    mov r8d, C_PANEL_HI
+    mov r9d, 235
     call ui_disc
-    movss xmm0, DWORD PTR [rip + .Lf_1_9]
-    mov edi, PREV_CX
+    mov edi, PREV_CX - CTRL_R
+    mov esi, CTRL_CY - CTRL_R
+    mov edx, CTRL_R * 2
+    mov ecx, CTRL_R * 2
+    mov r8d, CTRL_R
+    mov r9d, C_BORDER_HI
+    mov r10d, 210
+    call ui_rrect_stroke
+    /* chevron left */
+    mov edi, PREV_CX + 2
+    mov esi, CTRL_CY - 5
+    mov edx, PREV_CX - 3
+    mov ecx, CTRL_CY
+    mov r8d, C_IVORY_DIM
+    mov r9d, 235
+    call .Lu_line2
+    mov edi, PREV_CX - 3
     mov esi, CTRL_CY
-    mov r8d, 0x10161D
-    mov r9d, 255
-    call ui_disc
-    lea rdi, [rip + .Ls_arrow_l]
-    mov esi, PREV_CX
-    mov edx, 92
-    mov ecx, FONT_UI
-    mov r8d, 0xD9CEBC
-    xor r9d, r9d
-    call ui_text_center
-    /* next */
-    movss xmm0, DWORD PTR [rip + .Lf_20_0]
+    mov edx, PREV_CX + 2
+    mov ecx, CTRL_CY + 5
+    mov r8d, C_IVORY_DIM
+    mov r9d, 235
+    call .Lu_line2
+
+    /* Next circular button */
     mov edi, NEXT_CX
     mov esi, CTRL_CY
-    mov r8d, 0x3B434D
-    mov r9d, 255
+    movss xmm0, [rip + .Lf_18_0]
+    mov r8d, C_PANEL_HI
+    mov r9d, 235
     call ui_disc
-    movss xmm0, DWORD PTR [rip + .Lf_1_9]
-    mov edi, NEXT_CX
+    mov edi, NEXT_CX - CTRL_R
+    mov esi, CTRL_CY - CTRL_R
+    mov edx, CTRL_R * 2
+    mov ecx, CTRL_R * 2
+    mov r8d, CTRL_R
+    mov r9d, C_BORDER_HI
+    mov r10d, 210
+    call ui_rrect_stroke
+    /* chevron right */
+    mov edi, NEXT_CX - 2
+    mov esi, CTRL_CY - 5
+    mov edx, NEXT_CX + 3
+    mov ecx, CTRL_CY
+    mov r8d, C_IVORY_DIM
+    mov r9d, 235
+    call .Lu_line2
+    mov edi, NEXT_CX + 3
     mov esi, CTRL_CY
-    mov r8d, 0x10161D
-    mov r9d, 255
-    call ui_disc
-    lea rdi, [rip + .Ls_arrow_r]
-    mov esi, NEXT_CX
-    mov edx, 92
-    mov ecx, FONT_UI
-    mov r8d, 0xD9CEBC
-    xor r9d, r9d
+    mov edx, NEXT_CX - 2
+    mov ecx, CTRL_CY + 5
+    mov r8d, C_IVORY_DIM
+    mov r9d, 235
+    call .Lu_line2
+
+    /* RESET macros button */
+    mov rdi, r12
+    call .Lu_any_mod
+    mov ebx, eax
+    mov edi, RESET_X
+    mov esi, RESET_Y
+    mov edx, RESET_W
+    mov ecx, RESET_H
+    mov r8d, 10
+    mov r9d, C_PANEL_HI
+    mov r10d, 225
+    test ebx, ebx
+    jz .Lct_rst_bg
+    mov r9d, r14d
+    mov r10d, 38
+.Lct_rst_bg:
+    call ui_rrect
+    mov edi, RESET_X
+    mov esi, RESET_Y
+    mov edx, RESET_W
+    mov ecx, RESET_H
+    mov r8d, 10
+    mov r9d, C_BORDER_HI
+    mov r10d, 190
+    test ebx, ebx
+    jz .Lct_rst_st
+    mov r9d, r14d
+    mov r10d, 190
+.Lct_rst_st:
+    call ui_rrect_stroke
+    lea rdi, [rip + .Ls_reset]
+    mov esi, RESET_X + RESET_W / 2
+    mov edx, CTRL_CY + 4
+    mov ecx, FONT_LABEL
+    mov r8d, C_MUTED
+    test ebx, ebx
+    jz .Lct_rst_tx
+    mov r8d, r14d
+.Lct_rst_tx:
+    mov r9d, 1
     call ui_text_center
+
 .Lct_done:
+    add rsp, 16
     pop r15
     pop r14
     pop r13
@@ -2600,731 +3299,904 @@ draw_controls:
     pop rbp
     ret
 
-/* ------------------------------------------------------------------ */
-/* SIGNAL REEL visualizer                                             */
-/* ------------------------------------------------------------------ */
+/* ================================================================== */
+/*  LAYER 6: Signal Console (Real DSP Scope, Meters, ADSR, Filter)     */
+/* ================================================================== */
 draw_visualizer:
     push rbp
-    mov rbp, rsp
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 144
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 492
-    jge .Lvz_done
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 288
-    jle .Lvz_done
-    /* context, record */
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov QWORD PTR [rbp - 72], rax
-    mov ecx, DWORD PTR [rax + UI_CUR_PRESET]
-    mov DWORD PTR [rbp - 56], ecx
-    mov edi, ecx
+    sub rsp, 56
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    cmp DWORD PTR [rip + ui_y0], VIS_Y + VIS_H + 2
+    jg .Lvs_done
+    cmp DWORD PTR [rip + ui_y1], VIS_Y - 2
+    jl .Lvs_done
+
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
+    call .Lu_accent
+    mov r14d, eax
+    mov edi, DWORD PTR [r12 + UI_CUR_PRESET]
     call preset_get
-    mov QWORD PTR [rbp - 64], rax
-    movzx ecx, byte ptr [rax + PR_CAT]
-    mov DWORD PTR [rbp - 52], ecx
-    movzx edx, byte ptr [rax + PR_SCENE]
-    mov DWORD PTR [rbp - 76], edx
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + rcx*4]
-    mov DWORD PTR [rbp - 44], ebx
-    /* tick */
-    mov r8, QWORD PTR [rbp - 72]
-    mov eax, DWORD PTR [r8 + UI_TICK]
-    mov DWORD PTR [rbp - 80], eax
-    xor edx, edx
-    mov ecx, 240
-    div ecx
-    mov DWORD PTR [rbp - 88], edx       /* tick mod 240 */
-    /* seed from timbre bytes */
-    mov r9, QWORD PTR [rbp - 64]
-    movzx eax, byte ptr [r9 + PR_CUTOFF]
-    imul eax, eax, 3
-    movzx ecx, byte ptr [r9 + PR_RESO]
-    imul ecx, ecx, 5
-    add eax, ecx
-    movzx ecx, byte ptr [r9 + PR_MIX]
-    imul ecx, ecx, 7
-    add eax, ecx
-    movzx ecx, byte ptr [r9 + PR_ENGINE]
-    imul ecx, ecx, 11
-    add eax, ecx
-    movzx ecx, byte ptr [r9 + PR_DRIVE]
-    imul ecx, ecx, 13
-    add eax, ecx
-    mov ecx, DWORD PTR [rbp - 56]
-    and ecx, 63
-    imul ecx, ecx, 3
-    add eax, ecx
-    and eax, 255
-    mov DWORD PTR [rbp - 48], eax
-    /* accent light */
-    mov edi, ebx
-    mov esi, 0xFFF1DA
-    mov edx, 95
-    call ui_lerp_color
-    mov DWORD PTR [rbp - 92], eax
-    /* panel shadow + fill */
-    mov edi, 318
-    mov esi, 290
-    mov edx, 614
-    mov ecx, 198
-    mov r8d, 22
-    mov r9d, 0x000000
-    mov r10d, 100
-    call ui_rrect
-    mov DWORD PTR [rip + ui_gcol1], 0x0F151D
-    mov DWORD PTR [rip + ui_gcol2], 0x090D12
+    mov r13, rax
+
+    /* Outer beveled chassis */
+    mov edi, 0x0E131B
+    mov esi, 0x090D12
+    mov edx, VIS_Y
+    mov ecx, VIS_H
+    call .Lu_set_grad
     mov edi, VIS_X
     mov esi, VIS_Y
     mov edx, VIS_W
     mov ecx, VIS_H
-    mov r8d, 18
-    mov r9d, 246
+    mov r8d, 12
+    mov r9d, 245
     call ui_rrect_grad
-    mov edi, 625
-    mov esi, 466
-    mov edx, 270
-    mov ecx, 66
-    mov r8d, ebx
-    mov r9d, 34
-    call ui_glow
     mov edi, VIS_X
     mov esi, VIS_Y
     mov edx, VIS_W
     mov ecx, VIS_H
-    mov r8d, 18
-    mov r9d, 0x2D343E
+    mov r8d, 12
+    mov r9d, C_BORDER
     mov r10d, 255
     call ui_rrect_stroke
-    /* film sprocket rail */
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 484
-    jge .Lvz_header
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 476
-    jle .Lvz_header
-    mov r12d, 0
-.Lvz_sprocket:
-    imul edi, r12d, 24
-    add edi, 344
-    mov esi, 479
-    mov edx, 12
-    mov ecx, 3
-    mov r8d, 1
-    mov r9d, 0xD9C8AA
-    mov r10d, 30
-    call ui_rrect
-    inc r12d
-    cmp r12d, 24
-    jl .Lvz_sprocket
-.Lvz_header:
-    /* header left */
-    movss xmm0, DWORD PTR [rip + .Lf_2_5]
-    mov edi, 344
-    mov esi, 313
-    mov r8d, ebx
-    mov r9d, 255
-    call ui_disc
-    lea rdi, [rip + .Ls_sigreel]
-    mov esi, 355
-    mov edx, 318
-    mov ecx, FONT_LABEL
-    mov r8d, 0xE6DCCB
-    mov r9d, 2
-    call ui_text
-    /* header right: REEL xx / SCENE yy / 00:mm:ss:ff */
-    lea rdi, [rip + ui_fmt2]
-    lea rsi, [rip + .Ls_reel]
-    call ui_stpcpy
-    mov r12, rax
-    mov edi, DWORD PTR [rbp - 52]
-    inc edi
-    mov rsi, r12
-    mov ecx, 2
-    call ui_itoa
-    add r12, rax
-    mov rdi, r12
-    lea rsi, [rip + .Ls_scene]
-    call ui_stpcpy
-    mov r12, rax
-    mov edi, DWORD PTR [rbp - 76]
-    inc edi
-    mov rsi, r12
-    mov ecx, 2
-    call ui_itoa
-    add r12, rax
-    mov rdi, r12
-    lea rsi, [rip + .Ls_tcprefix]
-    call ui_stpcpy
-    mov r12, rax
-    /* total frames = tick*3 + local*29 */
-    mov eax, DWORD PTR [rbp - 80]
-    imul eax, eax, 3
-    mov ecx, DWORD PTR [rbp - 56]
-    and ecx, 255
-    imul ecx, ecx, 29
-    add eax, ecx
-    /* ff = total % 24; rest = total / 24 */
-    xor edx, edx
-    mov ecx, 24
-    div ecx
-    mov r13d, edx                      /* ff */
-    /* ss = rest % 60; mm = (rest / 60) % 60 */
-    xor edx, edx
-    mov ecx, 60
-    div ecx
-    mov r14d, edx                      /* ss */
-    xor edx, edx
-    mov ecx, 60
-    div ecx
-    mov r15d, edx                      /* mm */
-    mov edi, r15d
-    mov rsi, r12
-    mov ecx, 2
-    call ui_itoa
-    add r12, rax
-    mov byte ptr [r12], ':'
-    inc r12
-    mov edi, r14d
-    mov rsi, r12
-    mov ecx, 2
-    call ui_itoa
-    add r12, rax
-    mov byte ptr [r12], ':'
-    inc r12
-    mov edi, r13d
-    mov rsi, r12
-    mov ecx, 2
-    call ui_itoa
-    lea rdi, [rip + ui_fmt2]
-    mov esi, 908
-    mov edx, 318
-    mov ecx, FONT_LABEL
-    mov r8d, 0x8C8C88
-    mov r9d, 1
-    call ui_text_right
-    /* footer micro labels */
-    lea rdi, [rip + .Ls_stereo]
-    mov esi, 344
-    mov edx, 469
-    mov ecx, FONT_LABEL
-    mov r8d, 0x60656D
-    mov r9d, 1
-    call ui_text
-    lea rdi, [rip + .Ls_sse]
-    mov esi, 908
-    mov edx, 469
-    mov ecx, FONT_LABEL
-    mov r8d, 0x60656D
-    mov r9d, 1
-    call ui_text_right
-    /* grid + horizon */
-    mov r12d, 0
-.Lvz_vgrid:
-    imul edi, r12d, 47
-    add edi, 344
-    lea edx, [rdi + 1]
-    mov esi, 340
-    mov ecx, 456
-    mov r8d, 0x8EA2B8
-    mov r9d, 12
+    /* top inner specular line */
+    mov edi, VIS_X + 16
+    mov esi, VIS_Y + 1
+    mov edx, VIS_X + VIS_W - 16
+    mov ecx, VIS_Y + 2
+    mov r8d, C_SPECULAR
+    mov r9d, 18
     call ui_fill_rect
-    inc r12d
-    cmp r12d, 13
-    jl .Lvz_vgrid
-    mov edi, 344
-    mov esi, 362
-    mov edx, 908
-    mov ecx, 363
-    mov r8d, 0x8EA2B8
-    mov r9d, 11
-    call ui_fill_rect
-    mov edi, 344
-    mov esi, 434
-    mov edx, 908
-    mov ecx, 435
-    mov r8d, 0x8EA2B8
-    mov r9d, 11
-    call ui_fill_rect
-    mov edi, 344
-    mov esi, 398
-    mov edx, 908
-    mov ecx, 399
-    mov r8d, 0x9A968E
-    mov r9d, 34
-    call ui_fill_rect
-    /* waveform bars */
-    mov DWORD PTR [rbp - 84], 0
-.Lvz_bar:
-    mov r12d, DWORD PTR [rbp - 84]
-    imul r13d, r12d, 35
-    sar r13d, 2
-    add r13d, 348                    /* bar x */
-    lea r11, [rip + ui_sin_tab]
-    /* idx1 = (i*4 + seed*3) % 240 */
-    mov eax, r12d
-    shl eax, 2
-    mov ecx, DWORD PTR [rbp - 48]
-    imul ecx, ecx, 3
-    add eax, ecx
-    xor edx, edx
-    mov ecx, 240
-    div ecx
-    mov eax, edx
-    movsx eax, word ptr [r11 + rax*4 + 2]
-    mov ecx, eax
-    sar ecx, 31
-    xor eax, ecx
-    sub eax, ecx
-    mov DWORD PTR [rbp - 96], eax
-    /* idx2 = (i*9 + seed*7 + tickm) % 240 */
-    mov eax, r12d
-    imul eax, eax, 9
-    mov ecx, DWORD PTR [rbp - 48]
-    imul ecx, ecx, 7
-    add eax, ecx
-    add eax, DWORD PTR [rbp - 88]
-    xor edx, edx
-    mov ecx, 240
-    div ecx
-    mov eax, edx
-    movsx eax, word ptr [r11 + rax*4 + 2]
-    mov ecx, eax
-    sar ecx, 31
-    xor eax, ecx
-    sub eax, ecx
-    mov DWORD PTR [rbp - 100], eax
-    /* idx3 = (i*17 + seed*5 + tickm*2) % 240 */
-    mov eax, r12d
-    imul eax, eax, 17
-    mov ecx, DWORD PTR [rbp - 48]
-    imul ecx, ecx, 5
-    add eax, ecx
-    mov ecx, DWORD PTR [rbp - 88]
-    shl ecx, 1
-    add eax, ecx
-    xor edx, edx
-    mov ecx, 240
-    div ecx
-    mov eax, edx
-    movsx eax, word ptr [r11 + rax*4 + 2]
-    mov ecx, eax
-    sar ecx, 31
-    xor eax, ecx
-    sub eax, ecx
-    mov DWORD PTR [rbp - 104], eax
-    /* idx4 = (i*5 + seed*9 + tickm*3) % 240 */
-    mov eax, r12d
-    imul eax, eax, 5
-    mov ecx, DWORD PTR [rbp - 48]
-    imul ecx, ecx, 9
-    add eax, ecx
-    mov ecx, DWORD PTR [rbp - 88]
-    imul ecx, ecx, 3
-    add eax, ecx
-    xor edx, edx
-    mov ecx, 240
-    div ecx
-    mov eax, edx
-    movsx eax, word ptr [r11 + rax*4 + 2]
-    mov ecx, eax
-    sar ecx, 31
-    xor eax, ecx
-    sub eax, ecx
-    mov DWORD PTR [rbp - 108], eax
-    /* envL (abs-sine mix, squared for theatrical dynamics) */
-    mov eax, DWORD PTR [rbp - 96]
-    imul eax, eax, 112
-    shr eax, 12
-    mov ecx, DWORD PTR [rbp - 100]
-    imul ecx, ecx, 62
-    shr ecx, 12
-    add eax, ecx
-    mov ecx, DWORD PTR [rbp - 104]
-    imul ecx, ecx, 28
-    shr ecx, 12
-    add eax, ecx
-    add eax, 4
-    /* jitter L */
-    mov ecx, r12d
-    imul ecx, ecx, 73
-    mov edx, DWORD PTR [rbp - 48]
-    imul edx, edx, 151
-    add ecx, edx
-    mov edx, DWORD PTR [rbp - 80]
-    imul edx, edx, 37
-    add ecx, edx
-    imul ecx, ecx, 0x9E3779B1
-    shr ecx, 28
-    and ecx, 7
-    sub ecx, 4
-    add eax, ecx
-    test eax, eax
-    jns .Lvz_elpos
-    xor eax, eax
-.Lvz_elpos:
-    imul eax, eax
-    shr eax, 8
-    imul eax, eax, 88
-    shr eax, 8
-    add eax, 2
-    mov DWORD PTR [rbp - 112], eax    /* hL */
-    /* envR */
-    mov eax, DWORD PTR [rbp - 108]
-    imul eax, eax, 106
-    shr eax, 12
-    mov ecx, DWORD PTR [rbp - 100]
-    imul ecx, ecx, 58
-    shr ecx, 12
-    add eax, ecx
-    mov ecx, DWORD PTR [rbp - 104]
-    imul ecx, ecx, 30
-    shr ecx, 12
-    add eax, ecx
-    add eax, 4
-    /* jitter R */
-    mov ecx, r12d
-    imul ecx, ecx, 131
-    mov edx, DWORD PTR [rbp - 48]
-    imul edx, edx, 59
-    add ecx, edx
-    mov edx, DWORD PTR [rbp - 80]
-    imul edx, edx, 23
-    add ecx, edx
-    imul ecx, ecx, 0x85EBCA6B
-    shr ecx, 28
-    and ecx, 7
-    sub ecx, 4
-    add eax, ecx
-    test eax, eax
-    jns .Lvz_erpos
-    xor eax, eax
-.Lvz_erpos:
-    imul eax, eax
-    shr eax, 8
-    imul eax, eax, 88
-    shr eax, 8
-    add eax, 2
-    mov DWORD PTR [rbp - 116], eax    /* hR */
-    /* visible rows */
-    mov ecx, 398
-    sub ecx, DWORD PTR [rbp - 112]    /* top */
-    mov edx, 398
-    add edx, DWORD PTR [rbp - 116]    /* bottom */
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp ecx, eax
-    jge .Lvz_topok
-    mov ecx, eax
-.Lvz_topok:
-    mov eax, DWORD PTR [rip + ui_y1]
-    dec eax
-    cmp edx, eax
-    jle .Lvz_botok
-    mov edx, eax
-.Lvz_botok:
-    cmp ecx, edx
-    jg .Lvz_nextbar
-    mov r14d, ecx
-    mov r15d, edx
-.Lvz_row:
-    mov eax, r14d
-    sub eax, 398
-    test eax, eax
-    jns .Lvz_absok
-    neg eax
-.Lvz_absok:
-    imul eax, eax, 255
-    xor edx, edx
-    mov ecx, 58
-    div ecx
-    cmp eax, 255
-    jle .Lvz_tok
-    mov eax, 255
-.Lvz_tok:
-    mov DWORD PTR [rbp - 120], eax
-    mov edi, DWORD PTR [rbp - 92]
-    mov esi, C_ROSE
-    mov edx, eax
-    call ui_lerp_color
-    mov DWORD PTR [rbp - 124], eax
-    mov eax, DWORD PTR [rbp - 120]
-    imul eax, eax, 150
-    shr eax, 8
-    mov ecx, 236
-    sub ecx, eax
-    mov DWORD PTR [rbp - 128], ecx
-    /* centre column */
-    mov edi, r13d
-    mov esi, r14d
-    mov edx, DWORD PTR [rbp - 124]
-    mov ecx, DWORD PTR [rbp - 128]
-    call ui_px
-    /* soft edge columns */
-    mov ecx, DWORD PTR [rbp - 128]
-    imul ecx, ecx, 3
-    shr ecx, 2
-    mov DWORD PTR [rbp - 132], ecx
-    lea edi, [r13d + 1]
-    mov esi, r14d
-    mov edx, DWORD PTR [rbp - 124]
-    mov ecx, DWORD PTR [rbp - 132]
-    call ui_px
-    lea edi, [r13d + 2]
-    mov esi, r14d
-    mov edx, DWORD PTR [rbp - 124]
-    mov ecx, DWORD PTR [rbp - 132]
-    call ui_px
-    inc r14d
-    cmp r14d, r15d
-    jle .Lvz_row
-.Lvz_nextbar:
-    inc DWORD PTR [rbp - 84]
-    cmp DWORD PTR [rbp - 84], 64
-    jl .Lvz_bar
-.Lvz_done:
-    add rsp, 144
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
-    pop rbp
-    ret
 
-/* ------------------------------------------------------------------ */
-/* TIMBRE DNA — eight rotary macro knobs                               */
-/* ------------------------------------------------------------------ */
-draw_macros:
-    push rbp
-    mov rbp, rsp
-    push rbx
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 80
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 652
-    jge .Lma_done
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 498
-    jle .Lma_done
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov ecx, DWORD PTR [rax + UI_CUR_PRESET]
-    mov DWORD PTR [rbp - 44], ecx
-    mov edi, ecx
-    call preset_get
-    mov QWORD PTR [rbp - 56], rax         /* record */
-    movzx ecx, byte ptr [rax + PR_CAT]
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + rcx*4]      /* accent */
-    mov DWORD PTR [rbp - 48], ebx
-    /* header */
-    movss xmm0, DWORD PTR [rip + .Lf_2_5]
-    mov edi, 344
-    mov esi, 514
-    mov r8d, ebx
-    mov r9d, 255
-    call ui_disc
-    lea rdi, [rip + .Ls_timbre]
-    mov esi, 355
-    mov edx, 519
-    mov ecx, FONT_LABEL
-    mov r8d, 0xE6DCCB
-    mov r9d, 2
-    call ui_text
-    lea rdi, [rip + .Ls_macros]
-    mov esi, 930
-    mov edx, 519
-    mov ecx, FONT_LABEL
-    mov r8d, 0x5F646C
-    mov r9d, 1
-    call ui_text_right
-    /* knobs */
-    mov DWORD PTR [rbp - 60], 0           /* i */
-.Lma_knob:
-    mov r12d, DWORD PTR [rbp - 60]
-    imul r13d, r12d, KNOB_DX
-    add r13d, KNOB_X0                     /* cx */
-    mov r14d, KNOB_CY                     /* cy */
-    mov eax, r12d
-    add eax, PR_M_WARMTH
-    mov rcx, QWORD PTR [rbp - 56]
-    movzx r15d, byte ptr [rcx + rax]     /* macro value 0..255 */
-    mov DWORD PTR [rbp - 64], r15d
-    /* idx_end = 90 + v*180/255 */
-    mov eax, r15d
-    imul eax, eax, 180
-    xor edx, edx
-    mov ecx, 255
-    div ecx
-    add eax, 90
-    mov DWORD PTR [rbp - 68], eax
-    /* tick marks at 90 / 180 / 270 */
-    mov DWORD PTR [rbp - 76], 0
-.Lma_tick:
-    mov eax, DWORD PTR [rbp - 76]
-    imul eax, eax, 90
-    add eax, 90
-    cmp eax, 240
-    jl .Lma_tick_idx
-    sub eax, 240
-.Lma_tick_idx:
-    lea rcx, [rip + ui_sin_tab]
-    movsx edx, word ptr [rcx + rax*4]
-    imul edx, edx, 26
-    sar edx, 12
-    add edx, r13d
-    movsx esi, word ptr [rcx + rax*4 + 2]
-    imul esi, esi, 26
-    sar esi, 12
-    add esi, r14d
-    mov edi, edx
-    movss xmm0, DWORD PTR [rip + .Lf_0_9]
-    mov r8d, 0x4D545E
+    /* Check whether live telemetry has real audio energy */
+    movss xmm0, [rip + fx_peak_l]
+    maxss xmm0, [rip + fx_peak_r]
+    xorps xmm1, xmm1
+    ucomiss xmm0, xmm1
+    seta al
+    movzx eax, al
+    cmp DWORD PTR [r12 + UI_PLAYING], 0
+    jne .Lvs_live_ok
+    xor eax, eax
+.Lvs_live_ok:
+    mov DWORD PTR [rsp + 0], eax    /* is_live_scope */
+
+    /* Header row */
+    mov edi, VIS_X + 20
+    mov esi, VIS_Y + 18
+    movss xmm0, [rip + .Lf_2_6]
+    mov r8d, r14d
     mov r9d, 220
     call ui_disc
-    inc DWORD PTR [rbp - 76]
-    cmp DWORD PTR [rbp - 76], 3
-    jl .Lma_tick
-    /* track arc */
-    mov edi, r13d
-    mov esi, r14d
-    mov edx, 90
-    mov ecx, 270
-    mov r8d, 21
-    mov r9d, 0x2C343E
-    mov r10d, 255
-    movss xmm0, DWORD PTR [rip + .Lf_1_7]
-    call ui_arc
-    /* value glow arc + core arc */
-    cmp DWORD PTR [rbp - 64], 0
-    je .Lma_body
-    mov edi, r13d
-    mov esi, r14d
-    mov edx, 90
-    mov ecx, DWORD PTR [rbp - 68]
-    mov r8d, 21
-    mov r9d, DWORD PTR [rbp - 48]
-    mov r10d, 46
-    movss xmm0, DWORD PTR [rip + .Lf_2_8]
-    call ui_arc
-    mov edi, r13d
-    mov esi, r14d
-    mov edx, 90
-    mov ecx, DWORD PTR [rbp - 68]
-    mov r8d, 21
-    mov r9d, DWORD PTR [rbp - 48]
-    mov r10d, 255
-    movss xmm0, DWORD PTR [rip + .Lf_1_9]
-    call ui_arc
-.Lma_body:
-    /* rim, body, inner depth, accent core */
-    movss xmm0, DWORD PTR [rip + .Lf_16_0]
-    mov edi, r13d
-    mov esi, r14d
-    mov r8d, 0x303842
-    mov r9d, 255
-    call ui_disc
-    movss xmm0, DWORD PTR [rip + .Lf_14_5]
-    mov edi, r13d
-    mov esi, r14d
-    mov r8d, 0x0D1319
-    mov r9d, 255
-    call ui_disc
-    movss xmm0, DWORD PTR [rip + .Lf_12_0]
-    lea edi, [r13d - 1]
-    lea esi, [r14d - 1]
-    mov r8d, 0x19222C
-    mov r9d, 190
-    call ui_disc
-    movss xmm0, DWORD PTR [rip + .Lf_5_0]
-    mov edi, r13d
-    mov esi, r14d
-    mov r8d, DWORD PTR [rbp - 48]
-    mov r9d, 34
-    call ui_disc
-    /* pointer line */
-    mov r15d, DWORD PTR [rbp - 68]
-    cmp r15d, 240
-    jl .Lma_pidx
-    sub r15d, 240
-.Lma_pidx:
-    lea rcx, [rip + ui_sin_tab]
-    movsx r12d, word ptr [rcx + r15*4]     /* cos */
-    movsx r15d, word ptr [rcx + r15*4 + 2] /* sin */
-    mov DWORD PTR [rbp - 72], 5
-.Lma_pline:
-    mov eax, DWORD PTR [rbp - 72]
-    imul edx, r12d, 1
-    imul edx, eax
-    sar edx, 12
-    add edx, r13d
-    mov edi, edx
-    imul esi, r15d, 1
-    imul esi, eax
-    sar esi, 12
-    add esi, r14d
-    movss xmm0, DWORD PTR [rip + .Lf_1_2]
-    mov r8d, 0xF4EAD7
-    mov r9d, 255
-    call ui_disc
-    inc DWORD PTR [rbp - 72]
-    cmp DWORD PTR [rbp - 72], 11
-    jle .Lma_pline
-    /* accent tip at radius 12.5 */
-    mov eax, 25
-    imul edx, r12d, 25
-    sar edx, 13
-    add edx, r13d
-    mov edi, edx
-    imul esi, r15d, 25
-    sar esi, 13
-    add esi, r14d
-    movss xmm0, DWORD PTR [rip + .Lf_2_1]
-    mov r8d, DWORD PTR [rbp - 48]
-    mov r9d, 255
-    call ui_disc
-    /* label */
-    mov rax, QWORD PTR [rip + .Lknob_ptrs]
-    mov eax, DWORD PTR [rbp - 60]
-    lea rcx, [rip + .Lknob_ptrs]
-    mov rdi, QWORD PTR [rcx + rax*8]
-    mov esi, r13d
-    mov edx, 627
+    lea rdi, [rip + .Ls_sigprev]
+    cmp DWORD PTR [rsp + 0], 0
+    je .Lvs_hdr_lbl
+    lea rdi, [rip + .Ls_sigscope]
+.Lvs_hdr_lbl:
+    mov esi, VIS_X + 32
+    mov edx, VIS_Y + 22
     mov ecx, FONT_LABEL
-    mov r8d, 0x9B968D
+    mov r8d, C_IVORY
+    mov r9d, 2
+    call ui_text
+
+    /* right header: timecode & L/R */
+    lea rdi, [rip + .Ls_lr_lbl]
+    mov esi, METER_X + METER_W / 2
+    mov edx, VIS_Y + 22
+    mov ecx, FONT_LABEL
+    mov r8d, C_MUTED
     mov r9d, 1
     call ui_text_center
-    /* value 0..100 */
-    mov eax, DWORD PTR [rbp - 64]
+
+    /* Recessed scope glass well */
+    mov edi, SCOPE_X
+    mov esi, SCOPE_Y
+    mov edx, SCOPE_W
+    mov ecx, SCOPE_H
+    mov r8d, 8
+    mov r9d, C_WELL
+    mov r10d, 255
+    call ui_rrect
+    mov edi, SCOPE_X
+    mov esi, SCOPE_Y
+    mov edx, SCOPE_W
+    mov ecx, SCOPE_H
+    mov r8d, 8
+    mov r9d, C_BORDER
+    mov r10d, 200
+    call ui_rrect_stroke
+
+    /* Subtle oscilloscope graticule grid */
+    mov ebx, 1
+.Lvs_vg:
+    cmp ebx, 10
+    jge .Lvs_hg
+    mov eax, ebx
+    imul eax, eax, SCOPE_W
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    add eax, SCOPE_X
+    mov edi, eax
+    mov esi, SCOPE_Y + 4
+    lea edx, [eax + 1]
+    mov ecx, SCOPE_Y + SCOPE_H - 4
+    mov r8d, C_BORDER
+    mov r9d, 48
+    call ui_fill_rect
+    inc ebx
+    jmp .Lvs_vg
+.Lvs_hg:
+    mov ebx, 1
+.Lvs_hgl:
+    cmp ebx, 4
+    jge .Lvs_center
+    mov eax, ebx
+    imul eax, eax, SCOPE_H
+    xor edx, edx
+    mov ecx, 4
+    div ecx
+    add eax, SCOPE_Y
+    mov edi, SCOPE_X + 4
+    mov esi, eax
+    mov edx, SCOPE_X + SCOPE_W - 4
+    lea ecx, [eax + 1]
+    mov r8d, C_BORDER
+    mov r9d, 48
+    cmp ebx, 2
+    jne .Lvs_hga
+    mov r9d, 110
+.Lvs_hga:
+    call ui_fill_rect
+    inc ebx
+    jmp .Lvs_hgl
+.Lvs_center:
+    /* Build 256 stereo scope Y positions (or harmonic preview) into ui_scope_pts/_r */
+    mov r15d, SCOPE_Y + SCOPE_H / 2
+    cmp DWORD PTR [rsp + 0], 0
+    je .Lvs_preview_trace
+
+    /* LIVE TRACE: read real fx_scope_l/r ring buffers starting at fx_scope_pos */
+    mov ebx, DWORD PTR [rip + fx_scope_pos]
+    xor r10d, r10d
+.Lvs_lv_pts:
+    cmp r10d, 256
+    jge .Lvs_draw_traces
+    lea eax, [ebx + r10d]
+    and eax, 255
+    /* Left channel */
+    lea rcx, [rip + fx_scope_l]
+    movss xmm0, [rcx + rax*4]
+    mulss xmm0, [rip + .Lf_28_0]
+    addss xmm0, xmm0
+    cvttss2si edx, xmm0
+    neg edx
+    cmp edx, -62
+    jge .Lvs_lvc1
+    mov edx, -62
+.Lvs_lvc1:
+    cmp edx, 62
+    jle .Lvs_lvc2
+    mov edx, 62
+.Lvs_lvc2:
+    add edx, r15d
+    lea rcx, [rip + ui_scope_pts]
+    mov DWORD PTR [rcx + r10*4], edx
+    /* Right channel */
+    lea rcx, [rip + fx_scope_r]
+    movss xmm0, [rcx + rax*4]
+    mulss xmm0, [rip + .Lf_28_0]
+    addss xmm0, xmm0
+    cvttss2si edx, xmm0
+    neg edx
+    cmp edx, -62
+    jge .Lvs_lvr1
+    mov edx, -62
+.Lvs_lvr1:
+    cmp edx, 62
+    jle .Lvs_lvr2
+    mov edx, 62
+.Lvs_lvr2:
+    add edx, r15d
+    lea rcx, [rip + ui_scope_pts_r]
+    mov DWORD PTR [rcx + r10*4], edx
+    inc r10d
+    jmp .Lvs_lv_pts
+
+.Lvs_preview_trace:
+    /* ELEGANT STEREO HARMONIC PREVIEW derived from actual preset bytes */
+    movzx eax, BYTE PTR [r13 + PR_ATTACK]
+    mov DWORD PTR [rsp + 8], eax    /* 0..255 */
+    movzx eax, BYTE PTR [r13 + PR_REVERB]
+    shr eax, 4                      /* 0..15 stereo spread offset */
+    add eax, 8
+    mov DWORD PTR [rsp + 12], eax   /* R phase shift */
+    movzx eax, BYTE PTR [r13 + PR_CUTOFF]
+    mov DWORD PTR [rsp + 16], eax
+    movzx eax, BYTE PTR [r13 + PR_DETUNE]
+    mov DWORD PTR [rsp + 20], eax
+    mov eax, DWORD PTR [r12 + UI_TICK]
+    imul eax, eax, 3
+    mov DWORD PTR [rsp + 24], eax   /* subtle animation phase */
+
+    xor r10d, r10d
+.Lvs_pv_pts:
+    cmp r10d, 256
+    jge .Lvs_draw_traces
+    /* clean envelope weight 0..255 in r8d */
+    mov ecx, DWORD PTR [rsp + 8]
+    shr ecx, 2
+    add ecx, 16
+    cmp r10d, ecx
+    jge .Lvs_pv_s2
+    mov eax, r10d
+    shl eax, 8
+    xor edx, edx
+    div ecx
+    mov r8d, eax
+    jmp .Lvs_pv_envok
+.Lvs_pv_s2:
+    cmp r10d, 185
+    jle .Lvs_pv_s3
+    mov eax, 256
+    sub eax, r10d
+    imul eax, eax, 256
+    xor edx, edx
+    mov ecx, 71
+    div ecx
+    mov r8d, eax
+    jmp .Lvs_pv_envok
+.Lvs_pv_s3:
+    mov r8d, 255
+.Lvs_pv_envok:
+    /* Left carrier wave from ui_sin_tab + harmonic from cutoff */
+    mov eax, r10d
+    imul eax, eax, 5
+    add eax, DWORD PTR [rsp + 24]
+    xor edx, edx
+    mov ecx, 240
+    div ecx                         /* edx = idx 0..239 */
+    lea rcx, [rip + ui_sin_tab]
+    movsx r9d, WORD PTR [rcx + rdx*4 + 2]  /* sin * 4096 */
+    /* 2nd harmonic modulated by cutoff */
+    mov eax, r10d
+    imul eax, eax, 11
+    add eax, DWORD PTR [rsp + 24]
+    xor edx, edx
+    mov ecx, 240
+    div ecx
+    lea rcx, [rip + ui_sin_tab]
+    movsx eax, WORD PTR [rcx + rdx*4 + 2]
+    imul eax, DWORD PTR [rsp + 16]
+    sar eax, 9                      /* brightness-scaled overtone */
+    add r9d, eax
+    /* slow stereo beat envelope from detune */
+    mov eax, r10d
+    imul eax, eax, 2
+    add eax, DWORD PTR [rsp + 20]
+    xor edx, edx
+    mov ecx, 240
+    div ecx
+    lea rcx, [rip + ui_sin_tab]
+    movsx eax, WORD PTR [rcx + rdx*4]
+    sar eax, 3                      /* -512..512 */
+    add eax, 3600                   /* 3088..4112 */
+    imul r9d, eax
+    sar r9d, 12
+    imul r9d, r8d
+    sar r9d, 8                      /* scaled by envelope */
+    imul r9d, 46
+    sar r9d, 12                     /* +/- 46 px */
+    add r9d, r15d
+    lea rcx, [rip + ui_scope_pts]
+    mov DWORD PTR [rcx + r10*4], r9d
+
+    /* Right preview wave (subtle phase/detune spread) */
+    mov eax, r10d
+    imul eax, eax, 5
+    add eax, DWORD PTR [rsp + 24]
+    add eax, DWORD PTR [rsp + 12]
+    xor edx, edx
+    mov ecx, 240
+    div ecx
+    lea rcx, [rip + ui_sin_tab]
+    movsx r9d, WORD PTR [rcx + rdx*4 + 2]
+    mov eax, r10d
+    imul eax, eax, 11
+    add eax, DWORD PTR [rsp + 24]
+    add eax, DWORD PTR [rsp + 12]
+    add eax, 11
+    xor edx, edx
+    mov ecx, 240
+    div ecx
+    lea rcx, [rip + ui_sin_tab]
+    movsx eax, WORD PTR [rcx + rdx*4 + 2]
+    imul eax, DWORD PTR [rsp + 16]
+    sar eax, 9
+    add r9d, eax
+    mov eax, r10d
+    imul eax, eax, 2
+    add eax, DWORD PTR [rsp + 20]
+    add eax, 24
+    xor edx, edx
+    mov ecx, 240
+    div ecx
+    lea rcx, [rip + ui_sin_tab]
+    movsx eax, WORD PTR [rcx + rdx*4]
+    sar eax, 3
+    add eax, 3550
+    imul r9d, eax
+    sar r9d, 12
+    imul r9d, r8d
+    sar r9d, 8
+    imul r9d, 40
+    sar r9d, 12                     /* slightly gentler R ribbon */
+    add r9d, r15d
+    lea rcx, [rip + ui_scope_pts_r]
+    mov DWORD PTR [rcx + r10*4], r9d
+
+    inc r10d
+    jmp .Lvs_pv_pts
+
+.Lvs_draw_traces:
+    /* Compute secondary R trace color: muted ivory blended toward feel accent */
+    mov edi, r14d
+    mov esi, C_IVORY_DIM
+    mov edx, 165
+    call ui_lerp_color
+    mov DWORD PTR [rsp + 48], eax   /* R trace color */
+
+    /* Draw translucent L fill curtain + R stereo trace + crisp L trace */
+    mov DWORD PTR [rsp + 44], 0     /* loop index i (safe from call clobbers) */
+.Lvs_tr_loop:
+    mov ebx, DWORD PTR [rsp + 44]
+    cmp ebx, 255
+    jge .Lvs_meters
+    /* x0, x1 across SCOPE_W-12 */
+    mov eax, ebx
+    imul eax, eax, SCOPE_W - 12
+    shr eax, 8
+    add eax, SCOPE_X + 6
+    mov DWORD PTR [rsp + 28], eax   /* x0 */
+    lea ecx, [ebx + 1]
+    imul ecx, ecx, SCOPE_W - 12
+    shr ecx, 8
+    add ecx, SCOPE_X + 6
+    mov DWORD PTR [rsp + 32], ecx   /* x1 */
+
+    /* L y0, y1 */
+    lea rcx, [rip + ui_scope_pts]
+    mov esi, DWORD PTR [rcx + rbx*4]      /* L y0 */
+    mov eax, DWORD PTR [rcx + rbx*4 + 4]  /* L y1 */
+    mov DWORD PTR [rsp + 36], esi
+    mov DWORD PTR [rsp + 40], eax
+
+    /* subtle fill curtain toward centerline under L trace */
+    mov ecx, r15d
+    cmp esi, ecx
+    jle .Lvs_f1
+    xchg esi, ecx
+.Lvs_f1:
+    mov edi, DWORD PTR [rsp + 28]
+    mov edx, DWORD PTR [rsp + 32]
+    cmp edx, edi
+    jg .Lvs_fw
+    lea edx, [edi + 1]
+.Lvs_fw:
+    mov r8d, r14d
+    mov r9d, 22
+    call ui_fill_rect
+
+    /* secondary R stereo trace */
+    mov ebx, DWORD PTR [rsp + 44]
+    lea rcx, [rip + ui_scope_pts_r]
+    mov esi, DWORD PTR [rcx + rbx*4]      /* R y0 */
+    mov ecx, DWORD PTR [rcx + rbx*4 + 4]  /* R y1 */
+    mov edi, DWORD PTR [rsp + 28]
+    mov edx, DWORD PTR [rsp + 32]
+    mov r8d, DWORD PTR [rsp + 48]
+    mov r9d, 108
+    call .Lu_line2
+
+    /* primary L waveform halo (y+1 and subtle y-1) + razor-sharp core */
+    mov edi, DWORD PTR [rsp + 28]
+    mov esi, DWORD PTR [rsp + 36]
+    inc esi
+    mov edx, DWORD PTR [rsp + 32]
+    mov ecx, DWORD PTR [rsp + 40]
+    inc ecx
+    mov r8d, r14d
+    mov r9d, 88
+    call .Lu_line2
+
+    mov edi, DWORD PTR [rsp + 28]
+    mov esi, DWORD PTR [rsp + 36]
+    dec esi
+    mov edx, DWORD PTR [rsp + 32]
+    mov ecx, DWORD PTR [rsp + 40]
+    dec ecx
+    mov r8d, r14d
+    mov r9d, 46
+    call .Lu_line2
+
+    mov edi, DWORD PTR [rsp + 28]
+    mov esi, DWORD PTR [rsp + 36]
+    mov edx, DWORD PTR [rsp + 32]
+    mov ecx, DWORD PTR [rsp + 40]
+    mov r8d, r14d
+    mov r9d, 250
+    call .Lu_line2
+
+    inc DWORD PTR [rsp + 44]
+    jmp .Lvs_tr_loop
+
+.Lvs_meters:
+    /* Integrated Stereo Peak/RMS LED ladder bridge (L & R, 16 segments) */
+    mov edi, METER_X
+    mov esi, METER_Y
+    mov edx, METER_W
+    mov ecx, METER_H
+    mov r8d, 6
+    mov r9d, C_WELL
+    mov r10d, 255
+    call ui_rrect
+    mov edi, METER_X
+    mov esi, METER_Y
+    mov edx, METER_W
+    mov ecx, METER_H
+    mov r8d, 6
+    mov r9d, C_BORDER
+    mov r10d, 190
+    call ui_rrect_stroke
+
+    /* Compute lit segment counts 0..16 for L & R from fx_peak_l/r (1.0 = FS) */
+    movss xmm0, [rip + fx_peak_l]
+    mulss xmm0, [rip + .Lf_16_0]
+    cvttss2si eax, xmm0
+    cmp eax, 16
+    jle .Lvm_lc
+    mov eax, 16
+.Lvm_lc:
+    cmp DWORD PTR [r12 + UI_PLAYING], 0
+    jne .Lvm_lset
+    mov eax, 0
+.Lvm_lset:
+    mov DWORD PTR [rsp + 8], eax    /* lit L */
+
+    movss xmm0, [rip + fx_peak_r]
+    mulss xmm0, [rip + .Lf_16_0]
+    cvttss2si eax, xmm0
+    cmp eax, 16
+    jle .Lvm_rc
+    mov eax, 16
+.Lvm_rc:
+    cmp DWORD PTR [r12 + UI_PLAYING], 0
+    jne .Lvm_rset
+    mov eax, 0
+.Lvm_rset:
+    mov DWORD PTR [rsp + 12], eax   /* lit R */
+
+    xor ebx, ebx
+.Lvm_seg:
+    cmp ebx, 16
+    jge .Lvs_telemetry
+    /* y from bottom upward */
+    mov eax, 15
+    sub eax, ebx
+    imul eax, eax, 8
+    add eax, METER_Y + 6
+    mov DWORD PTR [rsp + 16], eax
+    /* color: hot coral top 2, warn next 3, feel accent rest */
+    mov r8d, r14d
+    cmp ebx, 14
+    jl .Lvm_c1
+    mov r8d, C_METER_HOT
+    jmp .Lvm_cok
+.Lvm_c1:
+    cmp ebx, 11
+    jl .Lvm_cok
+    mov r8d, C_METER_WARN
+.Lvm_cok:
+    mov DWORD PTR [rsp + 20], r8d
+    /* Left bar */
+    mov r9d, 225
+    cmp ebx, DWORD PTR [rsp + 8]
+    jl .Lvm_la
+    mov r8d, C_PANEL_HI
+    mov r9d, 130
+.Lvm_la:
+    mov edi, METER_X + 5
+    mov esi, DWORD PTR [rsp + 16]
+    mov edx, METER_X + 15
+    lea ecx, [esi + 5]
+    call ui_fill_rect
+    /* Center-rail dB tick pips at key thresholds (0/-6/-12/-24 dB) */
+    cmp ebx, 14
+    je .Lvm_tick
+    cmp ebx, 11
+    je .Lvm_tick
+    cmp ebx, 7
+    je .Lvm_tick
+    cmp ebx, 3
+    je .Lvm_tick
+    jmp .Lvm_rb
+.Lvm_tick:
+    mov edi, METER_X + 16
+    mov esi, DWORD PTR [rsp + 16]
+    add esi, 2
+    mov edx, METER_X + 18
+    lea ecx, [esi + 1]
+    mov r8d, C_FAINT
+    mov r9d, 210
+    call ui_fill_rect
+.Lvm_rb:
+    /* Right bar */
+    mov r8d, DWORD PTR [rsp + 20]
+    mov r9d, 225
+    cmp ebx, DWORD PTR [rsp + 12]
+    jl .Lvm_ra
+    mov r8d, C_PANEL_HI
+    mov r9d, 130
+.Lvm_ra:
+    mov edi, METER_X + 19
+    mov esi, DWORD PTR [rsp + 16]
+    mov edx, METER_X + 29
+    lea ecx, [esi + 5]
+    call ui_fill_rect
+    inc ebx
+    jmp .Lvm_seg
+
+.Lvs_telemetry:
+    /* Sub-bay: Mini ADSR curve, Mini Filter curve, Patch Telemetry specs */
+    cmp DWORD PTR [rip + ui_y1], 386
+    jl .Lvs_done
+    /* divider above telemetry */
+    mov edi, VIS_X + 14
+    mov esi, 384
+    mov edx, VIS_X + VIS_W - 14
+    mov ecx, 385
+    mov r8d, C_BORDER
+    mov r9d, 160
+    call ui_fill_rect
+
+    /* --- Mini ADSR Curve (x=274..384, y=393..433) --- */
+    mov edi, 274
+    mov esi, 393
+    mov edx, 110
+    mov ecx, 40
+    mov r8d, 6
+    mov r9d, C_WELL
+    mov r10d, 255
+    call ui_rrect
+    mov edi, 274
+    mov esi, 393
+    mov edx, 110
+    mov ecx, 40
+    mov r8d, 6
+    mov r9d, C_BORDER
+    mov r10d, 170
+    call ui_rrect_stroke
+    lea rdi, [rip + .Ls_adsr_lbl]
+    mov esi, 281
+    mov edx, 404
+    mov ecx, FONT_LABEL
+    mov r8d, C_FAINT
+    mov r9d, 1
+    call ui_text
+
+    /* Compute ADSR vertices */
+    movzx eax, BYTE PTR [r13 + PR_ATTACK]
+    shr eax, 3                      /* 0..31 */
+    add eax, 282
+    mov DWORD PTR [rsp + 0], eax    /* xA */
+    movzx eax, BYTE PTR [r13 + PR_DECAY]
+    shr eax, 3
+    add eax, DWORD PTR [rsp + 0]
+    add eax, 6
+    cmp eax, 344
+    jle .Lta_dx
+    mov eax, 344
+.Lta_dx:
+    mov DWORD PTR [rsp + 4], eax    /* xD */
+    movzx eax, BYTE PTR [r13 + PR_SUSTAIN]
+    imul eax, eax, 22
+    shr eax, 8
+    mov ecx, 427
+    sub ecx, eax
+    mov DWORD PTR [rsp + 8], ecx    /* yS */
+    movzx eax, BYTE PTR [r13 + PR_RELEASE]
+    shr eax, 3
+    add eax, 354
+    cmp eax, 378
+    jle .Lta_rx
+    mov eax, 378
+.Lta_rx:
+    mov DWORD PTR [rsp + 12], eax   /* xR */
+
+    /* A segment */
+    mov edi, 280
+    mov esi, 427
+    mov edx, DWORD PTR [rsp + 0]
+    mov ecx, 405
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    /* D segment */
+    mov edi, DWORD PTR [rsp + 0]
+    mov esi, 405
+    mov edx, DWORD PTR [rsp + 4]
+    mov ecx, DWORD PTR [rsp + 8]
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    /* S segment */
+    mov edi, DWORD PTR [rsp + 4]
+    mov esi, DWORD PTR [rsp + 8]
+    mov edx, 354
+    mov ecx, DWORD PTR [rsp + 8]
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    /* R segment */
+    mov edi, 354
+    mov esi, DWORD PTR [rsp + 8]
+    mov edx, DWORD PTR [rsp + 12]
+    mov ecx, 427
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+
+    /* --- Mini Filter Response Curve (x=394..494, y=393..433) --- */
+    mov edi, 394
+    mov esi, 393
+    mov edx, 100
+    mov ecx, 40
+    mov r8d, 6
+    mov r9d, C_WELL
+    mov r10d, 255
+    call ui_rrect
+    mov edi, 394
+    mov esi, 393
+    mov edx, 100
+    mov ecx, 40
+    mov r8d, 6
+    mov r9d, C_BORDER
+    mov r10d, 170
+    call ui_rrect_stroke
+    lea rdi, [rip + .Ls_flt_lbl]
+    mov esi, 401
+    mov edx, 404
+    mov ecx, FONT_LABEL
+    mov r8d, C_FAINT
+    mov r9d, 1
+    call ui_text
+
+    movzx eax, BYTE PTR [r13 + PR_CUTOFF]
+    imul eax, eax, 76
+    shr eax, 8
+    add eax, 406
+    mov DWORD PTR [rsp + 0], eax    /* fc x */
+    movzx eax, BYTE PTR [r13 + PR_RESO]
+    imul eax, eax, 10
+    shr eax, 8
+    mov DWORD PTR [rsp + 4], eax    /* reso peak px */
+    movzx eax, BYTE PTR [r13 + PR_FTYPE]
+    cmp eax, 3                      /* HP */
+    je .Ltf_hp
+    cmp eax, 2                      /* BP */
+    je .Ltf_bp
+    /* LP24/LP12/Notch visual curve */
+    mov edi, 400
+    mov esi, 416
+    mov edx, DWORD PTR [rsp + 0]
+    sub edx, 6
+    mov ecx, 416
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    mov edi, DWORD PTR [rsp + 0]
+    sub edi, 6
+    mov esi, 416
+    mov edx, DWORD PTR [rsp + 0]
+    mov ecx, 414
+    sub ecx, DWORD PTR [rsp + 4]
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    mov edi, DWORD PTR [rsp + 0]
+    mov esi, 414
+    sub esi, DWORD PTR [rsp + 4]
+    mov edx, DWORD PTR [rsp + 0]
+    add edx, 14
+    cmp edx, 488
+    jle .Ltf_ex
+    mov edx, 488
+.Ltf_ex:
+    mov ecx, 428
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    jmp .Ltf_specs
+.Ltf_hp:
+    mov edi, 400
+    mov esi, 428
+    mov edx, DWORD PTR [rsp + 0]
+    mov ecx, 414
+    sub ecx, DWORD PTR [rsp + 4]
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    mov edi, DWORD PTR [rsp + 0]
+    mov esi, 414
+    sub esi, DWORD PTR [rsp + 4]
+    mov edx, 488
+    mov ecx, 416
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    jmp .Ltf_specs
+.Ltf_bp:
+    mov edi, 400
+    mov esi, 428
+    mov edx, DWORD PTR [rsp + 0]
+    mov ecx, 410
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+    mov edi, DWORD PTR [rsp + 0]
+    mov esi, 410
+    mov edx, 488
+    mov ecx, 428
+    mov r8d, r14d
+    mov r9d, 235
+    call .Lu_line2
+
+.Ltf_specs:
+    /* --- Row 1 telemetry (x=508, y=408): ENG + FLT + OSC --- */
+    lea rdi, [rip + ui_fmt1]
+    lea rsi, [rip + .Ls_eng_k]
+    call .Lu_copy
+    mov rbx, rax
+    movzx eax, BYTE PTR [r13 + PR_ENGINE]
+    and eax, 7
+    lea rcx, [rip + .Leng_ptrs]
+    mov rsi, QWORD PTR [rcx + rax*8]
+    mov rdi, rbx
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_dotsep]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_flt_k]
+    call .Lu_copy
+    mov rbx, rax
+    movzx eax, BYTE PTR [r13 + PR_FTYPE]
+    cmp eax, 4
+    jbe .Lts_ft
+    xor eax, eax
+.Lts_ft:
+    lea rcx, [rip + .Lflt_ptrs]
+    mov rsi, QWORD PTR [rcx + rax*8]
+    mov rdi, rbx
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_dotsep]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_osc_k]
+    call .Lu_copy
+    mov rbx, rax
+    movzx eax, BYTE PTR [r13 + PR_WAVE1]
+    and eax, 7
+    lea rcx, [rip + .Lwave_ptrs]
+    mov rsi, QWORD PTR [rcx + rax*8]
+    mov rdi, rbx
+    call .Lu_copy
+    mov rdi, rax
+    mov BYTE PTR [rdi], '+'
+    inc rdi
+    mov rbx, rdi
+    movzx eax, BYTE PTR [r13 + PR_WAVE2]
+    and eax, 7
+    lea rcx, [rip + .Lwave_ptrs]
+    mov rsi, QWORD PTR [rcx + rax*8]
+    mov rdi, rbx
+    call .Lu_copy
+    lea rdi, [rip + ui_fmt1]
+    mov esi, 508
+    mov edx, 408
+    mov ecx, FONT_LABEL
+    mov r8d, C_IVORY_DIM
+    mov r9d, 1
+    call ui_text
+
+    /* --- Row 2 telemetry (x=508, y=426): REV% · DLY% · SHM% · LFO --- */
+    lea rdi, [rip + ui_fmt2]
+    lea rsi, [rip + .Ls_rev_k]
+    call .Lu_copy
+    mov rbx, rax
+    movzx eax, BYTE PTR [r13 + PR_REVERB]
     imul eax, eax, 100
-    add eax, 127
     xor edx, edx
     mov ecx, 255
     div ecx
-    lea rsi, [rip + ui_fmt3]
-    mov edi, eax
-    xor ecx, ecx
-    call ui_itoa
-    lea rdi, [rip + ui_fmt3]
-    mov esi, r13d
-    mov edx, 643
+    mov rdi, rbx
+    mov esi, eax
+    xor edx, edx
+    call .Lu_pad
+    mov rdi, rax
+    lea rsi, [rip + .Ls_pct]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_dotsep]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_dly_k]
+    call .Lu_copy
+    mov rbx, rax
+    movzx eax, BYTE PTR [r13 + PR_DELAY]
+    imul eax, eax, 100
+    xor edx, edx
+    mov ecx, 255
+    div ecx
+    mov rdi, rbx
+    mov esi, eax
+    xor edx, edx
+    call .Lu_pad
+    mov rdi, rax
+    lea rsi, [rip + .Ls_pct]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_dotsep]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_shm_k]
+    call .Lu_copy
+    mov rbx, rax
+    movzx eax, BYTE PTR [r13 + PR_SHIMMER]
+    imul eax, eax, 100
+    xor edx, edx
+    mov ecx, 255
+    div ecx
+    mov rdi, rbx
+    mov esi, eax
+    xor edx, edx
+    call .Lu_pad
+    mov rdi, rax
+    lea rsi, [rip + .Ls_pct]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_dotsep]
+    call .Lu_copy
+    mov rdi, rax
+    lea rsi, [rip + .Ls_lfo_k]
+    call .Lu_copy
+    mov rbx, rax
+    movzx eax, BYTE PTR [r13 + PR_LFO_SHAPE]
+    cmp eax, 4
+    jbe .Lts_ls
+    xor eax, eax
+.Lts_ls:
+    lea rcx, [rip + .Llfo_ptrs]
+    mov rsi, QWORD PTR [rcx + rax*8]
+    mov rdi, rbx
+    call .Lu_copy
+    lea rdi, [rip + ui_fmt2]
+    mov esi, 508
+    mov edx, 426
     mov ecx, FONT_LABEL
-    mov r8d, DWORD PTR [rbp - 48]
+    mov r8d, C_MUTED
     mov r9d, 1
-    call ui_text_center
-    inc DWORD PTR [rbp - 60]
-    cmp DWORD PTR [rbp - 60], 8
-    jl .Lma_knob
-.Lma_done:
-    add rsp, 80
+    call ui_text
+
+.Lvs_done:
+    add rsp, 56
     pop r15
     pop r14
     pop r13
@@ -3333,232 +4205,329 @@ draw_macros:
     pop rbp
     ret
 
-/* ------------------------------------------------------------------ */
-/* Cue browser panel                                                   */
-/* ------------------------------------------------------------------ */
-draw_cues:
+/* ================================================================== */
+/*  LAYER 7: Interactive Timbre DNA Hardware Rack (8 Machined Knobs)   */
+/* ================================================================== */
+draw_macros:
     push rbp
-    mov rbp, rsp
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 64
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 628
-    jge .Lcu_done
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 132
-    jle .Lcu_done
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov r12d, DWORD PTR [rax + UI_CUR_PRESET]
-    mov r13d, DWORD PTR [rax + UI_CATEGORY]
-    mov r14d, DWORD PTR [rax + UI_LIST_SCROLL]
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + r13*4]     /* accent */
-    /* shadow + panel */
-    mov edi, 954
-    mov esi, 152
-    mov edx, 304
-    mov ecx, 476
-    mov r8d, 20
-    mov r9d, 0x000000
-    mov r10d, 90
-    call ui_rrect
-    mov DWORD PTR [rip + ui_gcol1], 0x0D131A
-    mov DWORD PTR [rip + ui_gcol2], 0x0A0E14
-    mov edi, CUE_X
-    mov esi, CUE_Y
-    mov edx, CUE_W
-    mov ecx, CUE_H
-    mov r8d, 18
-    mov r9d, 240
+    sub rsp, 32
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    cmp DWORD PTR [rip + ui_y0], RACK_Y + RACK_H + 2
+    jg .Lmc_done
+    cmp DWORD PTR [rip + ui_y1], RACK_Y - 2
+    jl .Lmc_done
+
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
+    call .Lu_accent
+    mov r14d, eax
+    mov edi, DWORD PTR [r12 + UI_CUR_PRESET]
+    call preset_get
+    mov r13, rax
+
+    /* Hardware rack chassis */
+    mov edi, 0x0E131B
+    mov esi, 0x090D12
+    mov edx, RACK_Y
+    mov ecx, RACK_H
+    call .Lu_set_grad
+    mov edi, RACK_X
+    mov esi, RACK_Y
+    mov edx, RACK_W
+    mov ecx, RACK_H
+    mov r8d, 12
+    mov r9d, 245
     call ui_rrect_grad
-    /* glow under active row */
-    mov eax, r12d
-    and eax, 255
-    sub eax, r14d
-    cmp eax, 0
-    jl .Lcu_noglow
-    cmp eax, 7
-    jg .Lcu_noglow
-    imul eax, eax, CUE_ROW_PITCH
-    add eax, CUE_ROW_Y + 26
-    mov edi, 1106
-    mov esi, eax
-    mov edx, 150
-    mov ecx, 40
-    mov r8d, ebx
-    mov r9d, 26
-    call ui_glow
-.Lcu_noglow:
-    mov edi, CUE_X
-    mov esi, CUE_Y
-    mov edx, CUE_W
-    mov ecx, CUE_H
-    mov r8d, 18
-    mov r9d, 0x2C333C
+    mov edi, RACK_X
+    mov esi, RACK_Y
+    mov edx, RACK_W
+    mov ecx, RACK_H
+    mov r8d, 12
+    mov r9d, C_BORDER
     mov r10d, 255
     call ui_rrect_stroke
-    /* header row (drawn above the panel) */
-    lea rdi, [rip + .Ls_cueshead]
-    mov esi, 960
-    mov edx, 140
+    /* subtle corner screw dots */
+    mov edi, RACK_X + 10
+    mov esi, RACK_Y + 10
+    movss xmm0, [rip + .Lf_1_8]
+    mov r8d, C_BORDER_HI
+    mov r9d, 190
+    call ui_disc
+    mov edi, RACK_X + RACK_W - 10
+    mov esi, RACK_Y + 10
+    movss xmm0, [rip + .Lf_1_8]
+    mov r8d, C_BORDER_HI
+    mov r9d, 190
+    call ui_disc
+    mov edi, RACK_X + 10
+    mov esi, RACK_Y + RACK_H - 10
+    movss xmm0, [rip + .Lf_1_8]
+    mov r8d, C_BORDER_HI
+    mov r9d, 190
+    call ui_disc
+    mov edi, RACK_X + RACK_W - 10
+    mov esi, RACK_Y + RACK_H - 10
+    movss xmm0, [rip + .Lf_1_8]
+    mov r8d, C_BORDER_HI
+    mov r9d, 190
+    call ui_disc
+
+    /* Header row */
+    mov edi, RACK_X + 24
+    mov esi, RACK_Y + 20
+    movss xmm0, [rip + .Lf_2_6]
+    mov r8d, r14d
+    mov r9d, 220
+    call ui_disc
+    lea rdi, [rip + .Ls_timbre]
+    mov esi, RACK_X + 36
+    mov edx, RACK_Y + 24
     mov ecx, FONT_LABEL
-    mov r8d, 0x9A968E
+    mov r8d, C_IVORY
     mov r9d, 2
     call ui_text
-    lea rdi, [rip + ui_fmt2]
-    mov eax, r12d
-    and eax, 255
-    lea edi, [eax + 1]
-    lea rsi, [rip + ui_fmt2]
-    mov ecx, 3
-    call ui_itoa
-    lea rsi, [rip + ui_fmt2]
-    add rsi, rax
-    mov rdi, rsi
-    lea rsi, [rip + .Ls_cueof]
-    call ui_stpcpy
-    lea rdi, [rip + ui_fmt2]
-    mov esi, CUE_X + CUE_W
-    mov edx, 140
+
+    mov rdi, r12
+    call .Lu_any_mod
+    test eax, eax
+    jz .Lmc_hint
+    lea rdi, [rip + .Ls_modified]
+    mov esi, RACK_X + RACK_W - 24
+    mov edx, RACK_Y + 24
     mov ecx, FONT_LABEL
-    mov r8d, ebx
+    mov r8d, r14d
+    mov r9d, 2
+    call ui_text_right
+    jmp .Lmc_knobs
+.Lmc_hint:
+    lea rdi, [rip + .Ls_macros_h]
+    mov esi, RACK_X + RACK_W - 24
+    mov edx, RACK_Y + 24
+    mov ecx, FONT_LABEL
+    mov r8d, C_FAINT
     mov r9d, 1
     call ui_text_right
-    /* rows */
-    mov DWORD PTR [rbp - 44], 0          /* row i */
-.Lcu_rowloop:
-    mov r12d, DWORD PTR [rbp - 44]
-    mov eax, r14d
-    add eax, r12d                         /* local index */
-    cmp eax, 255
-    jg .Lcu_done
-    mov DWORD PTR [rbp - 48], eax        /* local idx */
-    imul r15d, r12d, CUE_ROW_PITCH
-    add r15d, CUE_ROW_Y                  /* row y */
-    lea ecx, [r15d + 53]
-    cmp ecx, DWORD PTR [rip + ui_y0]
-    jle .Lcu_nextrow
-    cmp r15d, DWORD PTR [rip + ui_y1]
-    jge .Lcu_nextrow
-    /* preset record */
-    mov eax, r13d
-    shl eax, 8
-    add eax, DWORD PTR [rbp - 48]
-    mov edi, eax
-    call preset_get
-    mov QWORD PTR [rbp - 64], rax        /* record */
-    /* active? */
-    xor r12d, r12d
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov ecx, DWORD PTR [rax + UI_CUR_PRESET]
-    and ecx, 255
-    cmp ecx, DWORD PTR [rbp - 48]
-    sete r12b
-    mov DWORD PTR [rbp - 52], r12d       /* active */
-    test r12d, r12d
-    jz .Lcu_inactive
-    mov edi, CUE_ROW_X
-    mov esi, r15d
-    mov edx, CUE_ROW_W
-    mov ecx, CUE_ROW_H
-    mov r8d, 10
-    mov r9d, ebx
-    mov r10d, 26
-    call ui_rrect
-    mov edi, CUE_ROW_X
-    mov esi, r15d
-    mov edx, CUE_ROW_W
-    mov ecx, CUE_ROW_H
-    mov r8d, 10
-    mov r9d, ebx
-    mov r10d, 110
-    call ui_rrect_stroke
-    mov edi, CUE_ROW_X
-    lea esi, [r15d + 11]
-    mov edx, 3
-    mov ecx, 30
-    mov r8d, 1
-    mov r9d, ebx
-    mov r10d, 255
-    call ui_rrect
-    jmp .Lcu_rowtext
-.Lcu_inactive:
-    mov edi, 982
-    lea esi, [r15d + 55]
-    mov edx, 1238
-    lea ecx, [r15d + 56]
-    mov r8d, 0x1A2028
+
+.Lmc_knobs:
+    xor ebx, ebx
+.Lmc_loop:
+    cmp ebx, 8
+    jge .Lmc_done
+    mov eax, ebx
+    imul eax, eax, KNOB_DX
+    add eax, KNOB_X0
+    mov r15d, eax                   /* cx */
+    mov DWORD PTR [rsp + 0], eax
+
+    /* effective value 0..255 + signed offset */
+    mov rdi, r12
+    mov rsi, r13
+    mov edx, ebx
+    call .Lu_eff_macro
+    mov DWORD PTR [rsp + 4], eax    /* eff 0..255 */
+    movsx ecx, BYTE PTR [r12 + UI_MACROS + rbx]
+    mov DWORD PTR [rsp + 8], ecx    /* signed live offset */
+
+    /* Soft accent halo behind active/modified knob */
+    cmp ecx, 0
+    je .Lmc_ticks
+    mov edi, r15d
+    mov esi, KNOB_CY
+    mov edx, 36
+    mov ecx, 36
+    mov r8d, r14d
+    mov r9d, 40
+    call ui_glow
+
+.Lmc_ticks:
+    /* 11 subtle outer radial tick dots (indices 90..270 step 18) */
+    mov DWORD PTR [rsp + 12], 90
+.Lmc_tk:
+    mov eax, DWORD PTR [rsp + 12]
+    cmp eax, 270
+    jg .Lmc_track
+    mov ecx, eax
+    cmp ecx, 240
+    jl .Lmc_tkok
+    sub ecx, 240
+.Lmc_tkok:
+    lea rdx, [rip + ui_sin_tab]
+    movsx edi, WORD PTR [rdx + rcx*4]
+    movsx esi, WORD PTR [rdx + rcx*4 + 2]
+    imul edi, edi, 32
+    sar edi, 12
+    add edi, r15d
+    imul esi, esi, 32
+    sar esi, 12
+    add esi, KNOB_CY
+    movss xmm0, [rip + .Lf_1_4]
+    mov r8d, C_BORDER_HI
+    mov r9d, 190
+    cmp DWORD PTR [rsp + 12], 180
+    jne .Lmc_tkd
+    movss xmm0, [rip + .Lf_1_8]
+    mov r8d, C_SECONDARY
+    mov r9d, 220
+.Lmc_tkd:
+    call ui_disc
+    add DWORD PTR [rsp + 12], 18
+    jmp .Lmc_tk
+
+.Lmc_track:
+    /* Background arc track (90..270 at r=27) */
+    mov edi, r15d
+    mov esi, KNOB_CY
+    mov edx, 90
+    mov ecx, 270
+    mov r8d, 27
+    mov r9d, C_WELL
+    mov r10d, 235
+    movss xmm0, [rip + .Lf_2_2]
+    call ui_arc
+
+    /* Illuminated LED value arc in unified feel accent */
+    mov eax, DWORD PTR [rsp + 4]
+    imul eax, eax, 180
+    shr eax, 8                      /* 0..180 steps */
+    add eax, 90
+    mov DWORD PTR [rsp + 16], eax   /* end idx */
+    mov edi, r15d
+    mov esi, KNOB_CY
+    mov edx, 90
+    mov ecx, eax
+    mov r8d, 27
+    mov r9d, r14d
+    mov r10d, 248
+    movss xmm0, [rip + .Lf_2_2]
+    call ui_arc
+
+    /* Machined metallic knob cap: shadow + top-left bevel + dark brushed face */
+    mov edi, r15d
+    mov esi, KNOB_CY + 2
+    movss xmm0, [rip + .Lf_22_0]
+    mov r8d, 0x000000
+    mov r9d, 150
+    call ui_disc
+
+    lea edi, [r15d - 1]
+    mov esi, KNOB_CY - 1
+    movss xmm0, [rip + .Lf_21_0]
+    mov r8d, 0x3A4350
+    mov r9d, 220
+    call ui_disc
+
+    mov edi, r15d
+    mov esi, KNOB_CY
+    movss xmm0, [rip + .Lf_21_0]
+    mov r8d, 0x202731
     mov r9d, 255
-    call ui_fill_rect
-    /* subtle hover-less row field */
-    mov edi, CUE_ROW_X
-    mov esi, r15d
-    mov edx, CUE_ROW_W
-    mov ecx, CUE_ROW_H
-    mov r8d, 10
-    mov r9d, 0x10161D
-    mov r10d, 90
-    call ui_rrect
-.Lcu_rowtext:
-    /* cue number */
-    mov edi, DWORD PTR [rbp - 48]
-    inc edi
-    lea rsi, [rip + ui_fmt2]
-    mov ecx, 3
-    call ui_itoa
-    lea rdi, [rip + ui_fmt2]
-    mov esi, 980
-    lea edx, [r15d + 22]
-    mov ecx, FONT_LABEL
-    mov r8d, 0x626770
-    cmp DWORD PTR [rbp - 52], 0
-    je .Lcu_numok
-    mov r8d, ebx
-.Lcu_numok:
-    mov r9d, 1
-    call ui_text
-    /* cue name */
-    mov rdi, QWORD PTR [rbp - 64]
-    lea rsi, [rip + ui_fmt2]
-    call preset_build_name
-    lea rdi, [rip + ui_fmt2]
-    mov esi, 1006
-    lea edx, [r15d + 24]
-    mov ecx, FONT_CUE
-    mov r8d, 0xC9C0B2
-    cmp DWORD PTR [rbp - 52], 0
-    je .Lcu_nameok
+    call ui_disc
+
+    mov edi, r15d
+    mov esi, KNOB_CY + 1
+    movss xmm0, [rip + .Lf_19_0]
+    mov r8d, 0x10151C
+    mov r9d, 255
+    call ui_disc
+
+    /* Machined indicator needle from r=6 to r=17 along end idx + glowing tip */
+    mov eax, DWORD PTR [rsp + 16]
+    cmp eax, 240
+    jl .Lmc_ndok
+    sub eax, 240
+.Lmc_ndok:
+    lea rcx, [rip + ui_sin_tab]
+    movsx r8d, WORD PTR [rcx + rax*4]
+    movsx r9d, WORD PTR [rcx + rax*4 + 2]
+    mov edi, r8d
+    imul edi, edi, 6
+    sar edi, 12
+    add edi, r15d
+    mov esi, r9d
+    imul esi, esi, 6
+    sar esi, 12
+    add esi, KNOB_CY
+    mov edx, r8d
+    imul edx, edx, 17
+    sar edx, 12
+    add edx, r15d
+    mov ecx, r9d
+    imul ecx, ecx, 17
+    sar ecx, 12
+    add ecx, KNOB_CY
+    mov DWORD PTR [rsp + 20], edx   /* tip x */
+    mov DWORD PTR [rsp + 24], ecx   /* tip y */
     mov r8d, C_IVORY
-.Lcu_nameok:
-    xor r9d, r9d
-    call ui_text
-    /* texture hint, clipped with ellipsis */
-    mov rdi, QWORD PTR [rbp - 64]
-    lea rsi, [rip + ui_fmt3]
-    call preset_build_texture
-    push 1238
-    lea rdi, [rip + ui_fmt3]
-    mov esi, 1006
-    lea edx, [r15d + 42]
+    cmp DWORD PTR [rsp + 8], 0
+    je .Lmc_ndcol
+    mov r8d, r14d
+.Lmc_ndcol:
+    mov DWORD PTR [rsp + 28], r8d   /* tip color */
+    mov r9d, 255
+    call .Lu_line2
+
+    mov edi, DWORD PTR [rsp + 20]
+    mov esi, DWORD PTR [rsp + 24]
+    movss xmm0, [rip + .Lf_1_6]
+    mov r8d, DWORD PTR [rsp + 28]
+    mov r9d, 255
+    call ui_disc
+
+    /* Center cap rivet */
+    mov edi, r15d
+    mov esi, KNOB_CY
+    movss xmm0, [rip + .Lf_2_6]
+    mov r8d, 0x2B333E
+    mov r9d, 255
+    call ui_disc
+
+    /* Label */
+    lea rcx, [rip + .Lknob_ptrs]
+    mov rdi, QWORD PTR [rcx + rbx*8]
+    mov esi, r15d
+    mov edx, 598
     mov ecx, FONT_LABEL
-    mov r8d, 0x6D7078
-    cmp DWORD PTR [rbp - 52], 0
-    je .Lcu_texok
-    mov r8d, 0xD8B783
-.Lcu_texok:
-    xor r9d, r9d
-    call ui_text_clip
-    add rsp, 8
-.Lcu_nextrow:
-    inc DWORD PTR [rbp - 44]
-    cmp DWORD PTR [rbp - 44], 8
-    jl .Lcu_rowloop
-.Lcu_done:
-    add rsp, 64
+    mov r8d, C_SECONDARY
+    mov r9d, 1
+    call ui_text_center
+
+    /* Value readout (0..99 or signed offset badge if tweaked!) */
+    mov ecx, DWORD PTR [rsp + 8]
+    test ecx, ecx
+    jz .Lmc_val_base
+    lea rdi, [rip + ui_fmt1]
+    mov esi, ecx
+    call .Lu_signed
+    mov r8d, r14d
+    jmp .Lmc_val_draw
+.Lmc_val_base:
+    mov eax, DWORD PTR [rsp + 4]
+    imul eax, eax, 99
+    xor edx, edx
+    mov ecx, 255
+    div ecx
+    lea rdi, [rip + ui_fmt1]
+    mov esi, eax
+    mov edx, 2
+    call .Lu_pad
+    mov r8d, C_IVORY_DIM
+.Lmc_val_draw:
+    lea rdi, [rip + ui_fmt1]
+    mov esi, r15d
+    mov edx, 617
+    mov ecx, FONT_VAL
+    mov r9d, 1
+    call ui_text_center
+
+    inc ebx
+    jmp .Lmc_loop
+
+.Lmc_done:
+    add rsp, 32
     pop r15
     pop r14
     pop r13
@@ -3567,351 +4536,794 @@ draw_cues:
     pop rbp
     ret
 
-/* ------------------------------------------------------------------ */
-/* Bottom play surface: octave controls + two-octave piano             */
-/* ------------------------------------------------------------------ */
-draw_keyboard:
+/* ================================================================== */
+/*  LAYER 8: Right Cue Shelf + Texture Filter Strip + 8 Generous Cards */
+/* ================================================================== */
+draw_cues:
     push rbp
-    mov rbp, rsp
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 96
-    mov eax, DWORD PTR [rip + ui_y0]
-    cmp eax, 790
-    jge .Lkb_done
-    mov eax, DWORD PTR [rip + ui_y1]
-    cmp eax, 658
-    jle .Lkb_done
-    mov rax, QWORD PTR [rip + ui_ctxp]
-    mov ecx, DWORD PTR [rax + UI_OCTAVE]
-    mov DWORD PTR [rbp - 44], ecx       /* octave */
-    mov ecx, DWORD PTR [rax + UI_NOTE]
-    mov DWORD PTR [rbp - 48], ecx       /* note */
-    mov ecx, DWORD PTR [rax + UI_PLAYING]
-    mov DWORD PTR [rbp - 52], ecx       /* playing */
-    mov ecx, DWORD PTR [rax + UI_CATEGORY]
-    lea rdx, [rip + ui_accents]
-    mov ebx, DWORD PTR [rdx + rcx*4]    /* accent */
-    mov DWORD PTR [rbp - 56], ebx
-    mov eax, DWORD PTR [rbp - 44]
-    inc eax
-    imul eax, eax, 12
-    mov DWORD PTR [rbp - 60], eax       /* base midi */
-    /* panel */
-    mov edi, 318
-    mov esi, 662
-    mov edx, 940
-    mov ecx, 128
-    mov r8d, 20
-    mov r9d, 0x000000
-    mov r10d, 90
-    call ui_rrect
-    mov DWORD PTR [rip + ui_gcol1], 0x0D131A
-    mov DWORD PTR [rip + ui_gcol2], 0x090D12
-    mov edi, KBD_X
-    mov esi, KBD_Y
-    mov edx, KBD_W
-    mov ecx, KBD_H
-    mov r8d, 18
-    mov r9d, 240
+    sub rsp, 32
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    cmp DWORD PTR [rip + ui_y0], CUE_Y + CUE_H + 2
+    jg .Lcq_done
+    cmp DWORD PTR [rip + ui_y1], CUE_Y - 2
+    jl .Lcq_done
+
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
+    call .Lu_accent
+    mov r14d, eax
+
+    /* Shelf glass panel */
+    mov edi, 0x0E131B
+    mov esi, 0x090D12
+    mov edx, CUE_Y
+    mov ecx, CUE_H
+    call .Lu_set_grad
+    mov edi, CUE_X
+    mov esi, CUE_Y
+    mov edx, CUE_W
+    mov ecx, CUE_H
+    mov r8d, 12
+    mov r9d, 245
     call ui_rrect_grad
-    mov edi, KBD_X
-    mov esi, KBD_Y
-    mov edx, KBD_W
-    mov ecx, KBD_H
-    mov r8d, 18
-    mov r9d, 0x272E37
+    mov edi, CUE_X
+    mov esi, CUE_Y
+    mov edx, CUE_W
+    mov ecx, CUE_H
+    mov r8d, 12
+    mov r9d, C_BORDER
     mov r10d, 255
     call ui_rrect_stroke
-    /* left controls */
-    lea rdi, [rip + .Ls_playsurf]
-    mov esi, 340
-    mov edx, 688
+
+    /* Header: CUE LIBRARY + pos / total */
+    lea rdi, [rip + .Ls_cueshead]
+    mov esi, CUE_X + 16
+    mov edx, CUE_Y + 21
     mov ecx, FONT_LABEL
-    mov r8d, 0x9A968E
+    mov r8d, C_IVORY
     mov r9d, 2
     call ui_text
-    /* octave - button */
-    movss xmm0, DWORD PTR [rip + .Lf_16_0]
-    mov edi, OCT_M_CX
-    mov esi, OCT_CY
-    mov r8d, 0x3C454F
-    mov r9d, 255
-    call ui_disc
-    movss xmm0, DWORD PTR [rip + .Lf_14_5]
-    mov edi, OCT_M_CX
-    mov esi, OCT_CY
-    mov r8d, 0x121922
-    mov r9d, 255
-    call ui_disc
-    mov edi, OCT_M_CX - 5
-    mov esi, OCT_CY - 1
-    mov edx, OCT_M_CX + 5
-    mov ecx, OCT_CY + 1
-    mov r8d, 0xE7DCC9
-    mov r9d, 255
-    call ui_fill_rect
-    /* octave + button */
-    movss xmm0, DWORD PTR [rip + .Lf_16_0]
-    mov edi, OCT_P_CX
-    mov esi, OCT_CY
-    mov r8d, 0x3C454F
-    mov r9d, 255
-    call ui_disc
-    movss xmm0, DWORD PTR [rip + .Lf_14_5]
-    mov edi, OCT_P_CX
-    mov esi, OCT_CY
-    mov r8d, 0x121922
-    mov r9d, 255
-    call ui_disc
-    mov edi, OCT_P_CX - 5
-    mov esi, OCT_CY - 1
-    mov edx, OCT_P_CX + 5
-    mov ecx, OCT_CY + 1
-    mov r8d, 0xE7DCC9
-    mov r9d, 255
-    call ui_fill_rect
-    mov edi, OCT_P_CX - 1
-    mov esi, OCT_CY - 5
-    mov edx, OCT_P_CX + 1
-    mov ecx, OCT_CY + 5
-    mov r8d, 0xE7DCC9
-    mov r9d, 255
-    call ui_fill_rect
-    /* octave label + value */
-    lea rdi, [rip + .Ls_octave]
-    mov esi, 403
-    mov edx, 712
+
+    mov rdi, r12
+    call .Lu_filt_count
+    mov DWORD PTR [rsp + 0], eax    /* total 16 or 256 */
+    mov rdi, r12
+    mov esi, DWORD PTR [r12 + UI_CUR_PRESET]
+    and esi, 255
+    call .Lu_local_to_pos
+    lea rbx, [rax + 1]
+    lea rdi, [rip + ui_fmt1]
+    mov esi, ebx
+    mov edx, 3
+    call .Lu_pad
+    mov rdi, rax
+    lea rsi, [rip + .Ls_slash]
+    call .Lu_copy
+    mov rdi, rax
+    mov esi, DWORD PTR [rsp + 0]
+    mov edx, 2
+    call .Lu_pad
+    lea rdi, [rip + ui_fmt1]
+    mov esi, CUE_X + CUE_W - 16
+    mov edx, CUE_Y + 21
     mov ecx, FONT_LABEL
-    mov r8d, 0x7C7D7C
+    mov r8d, r14d
     mov r9d, 1
-    call ui_text_center
-    lea rsi, [rip + ui_fmt3]
-    mov edi, DWORD PTR [rbp - 44]
-    mov ecx, 2
-    call ui_itoa
-    lea rdi, [rip + ui_fmt3]
-    mov esi, 403
-    mov edx, 729
-    mov ecx, FONT_CUE
-    mov r8d, 0xE9B86B
-    mov r9d, 1
-    call ui_text_center
-    lea rdi, [rip + .Ls_zx]
-    mov esi, 340
-    mov edx, 752
-    mov ecx, FONT_LABEL
-    mov r8d, 0x656A72
-    xor r9d, r9d
-    call ui_text
-    lea rdi, [rip + .Ls_ak]
-    mov esi, 340
-    mov edx, 768
-    mov ecx, FONT_LABEL
-    mov r8d, 0x656A72
-    xor r9d, r9d
-    call ui_text
-    /* white keys */
-    mov DWORD PTR [rbp - 64], 0          /* j */
-.Lkb_white:
-    mov r12d, DWORD PTR [rbp - 64]
-    mov r13d, r12d
-    cmp r13d, 7
-    jl .Lkb_wpos_ok
-    sub r13d, 7
-.Lkb_wpos_ok:
-    /* r13d = position 0..6, octave bit = j>=7 */
-    lea rdx, [rip + .Ls_white_semi]
-    movzx eax, byte ptr [rdx + r13]
-    xor ecx, ecx
-    cmp r12d, 7
-    jl .Lkb_woct_ok
-    add eax, 12
-.Lkb_woct_ok:
-    add eax, DWORD PTR [rbp - 60]
-    mov DWORD PTR [rbp - 68], eax        /* note value */
-    mov r14d, eax
-    /* active & selected flags -> r15d bits: 1 active, 2 selected */
-    xor r15d, r15d
-    cmp r14d, DWORD PTR [rbp - 48]
-    jne .Lkb_wflags
-    cmp DWORD PTR [rbp - 52], 0
-    je .Lkb_wsel
-    or r15d, 1
-    jmp .Lkb_wflags
-.Lkb_wsel:
-    or r15d, 2
-.Lkb_wflags:
-    mov DWORD PTR [rbp - 72], r15d
-    /* x = 490 + j*54 */
-    imul r14d, r12d, KEY_W
-    add r14d, KEY_X0
-    mov DWORD PTR [rbp - 76], r14d
-    /* glow for active key */
-    test r15d, 1
-    jz .Lkb_wnoglow
-    lea edi, [r14d - 3]
-    mov esi, KEY_Y0 - 1
-    mov edx, KEY_W + 6
-    mov ecx, KEY_H + 1
-    mov r8d, 8
-    mov r9d, DWORD PTR [rbp - 56]
-    mov r10d, 48
+    call ui_text_right
+
+    /* Archetype Filter Strip: [ < ]  ALL TEXTURES / NAME  [ > ] */
+    mov edi, FLT_X
+    mov esi, FLT_Y
+    mov edx, FLT_W
+    mov ecx, FLT_H
+    mov r8d, 6
+    mov r9d, C_WELL
+    mov r10d, 255
     call ui_rrect
-.Lkb_wnoglow:
-    /* colors */
-    test r15d, 1
-    jz .Lkb_wnormal
-    mov edi, DWORD PTR [rbp - 56]
-    mov esi, 0xF7EBD2
-    mov edx, 130
-    call ui_lerp_color
-    mov DWORD PTR [rip + ui_gcol1], eax
-    mov eax, DWORD PTR [rbp - 56]
-    mov DWORD PTR [rip + ui_gcol2], eax
-    jmp .Lkb_wfill
-.Lkb_wnormal:
-    mov DWORD PTR [rip + ui_gcol1], 0xE9E0D0
-    mov DWORD PTR [rip + ui_gcol2], 0xCBBFAB
-.Lkb_wfill:
-    mov edi, r14d
-    mov esi, KEY_Y0
-    mov edx, KEY_W
-    mov ecx, KEY_H
+    mov edi, FLT_X
+    mov esi, FLT_Y
+    mov edx, FLT_W
+    mov ecx, FLT_H
     mov r8d, 6
-    mov r9d, 255
-    call ui_rrect_grad
-    /* stroke: dark outline, or accent for selected, accent for active */
-    mov edi, r14d
-    mov esi, KEY_Y0
-    mov edx, KEY_W
-    mov ecx, KEY_H
-    mov r8d, 6
-    mov r9d, 0x2F2922
-    mov r10d, 120
+    mov r9d, C_BORDER_HI
+    cmp DWORD PTR [r12 + UI_TEX_FILTER], 0
+    jl .Lcq_fltst
+    mov r9d, r14d
+.Lcq_fltst:
+    mov r10d, 180
     call ui_rrect_stroke
-    test r15d, 2
-    jz .Lkb_wlabel
+    /* chevrons */
+    mov edi, FLT_X + 16
+    mov esi, FLT_Y + 9
+    mov edx, FLT_X + 12
+    mov ecx, FLT_Y + 13
+    mov r8d, C_SECONDARY
+    mov r9d, 220
+    call .Lu_line2
+    mov edi, FLT_X + 12
+    mov esi, FLT_Y + 13
+    mov edx, FLT_X + 16
+    mov ecx, FLT_Y + 17
+    mov r8d, C_SECONDARY
+    mov r9d, 220
+    call .Lu_line2
+    mov edi, FLT_X + FLT_W - 16
+    mov esi, FLT_Y + 9
+    mov edx, FLT_X + FLT_W - 12
+    mov ecx, FLT_Y + 13
+    mov r8d, C_SECONDARY
+    mov r9d, 220
+    call .Lu_line2
+    mov edi, FLT_X + FLT_W - 12
+    mov esi, FLT_Y + 13
+    mov edx, FLT_X + FLT_W - 16
+    mov ecx, FLT_Y + 17
+    mov r8d, C_SECONDARY
+    mov r9d, 220
+    call .Lu_line2
+
+    mov eax, DWORD PTR [r12 + UI_TEX_FILTER]
+    test eax, eax
+    js .Lcq_all_lbl
+    and eax, 15
+    lea rcx, [rip + .Ltex_full_ptrs]
+    mov rdi, QWORD PTR [rcx + rax*8]
+    mov r8d, r14d
+    jmp .Lcq_flt_tx
+.Lcq_all_lbl:
+    lea rdi, [rip + .Ls_all_tex]
+    mov r8d, C_SECONDARY
+.Lcq_flt_tx:
+    mov esi, FLT_X + FLT_W / 2
+    mov edx, FLT_Y + 17
+    mov ecx, FONT_LABEL
+    mov r9d, 2
+    call ui_text_center
+
+    /* 8 Cue Cards */
+    mov eax, DWORD PTR [r12 + UI_CATEGORY]
+    shl eax, 8
+    mov DWORD PTR [rsp + 4], eax    /* cat base */
+    xor ebx, ebx
+.Lcq_loop:
+    cmp ebx, 8
+    jge .Lcq_scroll
+    mov eax, DWORD PTR [r12 + UI_LIST_SCROLL]
+    add eax, ebx
+    cmp eax, DWORD PTR [rsp + 0]    /* past filtered count? */
+    jge .Lcq_scroll
+    mov DWORD PTR [rsp + 8], eax    /* filtered row idx */
+    mov rdi, r12
+    mov esi, eax
+    call .Lu_filt_local
+    mov r15d, eax                   /* local cue 0..255 */
+    add eax, DWORD PTR [rsp + 4]    /* abs preset idx */
+    mov DWORD PTR [rsp + 12], eax
+
+    mov eax, ebx
+    imul eax, eax, CUE_ROW_PITCH
+    add eax, CUE_ROW_Y
+    mov DWORD PTR [rsp + 16], eax   /* card_y */
+    /* band cull */
+    lea ecx, [eax + CUE_ROW_H + 2]
+    cmp ecx, DWORD PTR [rip + ui_y0]
+    jl .Lcq_next
+    lea ecx, [eax - 2]
+    cmp ecx, DWORD PTR [rip + ui_y1]
+    jge .Lcq_next
+
+    mov edi, DWORD PTR [rsp + 12]
+    call preset_get
+    mov r13, rax
+
+    mov eax, DWORD PTR [rsp + 12]
+    cmp eax, DWORD PTR [r12 + UI_CUR_PRESET]
+    jne .Lcq_card_inact
+
+    /* Active cue card */
+    mov edi, CUE_ROW_X
+    mov esi, DWORD PTR [rsp + 16]
+    mov edx, CUE_ROW_W
+    mov ecx, CUE_ROW_H
+    mov r8d, 7
+    mov r9d, r14d
+    mov r10d, 30
+    call ui_rrect
+    mov edi, CUE_ROW_X
+    mov esi, DWORD PTR [rsp + 16]
+    mov edx, CUE_ROW_W
+    mov ecx, CUE_ROW_H
+    mov r8d, 7
+    mov r9d, r14d
+    mov r10d, 175
+    call ui_rrect_stroke
+    mov edi, CUE_ROW_X + 1
+    mov esi, DWORD PTR [rsp + 16]
+    add esi, 9
+    lea edx, [edi + 3]
+    mov ecx, DWORD PTR [rsp + 16]
+    add ecx, CUE_ROW_H - 9
+    mov r8d, r14d
+    mov r9d, 255
+    call ui_fill_rect
+    jmp .Lcq_card_tx
+
+.Lcq_card_inact:
+    mov edi, CUE_ROW_X
+    mov esi, DWORD PTR [rsp + 16]
+    mov edx, CUE_ROW_W
+    mov ecx, CUE_ROW_H
+    mov r8d, 7
+    mov r9d, C_PANEL_HI
+    mov r10d, 140
+    call ui_rrect
+    mov edi, CUE_ROW_X
+    mov esi, DWORD PTR [rsp + 16]
+    mov edx, CUE_ROW_W
+    mov ecx, CUE_ROW_H
+    mov r8d, 7
+    mov r9d, C_BORDER
+    mov r10d, 95
+    call ui_rrect_stroke
+
+.Lcq_card_tx:
+    /* index 001..256 */
+    lea rdi, [rip + ui_fmt1]
+    lea esi, [r15d + 1]
+    mov edx, 3
+    call .Lu_pad
+    mov eax, DWORD PTR [rsp + 12]
+    mov r8d, C_FAINT
+    cmp eax, DWORD PTR [r12 + UI_CUR_PRESET]
+    jne .Lcq_ic
+    mov r8d, r14d
+.Lcq_ic:
+    lea rdi, [rip + ui_fmt1]
+    mov esi, CUE_ROW_X + 12
+    mov edx, DWORD PTR [rsp + 16]
+    add edx, 23
+    mov ecx, FONT_LABEL
+    mov r9d, 1
+    call ui_text
+
+    /* archetype mini tag right-aligned */
+    movzx eax, BYTE PTR [r13 + PR_TEXTURE]
+    and eax, 15
+    lea rcx, [rip + .Ltex_tag_ptrs]
+    mov rdi, QWORD PTR [rcx + rax*8]
+    mov esi, CUE_ROW_X + CUE_ROW_W - 10
+    mov edx, DWORD PTR [rsp + 16]
+    add edx, 22
+    mov ecx, FONT_LABEL
+    mov r8d, C_FAINT
+    mov eax, DWORD PTR [rsp + 12]
+    cmp eax, DWORD PTR [r12 + UI_CUR_PRESET]
+    jne .Lcq_tc
+    mov r8d, r14d
+.Lcq_tc:
+    mov r9d, 1
+    call ui_text_right
+
+    /* Cue Name */
+    mov rdi, r13
+    lea rsi, [rip + ui_fmt2]
+    call preset_build_name
+    mov eax, DWORD PTR [rsp + 12]
+    mov r8d, C_IVORY_DIM
+    cmp eax, DWORD PTR [r12 + UI_CUR_PRESET]
+    jne .Lcq_nc
+    mov r8d, C_IVORY
+.Lcq_nc:
+    lea rdi, [rip + ui_fmt2]
+    mov esi, CUE_ROW_X + 42
+    mov edx, DWORD PTR [rsp + 16]
+    add edx, 23
+    mov ecx, FONT_CUE
+    xor r9d, r9d
+    sub rsp, 16
+    mov QWORD PTR [rsp], CUE_ROW_X + CUE_ROW_W - 58
+    call ui_text_clip
+    add rsp, 16
+
+    /* Texture phrase excerpt (13px clean) */
+    mov rdi, r13
+    lea rsi, [rip + ui_fmt3]
+    call preset_build_texture
+    mov eax, DWORD PTR [rsp + 12]
+    mov r8d, C_MUTED
+    cmp eax, DWORD PTR [r12 + UI_CUR_PRESET]
+    jne .Lcq_dc
     mov edi, r14d
-    mov esi, KEY_Y0
-    mov edx, KEY_W
-    mov ecx, KEY_H
-    mov r8d, 6
-    mov r9d, DWORD PTR [rbp - 56]
+    mov esi, C_IVORY_DIM
+    mov edx, 100
+    call ui_lerp_color
+    mov r8d, eax
+.Lcq_dc:
+    lea rdi, [rip + ui_fmt3]
+    mov esi, CUE_ROW_X + 12
+    mov edx, DWORD PTR [rsp + 16]
+    add edx, 44
+    mov ecx, FONT_UI
+    xor r9d, r9d
+    sub rsp, 16
+    mov QWORD PTR [rsp], CUE_ROW_X + CUE_ROW_W - 12
+    call ui_text_clip
+    add rsp, 16
+
+.Lcq_next:
+    inc ebx
+    jmp .Lcq_loop
+
+.Lcq_scroll:
+    /* Bottom mini scrollbar track */
+    mov edi, CUE_ROW_X
+    mov esi, 642
+    mov edx, CUE_ROW_X + CUE_ROW_W
+    mov ecx, 645
+    mov r8d, C_WELL
+    mov r9d, 255
+    call ui_fill_rect
+    mov ecx, DWORD PTR [rsp + 0]    /* total */
+    test ecx, ecx
+    jz .Lcq_done
+    mov eax, 8
+    imul eax, eax, CUE_ROW_W
+    xor edx, edx
+    div ecx
+    cmp eax, 28
+    jge .Lcq_thw
+    mov eax, 28
+.Lcq_thw:
+    cmp eax, CUE_ROW_W
+    jle .Lcq_thw2
+    mov eax, CUE_ROW_W
+.Lcq_thw2:
+    mov ebx, eax                    /* thumb w */
+    mov ecx, DWORD PTR [rsp + 0]
+    sub ecx, 8
+    jle .Lcq_thx0
+    mov eax, CUE_ROW_W
+    sub eax, ebx
+    imul eax, DWORD PTR [r12 + UI_LIST_SCROLL]
+    xor edx, edx
+    div ecx
+    add eax, CUE_ROW_X
+    jmp .Lcq_thdraw
+.Lcq_thx0:
+    mov eax, CUE_ROW_X
+.Lcq_thdraw:
+    mov edi, eax
+    mov esi, 642
+    lea edx, [eax + ebx]
+    mov ecx, 645
+    mov r8d, r14d
+    mov r9d, 190
+    call ui_fill_rect
+
+.Lcq_done:
+    add rsp, 32
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
+
+/* ================================================================== */
+/*  LAYER 9: Luxury Play Surface (Octave, Voicing, Sculpted Keybed)    */
+/* ================================================================== */
+draw_keyboard:
+    push rbp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 32
+    mov r12, QWORD PTR [rip + ui_ctxp]
+    cmp DWORD PTR [rip + ui_y0], KBD_Y + KBD_H + 2
+    jg .Lkb_done
+    cmp DWORD PTR [rip + ui_y1], KBD_Y - 2
+    jl .Lkb_done
+
+    mov edi, DWORD PTR [r12 + UI_CATEGORY]
+    call .Lu_accent
+    mov r14d, eax
+
+    /* Console tray chassis */
+    mov edi, 0x0E131B
+    mov esi, 0x080B10
+    mov edx, KBD_Y
+    mov ecx, KBD_H
+    call .Lu_set_grad
+    mov edi, KBD_X
+    mov esi, KBD_Y
+    mov edx, KBD_W
+    mov ecx, KBD_H
+    mov r8d, 12
+    mov r9d, 250
+    call ui_rrect_grad
+    mov edi, KBD_X
+    mov esi, KBD_Y
+    mov edx, KBD_W
+    mov ecx, KBD_H
+    mov r8d, 12
+    mov r9d, C_BORDER
     mov r10d, 255
     call ui_rrect_stroke
-.Lkb_wlabel:
-    test r13d, r13d
-    jnz .Lkb_wnext
-    /* C label */
-    mov byte ptr [rip + ui_fmt3], 'C'
-    mov edi, DWORD PTR [rbp - 44]
-    cmp r12d, 7
-    jl .Lkb_coct
-    inc edi
-.Lkb_coct:
-    lea rsi, [rip + ui_fmt3 + 1]
-    mov ecx, 1
-    call ui_itoa
-    lea rdi, [rip + ui_fmt3]
-    mov esi, DWORD PTR [rbp - 76]
-    add esi, 8
-    mov edx, KEY_Y0 + 86
+
+    /* Left control well header */
+    lea rdi, [rip + .Ls_playsurf]
+    mov esi, 278
+    mov edx, 682
     mov ecx, FONT_LABEL
-    mov r8d, 0x8B7E6B
-    test DWORD PTR [rbp - 72], 1
-    jz .Lkb_clabel
-    mov r8d, 0x3B2A11
-.Lkb_clabel:
+    mov r8d, C_MUTED
+    mov r9d, 2
+    call ui_text
+
+    /* Octave -/+ buttons + numeric readout */
+    mov edi, OCT_M_CX
+    mov esi, OCT_CY
+    movss xmm0, [rip + .Lf_14_5]
+    mov r8d, C_PANEL_HI
+    mov r9d, 240
+    call ui_disc
+    mov edi, OCT_M_CX - OCT_R
+    mov esi, OCT_CY - OCT_R
+    mov edx, OCT_R * 2
+    mov ecx, OCT_R * 2
+    mov r8d, OCT_R
+    mov r9d, C_BORDER_HI
+    mov r10d, 220
+    call ui_rrect_stroke
+    lea rdi, [rip + .Ls_minus]
+    mov esi, OCT_M_CX
+    mov edx, OCT_CY + 5
+    mov ecx, FONT_CUE
+    mov r8d, C_IVORY_DIM
+    xor r9d, r9d
+    call ui_text_center
+
+    mov edi, OCT_P_CX
+    mov esi, OCT_CY
+    movss xmm0, [rip + .Lf_14_5]
+    mov r8d, C_PANEL_HI
+    mov r9d, 240
+    call ui_disc
+    mov edi, OCT_P_CX - OCT_R
+    mov esi, OCT_CY - OCT_R
+    mov edx, OCT_R * 2
+    mov ecx, OCT_R * 2
+    mov r8d, OCT_R
+    mov r9d, C_BORDER_HI
+    mov r10d, 220
+    call ui_rrect_stroke
+    lea rdi, [rip + .Ls_plus]
+    mov esi, OCT_P_CX
+    mov edx, OCT_CY + 5
+    mov ecx, FONT_CUE
+    mov r8d, C_IVORY_DIM
+    xor r9d, r9d
+    call ui_text_center
+
+    lea rdi, [rip + .Ls_octave]
+    mov esi, 376
+    mov edx, 705
+    mov ecx, FONT_LABEL
+    mov r8d, C_FAINT
+    mov r9d, 2
+    call ui_text_center
+    lea rdi, [rip + ui_fmt1]
+    mov esi, DWORD PTR [r12 + UI_OCTAVE]
+    mov edx, 2
+    call .Lu_pad
+    lea rdi, [rip + ui_fmt1]
+    mov esi, 376
+    mov edx, 722
+    mov ecx, FONT_VAL
+    mov r8d, C_IVORY
+    mov r9d, 2
+    call ui_text_center
+
+    /* 4 Voicing Pills: 1 / 5TH / TRI / OPEN */
+    xor ebx, ebx
+.Lkb_vloop:
+    cmp ebx, 4
+    jge .Lkb_hint
+    mov eax, ebx
+    imul eax, eax, VOICE_PITCH
+    add eax, VOICE_X0
+    mov DWORD PTR [rsp + 0], eax
+    cmp ebx, DWORD PTR [r12 + UI_VOICING]
+    jne .Lkb_vi
+    mov edi, eax
+    mov esi, VOICE_Y
+    mov edx, VOICE_W
+    mov ecx, VOICE_H
+    mov r8d, 5
+    mov r9d, r14d
+    mov r10d, 42
+    call ui_rrect
+    mov edi, DWORD PTR [rsp + 0]
+    mov esi, VOICE_Y
+    mov edx, VOICE_W
+    mov ecx, VOICE_H
+    mov r8d, 5
+    mov r9d, r14d
+    mov r10d, 200
+    call ui_rrect_stroke
+    mov r8d, r14d
+    jmp .Lkb_vtx
+.Lkb_vi:
+    mov edi, eax
+    mov esi, VOICE_Y
+    mov edx, VOICE_W
+    mov ecx, VOICE_H
+    mov r8d, 5
+    mov r9d, C_WELL
+    mov r10d, 255
+    call ui_rrect
+    mov edi, DWORD PTR [rsp + 0]
+    mov esi, VOICE_Y
+    mov edx, VOICE_W
+    mov ecx, VOICE_H
+    mov r8d, 5
+    mov r9d, C_BORDER
+    mov r10d, 190
+    call ui_rrect_stroke
+    mov r8d, C_MUTED
+.Lkb_vtx:
+    lea rcx, [rip + .Lvoice_ptrs]
+    mov rdi, QWORD PTR [rcx + rbx*8]
+    mov esi, DWORD PTR [rsp + 0]
+    add esi, VOICE_W / 2
+    mov edx, VOICE_Y + 17
+    mov ecx, FONT_LABEL
+    mov r9d, 1
+    call ui_text_center
+    inc ebx
+    jmp .Lkb_vloop
+
+.Lkb_hint:
+    lea rdi, [rip + .Ls_hint]
+    mov esi, 278
+    mov edx, 777
+    mov ecx, FONT_LABEL
+    mov r8d, C_FAINT
+    xor r9d, r9d
+    call ui_text
+
+    /* Luxury Grand-Piano Red Felt keybed strip above keys */
+    mov edi, KEY_X0
+    mov esi, KEY_Y0 - 4
+    mov edx, KEY_X0 + 14 * KEY_W - 1
+    mov ecx, KEY_Y0
+    mov r8d, C_FELT_RED
+    mov r9d, 230
+    call ui_fill_rect
+    mov edi, KEY_X0
+    mov esi, KEY_Y0 - 1
+    mov edx, KEY_X0 + 14 * KEY_W - 1
+    mov ecx, KEY_Y0
+    mov r8d, 0x000000
+    mov r9d, 140
+    call ui_fill_rect
+
+    /* Base MIDI note = (octave + 1) * 12 */
+    mov eax, DWORD PTR [r12 + UI_OCTAVE]
+    inc eax
+    imul eax, eax, 12
+    mov DWORD PTR [rsp + 4], eax    /* base_note */
+    mov eax, DWORD PTR [r12 + UI_NOTE]
+    mov DWORD PTR [rsp + 8], eax    /* active_note */
+
+    /* 14 Ivory White Keys */
+    xor ebx, ebx
+.Lkb_wloop:
+    cmp ebx, 14
+    jge .Lkb_blacks
+    mov eax, ebx
+    imul eax, eax, KEY_W
+    add eax, KEY_X0
+    mov DWORD PTR [rsp + 12], eax   /* kx */
+    mov eax, ebx
+    mov ecx, 7
+    xor edx, edx
+    div ecx                         /* eax=oct_off, edx=deg */
+    lea rcx, [rip + .Ls_white_semi]
+    movzx esi, BYTE PTR [rcx + rdx]
+    imul eax, eax, 12
+    add eax, esi
+    add eax, DWORD PTR [rsp + 4]
+    mov r15d, eax                   /* midi note */
+
+    cmp r15d, DWORD PTR [rsp + 8]
+    jne .Lkb_w_idle
+    /* Active key: unified feel accent illuminated ivory */
+    mov edi, r14d
+    mov esi, 0xFFFFFF
+    mov edx, 90
+    call ui_lerp_color
+    mov DWORD PTR [rsp + 16], eax
+    mov edi, r14d
+    mov esi, 0x101010
+    mov edx, 45
+    call ui_lerp_color
+    mov edi, DWORD PTR [rsp + 16]
+    mov esi, eax
+    mov edx, KEY_Y0
+    mov ecx, KEY_H
+    call .Lu_set_grad
+    jmp .Lkb_w_draw
+.Lkb_w_idle:
+    mov edi, 0xF4EEE2
+    mov esi, 0xC9BFAD
+    mov edx, KEY_Y0
+    mov ecx, KEY_H
+    call .Lu_set_grad
+.Lkb_w_draw:
+    mov edi, DWORD PTR [rsp + 12]
+    mov esi, KEY_Y0
+    mov edx, KEY_W - 2
+    mov ecx, KEY_H
+    mov r8d, 5
+    mov r9d, 255
+    call ui_rrect_grad
+    /* top shadow under felt lip */
+    mov edi, DWORD PTR [rsp + 12]
+    mov esi, KEY_Y0
+    mov edx, DWORD PTR [rsp + 12]
+    add edx, KEY_W - 2
+    mov ecx, KEY_Y0 + 5
+    mov r8d, 0x000000
+    mov r9d, 55
+    call ui_fill_rect
+    /* lower sculpted ivory lip edge */
+    mov edi, DWORD PTR [rsp + 12]
+    add edi, 2
+    mov esi, KEY_Y0 + KEY_H - 4
+    mov edx, DWORD PTR [rsp + 12]
+    add edx, KEY_W - 4
+    mov ecx, KEY_Y0 + KEY_H - 2
+    mov r8d, 0x000000
+    mov r9d, 48
+    call ui_fill_rect
+
+    /* Label C4 / C5 on octave roots */
+    mov eax, ebx
+    mov ecx, 7
+    xor edx, edx
+    div ecx
+    test edx, edx
+    jnz .Lkb_wnext
+    lea rdi, [rip + ui_fmt1]
+    mov BYTE PTR [rdi], 'C'
+    inc rdi
+    mov esi, DWORD PTR [r12 + UI_OCTAVE]
+    add esi, eax
+    xor edx, edx
+    call .Lu_pad
+    mov edi, r14d
+    call .Lu_ink_for
+    mov r8d, 0x625B50
+    cmp r15d, DWORD PTR [rsp + 8]
+    jne .Lkb_wlbc
+    mov r8d, eax
+.Lkb_wlbc:
+    lea rdi, [rip + ui_fmt1]
+    mov esi, DWORD PTR [rsp + 12]
+    add esi, 9
+    mov edx, KEY_Y0 + KEY_H - 11
+    mov ecx, FONT_LABEL
     xor r9d, r9d
     call ui_text
 .Lkb_wnext:
-    inc DWORD PTR [rbp - 64]
-    cmp DWORD PTR [rbp - 64], 14
-    jl .Lkb_white
-    /* black keys: outer loop o=0..1 stored rbp-64, k loop rbp-80 */
-    mov DWORD PTR [rbp - 64], 0          /* octave */
+    inc ebx
+    jmp .Lkb_wloop
+
+.Lkb_blacks:
+    /* 10 Sculpted Ebony Black Keys across 2 octaves */
+    xor r13d, r13d                  /* oct 0..1 */
 .Lkb_boct:
-    mov DWORD PTR [rbp - 80], 0          /* k */
-.Lkb_bkey:
-    mov r12d, DWORD PTR [rbp - 64]
-    mov r13d, DWORD PTR [rbp - 80]
-    lea rdx, [rip + .Ls_black_pos]
-    movzx eax, byte ptr [rdx + r13]
-    mov ecx, r12d
+    cmp r13d, 2
+    jge .Lkb_done
+    xor ebx, ebx                    /* 0..4 */
+.Lkb_bloop:
+    cmp ebx, 5
+    jge .Lkb_bnext_oct
+    lea rcx, [rip + .Ls_black_pos]
+    movzx eax, BYTE PTR [rcx + rbx]
+    mov ecx, r13d
     imul ecx, ecx, 7
     add eax, ecx
-    inc eax                              /* boundary white index */
     imul eax, eax, KEY_W
-    add eax, KEY_X0
-    sub eax, BLACK_W / 2
-    mov DWORD PTR [rbp - 76], eax        /* black x */
-    lea rdx, [rip + .Ls_black_semi]
-    movzx eax, byte ptr [rdx + r13]
-    imul ecx, r12d, 12
-    add eax, ecx
-    add eax, DWORD PTR [rbp - 60]        /* note value */
-    mov r14d, eax
-    xor r15d, r15d
-    cmp eax, DWORD PTR [rbp - 48]
-    jne .Lkb_bflags
-    cmp DWORD PTR [rbp - 52], 0
-    je .Lkb_bflags
-    or r15d, 1
-.Lkb_bflags:
-    mov DWORD PTR [rbp - 72], r15d
-    mov r12d, DWORD PTR [rbp - 76]
-    test r15d, r15d
-    jz .Lkb_bnoglow
-    lea edi, [r12d - 3]
-    mov esi, KEY_Y0 - 1
-    mov edx, BLACK_W + 6
-    mov ecx, BLACK_H + 2
-    mov r8d, 8
-    mov r9d, DWORD PTR [rbp - 56]
-    mov r10d, 60
+    add eax, KEY_X0 + KEY_W - BLACK_W / 2 - 1
+    mov DWORD PTR [rsp + 12], eax   /* bx */
+
+    lea rcx, [rip + .Ls_black_semi]
+    movzx esi, BYTE PTR [rcx + rbx]
+    mov eax, r13d
+    imul eax, eax, 12
+    add eax, esi
+    add eax, DWORD PTR [rsp + 4]
+    mov r15d, eax
+
+    /* soft cast shadow on neighboring ivory keys */
+    mov edi, DWORD PTR [rsp + 12]
+    add edi, 2
+    mov esi, KEY_Y0
+    mov edx, BLACK_W + 2
+    mov ecx, BLACK_H + 5
+    mov r8d, 5
+    mov r9d, 0x000000
+    mov r10d, 105
     call ui_rrect
-.Lkb_bnoglow:
-    test r15d, r15d
-    jz .Lkb_bnormal
-    mov edi, DWORD PTR [rbp - 56]
+
+    cmp r15d, DWORD PTR [rsp + 8]
+    jne .Lkb_b_idle
+    mov edi, r14d
     mov esi, 0xFFFFFF
-    mov edx, 80
+    mov edx, 55
     call ui_lerp_color
-    mov DWORD PTR [rip + ui_gcol1], eax
-    mov eax, DWORD PTR [rbp - 56]
-    mov DWORD PTR [rip + ui_gcol2], eax
-    jmp .Lkb_bfill
-.Lkb_bnormal:
-    mov DWORD PTR [rip + ui_gcol1], 0x252E39
-    mov DWORD PTR [rip + ui_gcol2], 0x080B0E
-.Lkb_bfill:
-    mov edi, r12d
+    mov DWORD PTR [rsp + 16], eax
+    mov edi, r14d
+    mov esi, 0x0A0E14
+    mov edx, 130
+    call ui_lerp_color
+    mov edi, DWORD PTR [rsp + 16]
+    mov esi, eax
+    mov edx, KEY_Y0
+    mov ecx, BLACK_H
+    call .Lu_set_grad
+    jmp .Lkb_b_draw
+.Lkb_b_idle:
+    mov edi, 0x252B34
+    mov esi, 0x0B0E13
+    mov edx, KEY_Y0
+    mov ecx, BLACK_H
+    call .Lu_set_grad
+.Lkb_b_draw:
+    mov edi, DWORD PTR [rsp + 12]
     mov esi, KEY_Y0
     mov edx, BLACK_W
     mov ecx, BLACK_H
-    mov r8d, 5
+    mov r8d, 4
     mov r9d, 255
     call ui_rrect_grad
-    mov edi, r12d
-    mov esi, KEY_Y0
-    mov edx, BLACK_W
-    mov ecx, BLACK_H
-    mov r8d, 5
-    mov r9d, 0x3C4652
-    mov r10d, 150
-    call ui_rrect_stroke
-    inc DWORD PTR [rbp - 80]
-    cmp DWORD PTR [rbp - 80], 5
-    jl .Lkb_bkey
-    inc DWORD PTR [rbp - 64]
-    cmp DWORD PTR [rbp - 64], 2
-    jl .Lkb_boct
+    /* glossy top facet bevel */
+    mov edi, DWORD PTR [rsp + 12]
+    add edi, 5
+    mov esi, KEY_Y0 + 3
+    mov edx, DWORD PTR [rsp + 12]
+    add edx, BLACK_W - 5
+    mov ecx, KEY_Y0 + 4
+    mov r8d, C_SPECULAR
+    mov r9d, 38
+    call ui_fill_rect
+    /* lower angled lip */
+    mov edi, DWORD PTR [rsp + 12]
+    add edi, 3
+    mov esi, KEY_Y0 + BLACK_H - 9
+    mov edx, DWORD PTR [rsp + 12]
+    add edx, BLACK_W - 3
+    mov ecx, KEY_Y0 + BLACK_H - 3
+    mov r8d, 0x000000
+    mov r9d, 85
+    call ui_fill_rect
+
+    inc ebx
+    jmp .Lkb_bloop
+.Lkb_bnext_oct:
+    inc r13d
+    jmp .Lkb_boct
+
 .Lkb_done:
-    add rsp, 96
+    add rsp, 32
     pop r15
     pop r14
     pop r13
@@ -3920,6 +5332,9 @@ draw_keyboard:
     pop rbp
     ret
 
+/* ================================================================== */
+/*  Band Entry Point                                                   */
+/* ================================================================== */
 .globl ui_render_band
 ui_render_band:
     push rbp
@@ -3951,28 +5366,46 @@ ui_render_band:
     pop rbp
     ret
 
-/* ------------------------------------------------------------------ */
-/* Input helpers                                                       */
-/* ------------------------------------------------------------------ */
-/* ui_scroll_fix(rdi=ctx): keep selected cue visible in the 8-row list */
+/* ================================================================== */
+/*  Input helpers & callbacks (click, drag, release, key)              */
+/* ================================================================== */
 ui_scroll_fix:
-    mov eax, DWORD PTR [rdi + UI_CUR_PRESET]
-    and eax, 255
-    mov ecx, DWORD PTR [rdi + UI_LIST_SCROLL]
-    cmp eax, ecx
+    push r12
+    mov r12, rdi
+    call .Lu_filt_count
+    mov r8d, eax                    /* total (16 or 256) */
+    mov rdi, r12
+    mov esi, DWORD PTR [r12 + UI_CUR_PRESET]
+    and esi, 255
+    call .Lu_local_to_pos
+    mov ecx, eax                    /* row pos */
+    mov edx, DWORD PTR [r12 + UI_LIST_SCROLL]
+    cmp ecx, edx
     jge .Lsf_hi
-    mov DWORD PTR [rdi + UI_LIST_SCROLL], eax
-    ret
+    mov edx, ecx
 .Lsf_hi:
-    lea edx, [ecx + 7]
-    cmp eax, edx
-    jle .Lsf_ok
-    lea edx, [eax - 7]
-    mov DWORD PTR [rdi + UI_LIST_SCROLL], edx
-.Lsf_ok:
+    lea eax, [edx + 7]
+    cmp ecx, eax
+    jle .Lsf_clamp
+    lea edx, [ecx - 7]
+.Lsf_clamp:
+    test edx, edx
+    jns .Lsf_ok1
+    xor edx, edx
+.Lsf_ok1:
+    mov eax, r8d
+    sub eax, 8
+    jns .Lsf_max
+    xor eax, eax
+.Lsf_max:
+    cmp edx, eax
+    jle .Lsf_ok2
+    mov edx, eax
+.Lsf_ok2:
+    mov DWORD PTR [r12 + UI_LIST_SCROLL], edx
+    pop r12
     ret
 
-/* ui_octave_shift(rdi=ctx, esi=delta) -> eax=changed; transposes note */
 ui_octave_shift:
     mov eax, DWORD PTR [rdi + UI_OCTAVE]
     add eax, esi
@@ -3980,33 +5413,94 @@ ui_octave_shift:
     jl .Los_no
     cmp eax, 6
     jg .Los_no
-    mov ecx, DWORD PTR [rdi + UI_OCTAVE]
-    inc ecx
-    imul ecx, ecx, 12
     mov DWORD PTR [rdi + UI_OCTAVE], eax
-    inc eax
-    imul eax, eax, 12
-    mov edx, DWORD PTR [rdi + UI_NOTE]
-    sub edx, ecx
-    test edx, edx
-    jns .Los_rel
-    xor edx, edx
-.Los_rel:
-    cmp edx, 23
-    jle .Los_relok
-    mov edx, 23
-.Los_relok:
-    add eax, edx
-    mov DWORD PTR [rdi + UI_NOTE], eax
+    mov ecx, DWORD PTR [rdi + UI_NOTE]
+    mov r8d, esi
+    imul r8d, r8d, 12
+    add ecx, r8d
+    cmp ecx, 24
+    jge .Los_c1
+    mov ecx, 24
+.Los_c1:
+    cmp ecx, 96
+    jle .Los_c2
+    mov ecx, 96
+.Los_c2:
+    mov DWORD PTR [rdi + UI_NOTE], ecx
+    mov DWORD PTR [rdi + UI_NEED_REDRAW], 1
     mov eax, 1
     ret
 .Los_no:
     xor eax, eax
     ret
 
-/* ------------------------------------------------------------------ */
-/* ui_click(ctx, x, y) -> eax changed                                  */
-/* ------------------------------------------------------------------ */
+/* ui_step_cue(rdi=ctx, esi=delta +1/-1) */
+ui_step_cue:
+    push rbx
+    push r12
+    mov r12, rdi
+    mov ebx, esi
+    call .Lu_filt_count
+    mov r8d, eax                    /* total */
+    mov rdi, r12
+    mov esi, DWORD PTR [r12 + UI_CUR_PRESET]
+    and esi, 255
+    call .Lu_local_to_pos
+    add eax, ebx
+    test eax, eax
+    jns .Lsc_p1
+    lea eax, [r8d - 1]
+.Lsc_p1:
+    cmp eax, r8d
+    jl .Lsc_p2
+    xor eax, eax
+.Lsc_p2:
+    mov rdi, r12
+    mov esi, eax
+    call .Lu_filt_local
+    mov ecx, DWORD PTR [r12 + UI_CATEGORY]
+    shl ecx, 8
+    add ecx, eax
+    mov DWORD PTR [r12 + UI_CUR_PRESET], ecx
+    mov rdi, r12
+    call ui_scroll_fix
+    mov DWORD PTR [r12 + UI_NEED_REDRAW], 1
+    mov eax, 1
+    pop r12
+    pop rbx
+    ret
+
+/* ui_cycle_tex_filter(rdi=ctx, esi=delta) */
+ui_cycle_tex_filter:
+    push r12
+    mov r12, rdi
+    mov eax, DWORD PTR [r12 + UI_TEX_FILTER]
+    add eax, esi
+    cmp eax, -1
+    jge .Lcf_lo
+    mov eax, 15
+.Lcf_lo:
+    cmp eax, 15
+    jle .Lcf_hi
+    mov eax, -1
+.Lcf_hi:
+    mov DWORD PTR [r12 + UI_TEX_FILTER], eax
+    mov DWORD PTR [r12 + UI_LIST_SCROLL], 0
+    test eax, eax
+    js .Lcf_done
+    mov ecx, DWORD PTR [r12 + UI_CATEGORY]
+    shl ecx, 8
+    add ecx, eax
+    mov DWORD PTR [r12 + UI_CUR_PRESET], ecx
+.Lcf_done:
+    mov rdi, r12
+    call ui_scroll_fix
+    mov DWORD PTR [r12 + UI_NEED_REDRAW], 1
+    mov eax, 1
+    pop r12
+    ret
+
+/* ui_click(rdi=ctx, esi=x, edx=y) -> eax=changed */
 .globl ui_click
 ui_click:
     push rbp
@@ -4015,46 +5509,99 @@ ui_click:
     push r13
     push r14
     push r15
+    sub rsp, 16
     mov r12, rdi
-    mov r13d, esi
-    mov r14d, edx
-    /* 1. feel rows */
+    mov r13d, esi                   /* x */
+    mov r14d, edx                   /* y */
+
+    /* 1. Topbar RANDOM button */
+    cmp r13d, SHUF_X
+    jl .Lck_exp
+    cmp r13d, SHUF_X + SHUF_W
+    jge .Lck_exp
+    cmp r14d, SHUF_Y
+    jl .Lck_exp
+    cmp r14d, SHUF_Y + SHUF_H
+    jge .Lck_exp
+    /* Deterministic pseudo-random cue inside feel/filter */
+    mov eax, DWORD PTR [rip + ui_rng_s]
+    imul eax, eax, 1664525
+    add eax, 1013904223
+    xor eax, DWORD PTR [r12 + UI_TICK]
+    mov DWORD PTR [rip + ui_rng_s], eax
+    mov rdi, r12
+    call .Lu_filt_count
+    mov ecx, eax
+    mov eax, DWORD PTR [rip + ui_rng_s]
+    shr eax, 8
+    xor edx, edx
+    div ecx
+    mov rdi, r12
+    mov esi, edx
+    call .Lu_filt_local
+    mov ecx, DWORD PTR [r12 + UI_CATEGORY]
+    shl ecx, 8
+    add ecx, eax
+    mov DWORD PTR [r12 + UI_CUR_PRESET], ecx
+    mov rdi, r12
+    call ui_scroll_fix
+    jmp .Lck_yes
+
+.Lck_exp:
+    /* 2. Topbar EXPORT WAV button */
+    cmp r13d, EXP_X
+    jl .Lck_cats
+    cmp r13d, EXP_X + EXP_W
+    jge .Lck_cats
+    cmp r14d, EXP_Y
+    jl .Lck_cats
+    cmp r14d, EXP_Y + EXP_H
+    jge .Lck_cats
+    mov DWORD PTR [r12 + UI_EXPORT_REQ], 1
+    jmp .Lck_yes
+
+.Lck_cats:
+    /* 3. Feel Sidebar rows */
     cmp r13d, CAT_X
-    jl .Lck_controls
+    jl .Lck_play
     cmp r13d, CAT_X + CAT_W
-    jg .Lck_controls
-    cmp r14d, CAT_Y
-    jl .Lck_controls
-    cmp r14d, CAT_Y + 16*CAT_PITCH
-    jge .Lck_controls
+    jge .Lck_play
     mov eax, r14d
     sub eax, CAT_Y
-    shr eax, 5
-    mov ebx, eax                    /* new category */
-    mov edx, DWORD PTR [r12 + UI_CUR_PRESET]
-    mov r15d, DWORD PTR [r12 + UI_LIST_SCROLL]
+    jl .Lck_play
+    xor edx, edx
+    mov ecx, CAT_PITCH
+    div ecx
+    cmp eax, CATEGORY_COUNT
+    jge .Lck_play
+    cmp edx, CAT_H
+    jge .Lck_play
+    mov DWORD PTR [r12 + UI_CATEGORY], eax
     shl eax, 8
+    mov ecx, DWORD PTR [r12 + UI_TEX_FILTER]
+    test ecx, ecx
+    js .Lck_cfok
+    add eax, ecx
+.Lck_cfok:
     mov DWORD PTR [r12 + UI_CUR_PRESET], eax
-    mov DWORD PTR [r12 + UI_CATEGORY], ebx
     mov DWORD PTR [r12 + UI_LIST_SCROLL], 0
-    cmp edx, eax
-    jne .Lck_ret1
-    test r15d, r15d
-    jnz .Lck_ret1
-    jmp .Lck_ret0
-.Lck_controls:
-    /* 2. play pill */
+    jmp .Lck_yes
+
+.Lck_play:
+    /* 4. Audition / Play pill */
     cmp r13d, PLAY_X
-    jl .Lck_rounds
+    jl .Lck_pn
     cmp r13d, PLAY_X + PLAY_W
-    jge .Lck_rounds
+    jge .Lck_pn
     cmp r14d, PLAY_Y
-    jl .Lck_rounds
+    jl .Lck_pn
     cmp r14d, PLAY_Y + PLAY_H
-    jge .Lck_rounds
+    jge .Lck_pn
     xor DWORD PTR [r12 + UI_PLAYING], 1
-    jmp .Lck_ret1
-.Lck_rounds:
+    jmp .Lck_yes
+
+.Lck_pn:
+    /* 5. Prev / Next cue circles */
     mov eax, r13d
     sub eax, PREV_CX
     imul eax, eax
@@ -4062,72 +5609,142 @@ ui_click:
     sub ecx, CTRL_CY
     imul ecx, ecx
     add eax, ecx
-    cmp eax, 484
-    jle .Lck_prev
+    cmp eax, CTRL_R * CTRL_R
+    jg .Lck_next
+    mov rdi, r12
+    mov esi, -1
+    call ui_step_cue
+    jmp .Lck_ret
+.Lck_next:
     mov eax, r13d
     sub eax, NEXT_CX
     imul eax, eax
+    mov ecx, r14d
+    sub ecx, CTRL_CY
+    imul ecx, ecx
     add eax, ecx
-    cmp eax, 484
-    jle .Lck_next
-    jmp .Lck_cues
-.Lck_prev:
-    mov eax, DWORD PTR [r12 + UI_CATEGORY]
-    shl eax, 8
-    mov ecx, DWORD PTR [r12 + UI_CUR_PRESET]
-    and ecx, 255
-    dec ecx
-    and ecx, 255
-    add eax, ecx
-    mov DWORD PTR [r12 + UI_CUR_PRESET], eax
+    cmp eax, CTRL_R * CTRL_R
+    jg .Lck_reset
     mov rdi, r12
-    call ui_scroll_fix
-    jmp .Lck_ret1
-.Lck_next:
-    mov eax, DWORD PTR [r12 + UI_CATEGORY]
-    shl eax, 8
-    mov ecx, DWORD PTR [r12 + UI_CUR_PRESET]
-    and ecx, 255
-    inc ecx
-    and ecx, 255
-    add eax, ecx
-    mov DWORD PTR [r12 + UI_CUR_PRESET], eax
+    mov esi, 1
+    call ui_step_cue
+    jmp .Lck_ret
+
+.Lck_reset:
+    /* 6. RESET live macros pill */
+    cmp r13d, RESET_X
+    jl .Lck_flt
+    cmp r13d, RESET_X + RESET_W
+    jge .Lck_flt
+    cmp r14d, RESET_Y
+    jl .Lck_flt
+    cmp r14d, RESET_Y + RESET_H
+    jge .Lck_flt
+    mov QWORD PTR [r12 + UI_MACROS], 0
+    mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1
+    jmp .Lck_yes
+
+.Lck_flt:
+    /* 7. Texture Filter Strip < / > */
+    cmp r14d, FLT_Y
+    jl .Lck_cues
+    cmp r14d, FLT_Y + FLT_H
+    jge .Lck_cues
+    cmp r13d, FLT_X
+    jl .Lck_cues
+    cmp r13d, FLT_X + FLT_W
+    jge .Lck_cues
+    mov esi, 1
+    cmp r13d, FLT_X + FLT_W / 2
+    jge .Lck_flt_go
+    mov esi, -1
+.Lck_flt_go:
     mov rdi, r12
-    call ui_scroll_fix
-    jmp .Lck_ret1
+    call ui_cycle_tex_filter
+    jmp .Lck_ret
+
 .Lck_cues:
-    /* 3. cue rows */
+    /* 8. Cue Cards */
     cmp r13d, CUE_ROW_X
-    jl .Lck_keyboard
+    jl .Lck_knobs
     cmp r13d, CUE_ROW_X + CUE_ROW_W
-    jge .Lck_keyboard
-    cmp r14d, CUE_ROW_Y
-    jl .Lck_keyboard
-    cmp r14d, CUE_ROW_Y + 8*CUE_ROW_PITCH
-    jge .Lck_keyboard
+    jge .Lck_knobs
     mov eax, r14d
     sub eax, CUE_ROW_Y
+    jl .Lck_knobs
     xor edx, edx
     mov ecx, CUE_ROW_PITCH
     div ecx
-    cmp edx, CUE_ROW_H + 1
-    jg .Lck_ret0
+    cmp eax, 8
+    jge .Lck_knobs
+    cmp edx, CUE_ROW_H
+    jge .Lck_knobs
     mov ebx, eax
-    mov eax, DWORD PTR [r12 + UI_LIST_SCROLL]
-    add eax, ebx
-    cmp eax, 255
-    jg .Lck_ret0
-    mov ecx, DWORD PTR [r12 + UI_CUR_PRESET]
-    and ecx, 255
-    cmp ecx, eax
-    je .Lck_ret0
-    mov edx, DWORD PTR [r12 + UI_CATEGORY]
-    shl edx, 8
-    add eax, edx
-    mov DWORD PTR [r12 + UI_CUR_PRESET], eax
-    jmp .Lck_ret1
-.Lck_keyboard:
-    /* 4. octave controls */
+    add ebx, DWORD PTR [r12 + UI_LIST_SCROLL]
+    mov rdi, r12
+    call .Lu_filt_count
+    cmp ebx, eax
+    jge .Lck_knobs
+    mov rdi, r12
+    mov esi, ebx
+    call .Lu_filt_local
+    mov ecx, DWORD PTR [r12 + UI_CATEGORY]
+    shl ecx, 8
+    add ecx, eax
+    mov DWORD PTR [r12 + UI_CUR_PRESET], ecx
+    jmp .Lck_yes
+
+.Lck_knobs:
+    /* 9. Timbre DNA Rotary Knobs (click-drag + double-click reset) */
+    cmp r14d, KNOB_CY - 34
+    jl .Lck_oct
+    cmp r14d, KNOB_CY + 34
+    jg .Lck_oct
+    xor ebx, ebx
+.Lck_kloop:
+    cmp ebx, 8
+    jge .Lck_oct
+    mov eax, ebx
+    imul eax, eax, KNOB_DX
+    add eax, KNOB_X0
+    mov ecx, r13d
+    sub ecx, eax
+    cmp ecx, -34
+    jl .Lck_knext
+    cmp ecx, 34
+    jg .Lck_knext
+    /* Double-click detection (within 350 ms on same knob) */
+    call io_clock_us
+    xor edx, edx
+    mov rcx, 1000
+    div rcx                         /* rax = ms */
+    mov r15, rax
+    cmp ebx, DWORD PTR [r12 + UI_LAST_KNOB]
+    jne .Lck_kstart
+    mov rdx, rax
+    sub rdx, QWORD PTR [r12 + UI_LAST_CLICK_MS]
+    cmp rdx, 350
+    jg .Lck_kstart
+    /* double-click -> reset this knob! */
+    mov BYTE PTR [r12 + UI_MACROS + rbx], 0
+    mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1
+    mov DWORD PTR [r12 + UI_LAST_KNOB], -1
+    mov DWORD PTR [r12 + UI_DRAG_KNOB], -1
+    jmp .Lck_yes
+.Lck_kstart:
+    mov DWORD PTR [r12 + UI_LAST_KNOB], ebx
+    mov QWORD PTR [r12 + UI_LAST_CLICK_MS], r15
+    mov DWORD PTR [r12 + UI_DRAG_KNOB], ebx
+    mov DWORD PTR [r12 + UI_DRAG_START_Y], r14d
+    movsx eax, BYTE PTR [r12 + UI_MACROS + rbx]
+    mov DWORD PTR [r12 + UI_DRAG_START_VAL], eax
+    jmp .Lck_yes
+.Lck_knext:
+    inc ebx
+    jmp .Lck_kloop
+
+.Lck_oct:
+    /* 10. Octave -/+ buttons */
     mov eax, r13d
     sub eax, OCT_M_CX
     imul eax, eax
@@ -4135,106 +5752,121 @@ ui_click:
     sub ecx, OCT_CY
     imul ecx, ecx
     add eax, ecx
-    cmp eax, 289
-    jle .Lck_octdown
-    mov eax, r13d
-    sub eax, OCT_P_CX
-    imul eax, eax
-    add eax, ecx
-    cmp eax, 289
-    jle .Lck_octup
-    jmp .Lck_keys
-.Lck_octdown:
+    cmp eax, OCT_R * OCT_R
+    jg .Lck_octp
     mov rdi, r12
     mov esi, -1
     call ui_octave_shift
     jmp .Lck_ret
-.Lck_octup:
+.Lck_octp:
+    mov eax, r13d
+    sub eax, OCT_P_CX
+    imul eax, eax
+    mov ecx, r14d
+    sub ecx, OCT_CY
+    imul ecx, ecx
+    add eax, ecx
+    cmp eax, OCT_R * OCT_R
+    jg .Lck_voice
     mov rdi, r12
     mov esi, 1
     call ui_octave_shift
     jmp .Lck_ret
+
+.Lck_voice:
+    /* 11. Voicing selector pills (1 / 5TH / TRI / OPEN) */
+    cmp r14d, VOICE_Y
+    jl .Lck_keys
+    cmp r14d, VOICE_Y + VOICE_H
+    jge .Lck_keys
+    mov eax, r13d
+    sub eax, VOICE_X0
+    jl .Lck_keys
+    xor edx, edx
+    mov ecx, VOICE_PITCH
+    div ecx
+    cmp eax, 4
+    jge .Lck_keys
+    cmp edx, VOICE_W
+    jge .Lck_keys
+    mov DWORD PTR [r12 + UI_VOICING], eax
+    jmp .Lck_yes
+
 .Lck_keys:
-    /* 5. piano keys */
+    /* 12. Piano keys: black keys checked first */
     cmp r14d, KEY_Y0
-    jl .Lck_ret0
+    jl .Lck_no
     cmp r14d, KEY_Y0 + KEY_H
-    jge .Lck_ret0
-    /* black keys first */
+    jge .Lck_no
+    cmp r14d, KEY_Y0 + BLACK_H
+    jge .Lck_white
     xor r15d, r15d
 .Lck_boct:
+    cmp r15d, 2
+    jge .Lck_white
     xor ebx, ebx
-.Lck_bk:
-    lea rdx, [rip + .Ls_black_pos]
-    movzx eax, byte ptr [rdx + rbx]
+.Lck_bl:
+    cmp ebx, 5
+    jge .Lck_boctn
+    lea rcx, [rip + .Ls_black_pos]
+    movzx eax, BYTE PTR [rcx + rbx]
     mov ecx, r15d
     imul ecx, ecx, 7
     add eax, ecx
-    inc eax
     imul eax, eax, KEY_W
-    add eax, KEY_X0
-    sub eax, BLACK_W / 2
+    add eax, KEY_X0 + KEY_W - BLACK_W / 2 - 1
     cmp r13d, eax
-    jl .Lck_bnext
-    lea ecx, [eax + BLACK_W]
-    cmp r13d, ecx
-    jge .Lck_bnext
-    cmp r14d, KEY_Y0 + BLACK_H
-    jge .Lck_bnext
-    lea rdx, [rip + .Ls_black_semi]
-    movzx eax, byte ptr [rdx + rbx]
-    mov ecx, r15d
-    imul ecx, ecx, 12
-    add eax, ecx
-    mov ecx, DWORD PTR [r12 + UI_OCTAVE]
-    inc ecx
-    imul ecx, ecx, 12
-    add eax, ecx
+    jl .Lck_bln
+    add eax, BLACK_W
+    cmp r13d, eax
+    jge .Lck_bln
+    lea rcx, [rip + .Ls_black_semi]
+    movzx esi, BYTE PTR [rcx + rbx]
+    mov eax, DWORD PTR [r12 + UI_OCTAVE]
+    inc eax
+    add eax, r15d
+    imul eax, eax, 12
+    add eax, esi
     mov DWORD PTR [r12 + UI_NOTE], eax
     mov DWORD PTR [r12 + UI_PLAYING], 1
-    jmp .Lck_ret1
-.Lck_bnext:
+    jmp .Lck_yes
+.Lck_bln:
     inc ebx
-    cmp ebx, 5
-    jl .Lck_bk
+    jmp .Lck_bl
+.Lck_boctn:
     inc r15d
-    cmp r15d, 2
-    jl .Lck_boct
-    /* white keys */
-    cmp r13d, KEY_X0
-    jl .Lck_ret0
-    cmp r13d, KEY_X0 + 14*KEY_W
-    jge .Lck_ret0
+    jmp .Lck_boct
+
+.Lck_white:
     mov eax, r13d
     sub eax, KEY_X0
+    jl .Lck_no
     xor edx, edx
     mov ecx, KEY_W
     div ecx
-    mov ebx, eax
-    xor r15d, r15d
-    cmp ebx, 7
-    jl .Lck_wpos
-    sub ebx, 7
-    mov r15d, 1
-.Lck_wpos:
-    lea rdx, [rip + .Ls_white_semi]
-    movzx eax, byte ptr [rdx + rbx]
-    mov ecx, r15d
-    imul ecx, ecx, 12
-    add eax, ecx
+    cmp eax, 14
+    jge .Lck_no
+    xor edx, edx
+    mov ecx, 7
+    div ecx                         /* eax=oct, edx=deg */
+    lea rcx, [rip + .Ls_white_semi]
+    movzx esi, BYTE PTR [rcx + rdx]
     mov ecx, DWORD PTR [r12 + UI_OCTAVE]
     inc ecx
+    add ecx, eax
     imul ecx, ecx, 12
-    add eax, ecx
-    mov DWORD PTR [r12 + UI_NOTE], eax
+    add ecx, esi
+    mov DWORD PTR [r12 + UI_NOTE], ecx
     mov DWORD PTR [r12 + UI_PLAYING], 1
-    jmp .Lck_ret1
-.Lck_ret0:
-    xor eax, eax
-    jmp .Lck_ret
-.Lck_ret1:
+
+.Lck_yes:
+    mov DWORD PTR [r12 + UI_NEED_REDRAW], 1
     mov eax, 1
+    jmp .Lck_ret
+.Lck_no:
+    xor eax, eax
 .Lck_ret:
+    add rsp, 16
     pop r15
     pop r14
     pop r13
@@ -4243,117 +5875,196 @@ ui_click:
     pop rbp
     ret
 
-/* ------------------------------------------------------------------ */
-/* ui_key(ctx, keysym) -> eax changed                                  */
-/* ------------------------------------------------------------------ */
+/* ui_drag(rdi=ctx, esi=x, edx=y) -> eax=changed */
+.globl ui_drag
+ui_drag:
+    mov eax, DWORD PTR [rdi + UI_DRAG_KNOB]
+    cmp eax, 0
+    jl .Lud_no
+    cmp eax, 7
+    jg .Lud_no
+    /* delta = (start_y - y) / 1.5 ~ *2 / 3 */
+    mov ecx, DWORD PTR [rdi + UI_DRAG_START_Y]
+    sub ecx, edx
+    imul ecx, ecx, 2
+    mov r8d, eax
+    mov eax, ecx
+    cdq
+    mov ecx, 3
+    idiv ecx
+    add eax, DWORD PTR [rdi + UI_DRAG_START_VAL]
+    cmp eax, -100
+    jge .Lud_lo
+    mov eax, -100
+.Lud_lo:
+    cmp eax, 100
+    jle .Lud_hi
+    mov eax, 100
+.Lud_hi:
+    movsx ecx, BYTE PTR [rdi + UI_MACROS + r8]
+    cmp eax, ecx
+    je .Lud_no
+    mov BYTE PTR [rdi + UI_MACROS + r8], al
+    mov DWORD PTR [rdi + UI_MACROS_DIRTY], 1
+    mov DWORD PTR [rdi + UI_NEED_REDRAW], 1
+    mov eax, 1
+    ret
+.Lud_no:
+    xor eax, eax
+    ret
+
+/* ui_release(rdi=ctx) -> eax=changed */
+.globl ui_release
+ui_release:
+    mov DWORD PTR [rdi + UI_DRAG_KNOB], -1
+    xor eax, eax
+    ret
+
+/* ui_key(rdi=ctx, esi=keysym) -> eax=changed */
 .globl ui_key
 ui_key:
-    push rbp
     push rbx
     push r12
-    push r13
-    push r14
-    push r15
     mov r12, rdi
-    mov r13d, esi
-    cmp r13d, XK_LEFT
-    je .Luk_prev
-    cmp r13d, XK_RIGHT
-    je .Luk_next
-    cmp r13d, XK_UP
-    je .Luk_catprev
-    cmp r13d, XK_DOWN
-    je .Luk_catnext
-    cmp r13d, XK_SPACE
-    je .Luk_toggle
-    cmp r13d, XK_RETURN
-    je .Luk_toggle
-    cmp r13d, 'z'
-    je .Luk_octdown
-    cmp r13d, 'Z'
-    je .Luk_octdown
-    cmp r13d, 'x'
-    je .Luk_octup
-    cmp r13d, 'X'
-    je .Luk_octup
-    /* note keys */
-    cmp r13d, 127
-    ja .Luk_ret0
-    lea rdx, [rip + ui_keymap]
-    movzx eax, byte ptr [rdx + r13]
+    mov ebx, esi
+
+    cmp ebx, XK_LEFT
+    jne .Luk_r
+    mov rdi, r12
+    mov esi, -1
+    call ui_step_cue
+    jmp .Luk_ret
+.Luk_r:
+    cmp ebx, XK_RIGHT
+    jne .Luk_u
+    mov rdi, r12
+    mov esi, 1
+    call ui_step_cue
+    jmp .Luk_ret
+.Luk_u:
+    cmp ebx, XK_UP
+    jne .Luk_d
+    mov eax, DWORD PTR [r12 + UI_CATEGORY]
+    dec eax
+    and eax, 15
+    mov DWORD PTR [r12 + UI_CATEGORY], eax
+    shl eax, 8
+    mov ecx, DWORD PTR [r12 + UI_TEX_FILTER]
+    test ecx, ecx
+    js .Luk_uok
+    add eax, ecx
+.Luk_uok:
+    mov DWORD PTR [r12 + UI_CUR_PRESET], eax
+    mov DWORD PTR [r12 + UI_LIST_SCROLL], 0
+    jmp .Luk_yes
+.Luk_d:
+    cmp ebx, XK_DOWN
+    jne .Luk_sp
+    mov eax, DWORD PTR [r12 + UI_CATEGORY]
+    inc eax
+    and eax, 15
+    mov DWORD PTR [r12 + UI_CATEGORY], eax
+    shl eax, 8
+    mov ecx, DWORD PTR [r12 + UI_TEX_FILTER]
+    test ecx, ecx
+    js .Luk_dok
+    add eax, ecx
+.Luk_dok:
+    mov DWORD PTR [r12 + UI_CUR_PRESET], eax
+    mov DWORD PTR [r12 + UI_LIST_SCROLL], 0
+    jmp .Luk_yes
+.Luk_sp:
+    cmp ebx, XK_SPACE
+    je .Luk_tog
+    cmp ebx, XK_RETURN
+    jne .Luk_z
+.Luk_tog:
+    xor DWORD PTR [r12 + UI_PLAYING], 1
+    jmp .Luk_yes
+.Luk_z:
+    cmp ebx, 'z'
+    je .Luk_od
+    cmp ebx, 'Z'
+    jne .Luk_x
+.Luk_od:
+    mov rdi, r12
+    mov esi, -1
+    call ui_octave_shift
+    jmp .Luk_ret
+.Luk_x:
+    cmp ebx, 'x'
+    je .Luk_ou
+    cmp ebx, 'X'
+    jne .Luk_rst
+.Luk_ou:
+    mov rdi, r12
+    mov esi, 1
+    call ui_octave_shift
+    jmp .Luk_ret
+.Luk_rst:
+    cmp ebx, 'r'
+    je .Luk_do_rst
+    cmp ebx, 'R'
+    jne .Luk_v
+.Luk_do_rst:
+    mov QWORD PTR [r12 + UI_MACROS], 0
+    mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1
+    jmp .Luk_yes
+.Luk_v:
+    cmp ebx, 'v'
+    je .Luk_do_v
+    cmp ebx, 'V'
+    jne .Luk_br
+.Luk_do_v:
+    mov eax, DWORD PTR [r12 + UI_VOICING]
+    inc eax
+    and eax, 3
+    mov DWORD PTR [r12 + UI_VOICING], eax
+    jmp .Luk_yes
+.Luk_br:
+    cmp ebx, '['
+    jne .Luk_br2
+    mov rdi, r12
+    mov esi, -1
+    call ui_cycle_tex_filter
+    jmp .Luk_ret
+.Luk_br2:
+    cmp ebx, ']'
+    jne .Luk_p
+    mov rdi, r12
+    mov esi, 1
+    call ui_cycle_tex_filter
+    jmp .Luk_ret
+.Luk_p:
+    cmp ebx, 'p'
+    je .Luk_do_p
+    cmp ebx, 'P'
+    jne .Luk_note
+.Luk_do_p:
+    mov DWORD PTR [r12 + UI_EXPORT_REQ], 1
+    jmp .Luk_yes
+.Luk_note:
+    cmp ebx, 128
+    jae .Luk_no
+    lea rax, [rip + ui_keymap]
+    movzx eax, BYTE PTR [rax + rbx]
     cmp eax, 255
-    je .Luk_ret0
+    je .Luk_no
     mov ecx, DWORD PTR [r12 + UI_OCTAVE]
     inc ecx
     imul ecx, ecx, 12
     add eax, ecx
     mov DWORD PTR [r12 + UI_NOTE], eax
     mov DWORD PTR [r12 + UI_PLAYING], 1
-    jmp .Luk_ret1
-.Luk_prev:
-    mov eax, DWORD PTR [r12 + UI_CATEGORY]
-    shl eax, 8
-    mov ecx, DWORD PTR [r12 + UI_CUR_PRESET]
-    and ecx, 255
-    dec ecx
-    and ecx, 255
-    add eax, ecx
-    mov DWORD PTR [r12 + UI_CUR_PRESET], eax
-    mov rdi, r12
-    call ui_scroll_fix
-    jmp .Luk_ret1
-.Luk_next:
-    mov eax, DWORD PTR [r12 + UI_CATEGORY]
-    shl eax, 8
-    mov ecx, DWORD PTR [r12 + UI_CUR_PRESET]
-    and ecx, 255
-    inc ecx
-    and ecx, 255
-    add eax, ecx
-    mov DWORD PTR [r12 + UI_CUR_PRESET], eax
-    mov rdi, r12
-    call ui_scroll_fix
-    jmp .Luk_ret1
-.Luk_catprev:
-    mov eax, DWORD PTR [r12 + UI_CATEGORY]
-    dec eax
-    and eax, 15
-    jmp .Luk_setcat
-.Luk_catnext:
-    mov eax, DWORD PTR [r12 + UI_CATEGORY]
-    inc eax
-    and eax, 15
-.Luk_setcat:
-    mov DWORD PTR [r12 + UI_CATEGORY], eax
-    shl eax, 8
-    mov DWORD PTR [r12 + UI_CUR_PRESET], eax
-    mov DWORD PTR [r12 + UI_LIST_SCROLL], 0
-    jmp .Luk_ret1
-.Luk_toggle:
-    xor DWORD PTR [r12 + UI_PLAYING], 1
-    jmp .Luk_ret1
-.Luk_octdown:
-    mov rdi, r12
-    mov esi, -1
-    call ui_octave_shift
-    jmp .Luk_ret
-.Luk_octup:
-    mov rdi, r12
-    mov esi, 1
-    call ui_octave_shift
-    jmp .Luk_ret
-.Luk_ret0:
-    xor eax, eax
-    jmp .Luk_ret
-.Luk_ret1:
+.Luk_yes:
+    mov DWORD PTR [r12 + UI_NEED_REDRAW], 1
     mov eax, 1
+    jmp .Luk_ret
+.Luk_no:
+    xor eax, eax
 .Luk_ret:
-    pop r15
-    pop r14
-    pop r13
     pop r12
     pop rbx
-    pop rbp
     ret
 
 .section .note.GNU-stack,"",@progbits

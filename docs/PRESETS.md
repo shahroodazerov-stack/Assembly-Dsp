@@ -36,9 +36,10 @@ and gets a purpose-built synth patch that answers it.
 
 Every cue has two layers of language:
 
-1. **Name** — `adjective + noun` from a 64 × 64 pool, mapped bijectively to the
-   4,096-name space. Names are evocative but deliberately category-agnostic, so
-   a "Bright" cue can be found in any feel.
+1. **Name** — `adjective + noun` from a 64 × 64 pool, mapped bijectively
+   across the 4,096 cues by `build_name_table()` using feel-affinity pools
+   (`ADJ_FEELS` / `NOUN_FEELS`) with neighbor-repeat spacing, locking index
+   `0000` to `"Amber Aperture"`.
 2. **Scene description** — a capitalised, specific cinematic situation followed
    by an em dash and a lower-case sonic texture:
 
@@ -67,7 +68,7 @@ Every cue has two layers of language:
 | 9 | Cathedral Organ | Organ/Drone, drawbar partials (2nd–4th harmonics), full sustain, FDN reverb |
 | 10 | Supersaw | String Ensemble, stereo 7-saw supersaw, wide detune, chorus |
 | 11 | Noise Texture | Hybrid Texture, heavy noise, resonant BP/HP/notch |
-| 12 | Arp Pulse | Pluck/Keys, 25% pulse/square, short decay, hammer transient, delay |
+| 12 | Arp Pulse | Pluck/Keys, 25% pulse/square, chord-safe synced amp/filter gate + alternating +1 octave sine ping, delay |
 | 13 | Warm Bass | Sub Bass, triangle/saw, 2nd/3rd harmonics, round filter, short release |
 | 14 | Drone | Organ/Drone, hollow/supersaw, drawbars, very slow attack, huge space |
 | 15 | Hybrid Hit | Hybrid Texture, saw/square/noise, inharmonic metallic partial, short decay, big tail |
@@ -183,32 +184,34 @@ at a matched level.
 
 ### Timbre DNA macros
 
-The eight UI knobs are **not fake**: every preset's Warmth, Air, Grit, Width,
-Motion, Tension, Space, and Bloom bytes are derived from its actual engine
-settings (cutoff, drive, chorus width, LFO depth, attack/release, reverb, delay,
-shimmer, filter-envelope decay and velocity sensitivity) with a small feel-level
-bias. You can see them in `--show N` and on the UI's Timbre DNA row.
+The eight UI knobs are **real and live-adjustable**: every preset's Warmth,
+Air, Grit, Width, Motion, Tension, Space, and Bloom bytes are derived from its
+actual engine settings (stretched monotonically across ~18–246 for clear visual
+separation) with a feel-level bias. Drag any knob vertically in the UI (or pass
+`--macros` on the CLI) to apply signed −100..+100 offsets in real time without
+cutting voices or tails; double-click a knob or press <kbd>R</kbd> / `RESET` to
+clear tweaks.
 
 ## Showcase cues
 
 | Cue | Feel | Description |
 |---:|---|---|
 | 0000 Amber Aperture | AWE | First sunrise spilling over a frozen mountain ridge — wide felt piano with slow-rising upper harmonics. |
-| 0373 Dusk Season | DREAD | A lift descending past the floor that should not exist — muted brass swell with a threatening edge. |
-| 0741 Ivory Harbor | GRIEF | A daughter dialling a number she cannot delete — low brass swell bending into a sigh. |
-| 0768 Feral Halo | TENDERNESS | A mother tucking a sleeping child under a quilt — intimate felt piano with warm wooden resonance. |
-| 1066 Silent Cathedral | NOSTALGIA | A cassette rewinding to the song from the school dance — wobbly supersaw washed in cassette saturation. |
-| 1315 Restless Nocturne | HOPE | A student opening the envelope with a scholarship inside — clear FM bells ringing out over rooftops. |
-| 1578 Wandering Harbor | HEROISM | A firefighter climbing the stairwell as the roof gives way — towering supersaw stacking fifths at full width. |
-| 2027 Pale Meridian | SUSPENSE | A chess clock ticking down in a silent tournament hall — scratchy noise textures like static and footsteps. |
-| 2133 Pale Daybreak | ROMANCE | Hands brushing in a bookshop between the poetry shelves — golden brass swell opening into a kiss. |
-| 2389 Dusk Halo | MYSTERY | A pawn ticket found inside a dead man's violin — muted brass swell with a sly harmonic turn. |
-| 2560 Gentle Reliquary | SOLITUDE | A lighthouse keeper eating dinner by the turning beam — bare felt piano with long spaces between notes. |
-| 2937 Cinder Signal | FURY | A riot shield line advancing through tear gas — full organ roaring with every stop pulled out. |
-| 3301 Soft Prelude | REVERIE | Waking inside a painting where the paint is still wet — veiled brass swell rising like a waking thought. |
-| 3328 Pale Aurora | MIRTH | Children stealing apples from the mayor's walled orchard — bouncy felt piano skipping through playful intervals. |
-| 3669 Scarlet Constellation | REVERENCE | Incense rising through shafts of light in a temple — pipe-like brass swell filling a stone nave. |
-| 4095 Amber Postcard | TRIUMPH | The last brick placed on a house built by the whole street — hybrid hit with brass and bells ringing into a long tail. |
+| 0373 Drowned Signal | DREAD | A lift descending past the floor that should not exist — muted brass swell with a threatening edge. |
+| 0741 Winter Requiem | GRIEF | A daughter dialling a number she cannot delete — low brass swell bending into a sigh. |
+| 0768 Pearl Keeper | TENDERNESS | A mother tucking a sleeping child under a quilt — intimate felt piano with warm wooden resonance. |
+| 1066 Fading Compass | NOSTALGIA | A cassette rewinding to the song from the school dance — wobbly supersaw washed in cassette saturation. |
+| 1315 First Tide | HOPE | A student opening the envelope with a scholarship inside — clear FM bells ringing out over rooftops. |
+| 1578 Iron Choir | HEROISM | A firefighter climbing the stairwell as the roof gives way — towering supersaw stacking fifths at full width. |
+| 2027 Restless Hourglass | SUSPENSE | A chess clock ticking down in a silent tournament hall — scratchy noise textures like static and footsteps. |
+| 2133 Quiet Sapphire | ROMANCE | Hands brushing in a bookshop between the poetry shelves — golden brass swell opening into a kiss. |
+| 2389 Black Vessel | MYSTERY | A pawn ticket found inside a dead man's violin — muted brass swell with a sly harmonic turn. |
+| 2560 Silent Passage | SOLITUDE | A lighthouse keeper eating dinner by the turning beam — bare felt piano with long spaces between notes. |
+| 2937 Broken Pulse | FURY | A riot shield line advancing through tear gas — full organ roaring with every stop pulled out. |
+| 3301 Azure Lullaby | REVERIE | Waking inside a painting where the paint is still wet — veiled brass swell rising like a waking thought. |
+| 3328 Winter Serenade | MIRTH | Children stealing apples from the mayor's walled orchard — bouncy felt piano skipping through playful intervals. |
+| 3669 Crystal Vigil | REVERENCE | Incense rising through shafts of light in a temple — pipe-like brass swell filling a stone nave. |
+| 4095 Gilded Symphony | TRIUMPH | The last brick placed on a house built by the whole street — hybrid hit with brass and bells ringing into a long tail. |
 
 ## Exploring the library
 
@@ -268,14 +271,13 @@ unchanged; the checked-in `.s` files are the source of truth.
 - 256 scene phrases + 256 texture phrases = 512 authored fragments.
 - All 8 engines, 8 wave shapes (on both oscillators), 5 filter types, and 5 LFO
   shapes are used.
-- 4,096-preset DSP sweep at 1.5 s, C4, velocity 110: 0 silent patches, 0
-  samples at ±32767; RMS p5/median/p95 −22.09/−18.09/−12.83 dBFS, min/max
-  −23.94/−10.62 dBFS; peak max −0.50 dBFS. Feel medians span −18.9 to
-  −17.4 dBFS and texture medians span −21.8 to −13.5 dBFS. Tonal archetypes
-  use low-pass filters so fundamentals stay intact; band-pass, high-pass and
-  notch filters are reserved for noise textures and the notch variant of the
-  drone.
-- 31-preset `tools/quality_lab.py --sweep` (3 s each, all 16 feels): 31/31
-  pass; stereo correlation min 0.15 / median 0.50, gate-delta ratio max 1.21
-  (hard limit 2.5); 16-note chords on presets 0, 2937 and 4095 and a 9-note
-  chord on 1578 peak at −0.48 to −0.38 dBFS with 0 samples at ±32767.
+- 4,096-preset DSP sweep at 1.5 s, C4, velocity 110: **0 silent patches, 0
+  samples at ±32767**; RMS p5/median/p95 −22.68/−18.24/−13.82 dBFS, min/max
+  −28.76/−10.86 dBFS; peak min/median/max −19.51/−6.17/−0.54 dBFS (hottest:
+  preset 1059). Feel medians span −19.69 to −17.16 dBFS and texture medians
+  span −22.37 to −14.85 dBFS.
+- 31-preset `tools/quality_lab.py --sweep` (3 s each, all 16 feels): **31/31
+  pass**; stereo correlation min −0.07 / median +0.62 / max +0.98, width
+  0.02–1.07 (median 0.38), gate-delta ratio max 2.30 (preset 3308 rhythmic Arp
+  Pulse; hard limit 2.5); 16-note chords on presets 0, 2937, 4095, and 1578
+  peak at −0.46 to −0.34 dBFS with 0 samples at ±32767.

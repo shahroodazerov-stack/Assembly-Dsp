@@ -69,7 +69,16 @@
 .equ V_FORM2_I2, 336
 .equ V_FORM2_J1, 340   /* second vowel formant state (R) */
 .equ V_FORM2_J2, 344
-.equ V_SIZE,     352
+.equ V_PAN_L,    348   /* per-voice stereo pan gain L */
+.equ V_PAN_R,    352   /* per-voice stereo pan gain R */
+.equ V_ARP_PH,   356   /* chord-safe Arp Pulse phase */
+.equ V_ARP_STEP, 360   /* alternating step bit (0/1) for octave ping */
+.equ V_TRANS_LP_L, 364 /* LP state for felt hammer / breath chiff L */
+.equ V_TRANS_LP_R, 368 /* LP state for felt hammer / breath chiff R */
+.equ V_BREATH_HP_L, 372 /* HP state for flute breath-jet band-pass L */
+.equ V_BREATH_HP_R, 376 /* HP state for flute breath-jet band-pass R */
+.equ V_ARP_ENV,  380   /* decaying pulse envelope for Arp Pulse */
+.equ V_SIZE,     384
 
 /* ---------------- rodata constants ---------------- */
 .section .rodata
@@ -246,6 +255,61 @@ fc_bass_h2: .float 0.22
 fc_bass_h3: .float 0.10
 fc_metal:   .float 0.16
 fc_metal_ratio: .float 2.76
+fc_inv100:  .float 0.01
+fc_felt_lp: .float 0.10
+fc_breath_lp: .float 0.24
+fc_breath_hp: .float 0.045
+fc_brass_oct: .float -1.9
+fc_vib_delay_off: .float 4800.0
+fc_vib_delay_inv: .float 0.00005208333 /* 1 / 19200 (~400 ms bloom) */
+fc_arp_base_hz: .float 2.4
+fc_arp_span_hz: .float 4.2
+fc_arp_dec: .float 0.00024
+fc_arp_floor: .float 0.28
+fc_arp_span: .float 0.72
+fc_arp_filt: .float 1.15
+fc_arp_ping: .float 0.20
+fc_pan_base: .float 0.16
+fc_pan_max:  .float 0.45
+fc_pan_div:  .float 32.0
+fc_pan_min_n: .long 50
+fc_draw2_lo: .float 0.12
+fc_draw2_hi: .float 0.34
+fc_draw3_lo: .float 0.04
+fc_draw3_hi: .float 0.28
+fc_draw4_lo: .float 0.01
+fc_draw4_hi: .float 0.22
+fc_f_r_off:  .float 1.045
+fc_f_lfo_mod: .float 0.28
+fc_1_8:      .float 1.8
+fc_0_8:      .float 0.8
+fc_0_35:     .float 0.35
+fc_0_18:     .float 0.18
+fc_0_32:     .float 0.32
+fc_0_50:     .float 0.50
+fc_0_15:     .float 0.15
+fc_0_12:     .float 0.12
+fc_2_2:      .float 2.2
+fc_flute_chiff: .float 0.22
+fc_bow_puff: .float 0.035
+fc_felt_tr:  .float 0.095
+fc_harp_tr:  .float 0.085
+fc_hit_tr:   .float 0.24
+fc_00018:    .float 0.00018
+fc_19200:    .float 19200.0
+fc_0_45:     .float 0.45
+fc_2_6:      .float 2.6
+
+/* per-feel choir formant centers (SVF g = tan(pi*f/48000)) */
+.align 16
+cat_form1_g:
+  .float 0.049, 0.025, 0.030, 0.036, 0.038, 0.046, 0.052, 0.033
+  .float 0.042, 0.029, 0.031, 0.056, 0.040, 0.054, 0.035, 0.050
+.align 16
+cat_form2_g:
+  .float 0.082, 0.054, 0.062, 0.072, 0.070, 0.080, 0.088, 0.064
+  .float 0.076, 0.058, 0.060, 0.095, 0.075, 0.092, 0.068, 0.086
+
 .align 16
 fm_ratios:      .float 1.0, 1.5, 2.0, 2.76, 3.5, 4.0, 1.41421356, 0.5
 
@@ -268,7 +332,10 @@ ph_rand_offsets:
 .section .bss
 .align 16
 dsp_preset:   .zero 8
+dsp_macro_offs: .zero 8
 p_engine:     .zero 4
+p_texture:    .zero 4
+p_cat:        .zero 4
 p_wave1:      .zero 4
 p_wave2:      .zero 4
 p_ftype:      .zero 4
@@ -308,6 +375,13 @@ p_det:        .zero 4
 p_comp_main:  .zero 4
 p_comp_side:  .zero 4
 p_pluck_coef: .zero 4
+p_draw2:      .zero 4
+p_draw3:      .zero 4
+p_draw4:      .zero 4
+p_form1_g:    .zero 4
+p_form2_g:    .zero 4
+p_arp_inc:    .zero 4
+p_pan_width:  .zero 4
 rev_pre_w:    .zero 4
 rev_lp:       .zero 8
 dsp_tail:     .zero 4
@@ -925,10 +999,49 @@ dsp_render_voice:
 .Llfo_done:
   movss [rsp + S_LFO], xmm0
 
-  /* vibrato multiplier */
-  mulss xmm0, [rip + p_vib]
+  /* vibrato multiplier (delayed onset for Strings/Brass/Flute) */
+  movss xmm1, [rip + p_vib]
+  mov eax, [rip + p_texture]
+  cmp eax, 1
+  je .Lvib_delay
+  cmp eax, 5
+  je .Lvib_delay
+  cmp eax, 8
+  jne .Lvib_nodelay
+.Lvib_delay:
+  cvtsi2ss xmm2, DWORD PTR [r12 + V_AGE]
+  subss xmm2, [rip + fc_vib_delay_off]
+  mulss xmm2, [rip + fc_vib_delay_inv]
+  maxss xmm2, [rip + fc_zero]
+  minss xmm2, [rip + fc_one]
+  mulss xmm1, xmm2
+.Lvib_nodelay:
+  mulss xmm0, xmm1
   addss xmm0, [rip + fc_one]
   movss [rsp + S_VIB], xmm0
+
+  /* chord-safe Arp Pulse (tex==12): synced amp/filter gate + alternating octave ping */
+  cmp DWORD PTR [rip + p_texture], 12
+  jne .Larp_done
+  movss xmm0, [r12 + V_ARP_PH]
+  addss xmm0, [rip + p_arp_inc]
+  ucomiss xmm0, [rip + fc_one]
+  jb .Larp_nowrap
+  subss xmm0, [rip + fc_one]
+  movss xmm1, [rip + fc_one]
+  movss [r12 + V_ARP_ENV], xmm1
+  xor DWORD PTR [r12 + V_ARP_STEP], 1
+  jmp .Larp_store
+.Larp_nowrap:
+  movss xmm1, [r12 + V_ARP_ENV]
+  movaps xmm2, xmm1
+  mulss xmm2, [rip + fc_arp_dec]
+  subss xmm1, xmm2
+  maxss xmm1, [rip + fc_zero]
+  movss [r12 + V_ARP_ENV], xmm1
+.Larp_store:
+  movss [r12 + V_ARP_PH], xmm0
+.Larp_done:
 
   /* pitch envelope decay + slow analog drift (advanced every sample) */
   movss xmm0, [r12 + V_PENV_D]
@@ -996,6 +1109,25 @@ dsp_render_voice:
   movss xmm1, [rsp + S_LFO]
   mulss xmm1, [rip + p_lfo_flt]
   addss xmm0, xmm1
+  /* Brass Swell (tex==5): filter blooms bright during attack ramp */
+  cmp DWORD PTR [rip + p_texture], 5
+  jne .Lctrl_nobrass
+  cmp DWORD PTR [r12 + V_STAGE], 1
+  jne .Lctrl_nobrass
+  movss xmm1, [rip + fc_one]
+  subss xmm1, [rsp + S_ENV]
+  maxss xmm1, [rip + fc_zero]
+  mulss xmm1, xmm1
+  mulss xmm1, [rip + fc_brass_oct]
+  addss xmm0, xmm1
+.Lctrl_nobrass:
+  /* Arp Pulse (tex==12): rhythmic filter pop per pulse step */
+  cmp DWORD PTR [rip + p_texture], 12
+  jne .Lctrl_noarp
+  movss xmm1, [r12 + V_ARP_ENV]
+  mulss xmm1, [rip + fc_arp_filt]
+  addss xmm0, xmm1
+.Lctrl_noarp:
   maxss xmm0, [rip + fc_neg4]
   minss xmm0, [rip + fc_four]
   call dsp_exp2
@@ -1028,6 +1160,13 @@ dsp_render_voice:
   subss xmm2, xmm1
   mulss xmm0, xmm2
   mulss xmm0, [rsp + S_PLUCK]
+  cmp DWORD PTR [rip + p_texture], 12
+  jne .Lamp_noarp
+  movss xmm1, [r12 + V_ARP_ENV]
+  mulss xmm1, [rip + fc_arp_span]
+  addss xmm1, [rip + fc_arp_floor]
+  mulss xmm0, xmm1
+.Lamp_noarp:
   movss [rsp + S_AMP], xmm0
 
   /* -------- osc1 fundamental phase (also drives drawbars / FM) -------- */
@@ -1126,7 +1265,7 @@ dsp_render_voice:
 .Ldr2_w:
   movaps xmm0, xmm3
   call dsp_sin_phase
-  mulss xmm0, [rip + fc_draw2]
+  mulss xmm0, [rip + p_draw2]
   movss [rsp + S_TMP2], xmm0
   movss xmm0, [rsp + S_TMP1]
   movaps xmm1, xmm0
@@ -1140,7 +1279,7 @@ dsp_render_voice:
   subss xmm0, [rip + fc_one]
 .Ldr3_w:
   call dsp_sin_phase
-  mulss xmm0, [rip + fc_draw3]
+  mulss xmm0, [rip + p_draw3]
   addss xmm0, [rsp + S_TMP2]
   movss [rsp + S_TMP2], xmm0
   movss xmm0, [rsp + S_TMP1]
@@ -1157,7 +1296,7 @@ dsp_render_voice:
   subss xmm0, [rip + fc_one]
 .Ldr4_w:
   call dsp_sin_phase
-  mulss xmm0, [rip + fc_draw4]
+  mulss xmm0, [rip + p_draw4]
   addss xmm0, [rsp + S_TMP2]
   movss xmm1, [rsp + S_O1L]
   addss xmm1, xmm0
@@ -1363,7 +1502,33 @@ dsp_render_voice:
   movss [rsp + S_PRER], xmm1
 .Lno_sub:
 
-  /* -------- stereo noise + velocity-aware attack transient -------- */
+  /* -------- Arp Pulse +1 octave ping on alternating steps -------- */
+  cmp DWORD PTR [rip + p_texture], 12
+  jne .Lno_arp_ping
+  cmp DWORD PTR [r12 + V_ARP_STEP], 0
+  je .Lno_arp_ping
+  movss xmm0, [r12 + V_AUX_PH]
+  movss xmm1, [r12 + V_INC1]
+  addss xmm1, xmm1
+  mulss xmm1, [rsp + S_VIB]
+  addss xmm0, xmm1
+  ucomiss xmm0, [rip + fc_one]
+  jb .Larp_pw
+  subss xmm0, [rip + fc_one]
+.Larp_pw:
+  movss [r12 + V_AUX_PH], xmm0
+  call dsp_sin_phase
+  mulss xmm0, [r12 + V_ARP_ENV]
+  mulss xmm0, [rip + fc_arp_ping]
+  movss xmm1, [rsp + S_PREL]
+  addss xmm1, xmm0
+  movss [rsp + S_PREL], xmm1
+  movss xmm1, [rsp + S_PRER]
+  addss xmm1, xmm0
+  movss [rsp + S_PRER], xmm1
+.Lno_arp_ping:
+
+  /* -------- stereo noise + velocity-aware archetype transient -------- */
   imul eax, [r12 + V_NOISE], 1664525
   add eax, 1013904223
   mov [r12 + V_NOISE], eax
@@ -1382,6 +1547,43 @@ dsp_render_voice:
   movaps xmm3, xmm1
   mulss xmm0, [rip + p_noise_gain]
   mulss xmm1, [rip + p_noise_gain]
+
+  /* Breathy Flute (tex==8): band-pass breath noise & chiff */
+  cmp DWORD PTR [rip + p_texture], 8
+  jne .Lnoise_noflute
+  movss xmm4, [r12 + V_TRANS_LP_L]
+  movaps xmm5, xmm0
+  subss xmm5, xmm4
+  mulss xmm5, [rip + fc_breath_lp]
+  addss xmm4, xmm5
+  movss [r12 + V_TRANS_LP_L], xmm4
+  movss xmm5, [r12 + V_BREATH_HP_L]
+  movaps xmm6, xmm4
+  subss xmm6, xmm5
+  mulss xmm6, [rip + fc_breath_hp]
+  addss xmm5, xmm6
+  movss [r12 + V_BREATH_HP_L], xmm5
+  subss xmm4, xmm5
+  movaps xmm0, xmm4
+
+  movss xmm4, [r12 + V_TRANS_LP_R]
+  movaps xmm5, xmm1
+  subss xmm5, xmm4
+  mulss xmm5, [rip + fc_breath_lp]
+  addss xmm4, xmm5
+  movss [r12 + V_TRANS_LP_R], xmm4
+  movss xmm5, [r12 + V_BREATH_HP_R]
+  movaps xmm6, xmm4
+  subss xmm6, xmm5
+  mulss xmm6, [rip + fc_breath_hp]
+  addss xmm5, xmm6
+  movss [r12 + V_BREATH_HP_R], xmm5
+  subss xmm4, xmm5
+  movaps xmm1, xmm4
+  movaps xmm2, xmm0
+  movaps xmm3, xmm1
+.Lnoise_noflute:
+
   movss xmm4, [rip + p_transient_gain]
   xorps xmm5, xmm5
   ucomiss xmm4, xmm5
@@ -1391,6 +1593,24 @@ dsp_render_voice:
   mulss xmm6, [rip + p_trans_coef]
   subss xmm5, xmm6
   movss [r12 + V_TENV], xmm5
+  /* Felt Piano (tex==0): warm low-passed wool hammer thump */
+  cmp DWORD PTR [rip + p_texture], 0
+  jne .Ltrans_nofelt
+  movss xmm6, [r12 + V_TRANS_LP_L]
+  movaps xmm7, xmm2
+  subss xmm7, xmm6
+  mulss xmm7, [rip + fc_felt_lp]
+  addss xmm6, xmm7
+  movss [r12 + V_TRANS_LP_L], xmm6
+  movaps xmm2, xmm6
+  movss xmm6, [r12 + V_TRANS_LP_R]
+  movaps xmm7, xmm3
+  subss xmm7, xmm6
+  mulss xmm7, [rip + fc_felt_lp]
+  addss xmm6, xmm7
+  movss [r12 + V_TRANS_LP_R], xmm6
+  movaps xmm3, xmm6
+.Ltrans_nofelt:
   movss xmm6, [r12 + V_VEL]
   mulss xmm6, [rip + fc_vel_tr1]
   addss xmm6, [rip + fc_vel_tr0]
@@ -1406,34 +1626,50 @@ dsp_render_voice:
   addss xmm1, [rsp + S_PRER]
   movss [rsp + S_PRER], xmm1
 
-  /* -------- choir vowel formant (band-pass on pre-filter signal) -------- */
+  /* -------- moving stereo choir vowel formants (counter-sweeping L/R) -------- */
   cmp dword ptr [rip + p_engine], 3
   jne .Lno_formant
+  movss xmm3, [rsp + S_LFO]
+  mulss xmm3, [rip + fc_f_lfo_mod]
+  movss xmm4, [rip + fc_one]
+  addss xmm4, xmm3
+  mulss xmm4, [rip + p_form1_g]
+  movss [rsp + S_TMP1], xmm4          /* f1 L */
+  movss xmm5, [rip + fc_one]
+  subss xmm5, xmm3
+  mulss xmm5, [rip + p_form2_g]
+  movss [rsp + S_TMP2], xmm5          /* f2 L */
+
   lea rdi, [r12 + V_FORM_I1]
   mov esi, 2
   movss xmm0, [rsp + S_PREL]
-  movss xmm1, [rip + fc_form_g]
+  movss xmm1, [rsp + S_TMP1]
   movss xmm2, [rip + fc_form_k]
   call dsp_svf
   movss [rsp + S_FORML], xmm0
+
   lea rdi, [r12 + V_FORM_J1]
   mov esi, 2
   movss xmm0, [rsp + S_PRER]
-  movss xmm1, [rip + fc_form_g]
+  movss xmm1, [rsp + S_TMP1]
+  mulss xmm1, [rip + fc_f_r_off]
   movss xmm2, [rip + fc_form_k]
   call dsp_svf
   movss [rsp + S_FORMR], xmm0
+
   lea rdi, [r12 + V_FORM2_I1]
   mov esi, 2
   movss xmm0, [rsp + S_PREL]
-  movss xmm1, [rip + fc_form2_g]
+  movss xmm1, [rsp + S_TMP2]
   movss xmm2, [rip + fc_form2_k]
   call dsp_svf
   movss [rsp + S_TMP3], xmm0
+
   lea rdi, [r12 + V_FORM2_J1]
   mov esi, 2
   movss xmm0, [rsp + S_PRER]
-  movss xmm1, [rip + fc_form2_g]
+  movss xmm1, [rsp + S_TMP2]
+  mulss xmm1, [rip + fc_f_r_off]
   movss xmm2, [rip + fc_form2_k]
   call dsp_svf
   movss [rsp + S_TMP4], xmm0
@@ -1479,16 +1715,18 @@ dsp_render_voice:
   movss [rsp + S_FLTR], xmm0
 .Lno_formix:
 
-  /* -------- drive + VCA + accumulate -------- */
+  /* -------- drive + VCA + stereo note pan + accumulate -------- */
   movss xmm0, [rsp + S_FLTL]
   call dsp_drive
   mulss xmm0, [rsp + S_AMP]
+  mulss xmm0, [r12 + V_PAN_L]
   movss xmm1, [r14 + rbx*4]
   addss xmm1, xmm0
   movss [r14 + rbx*4], xmm1
   movss xmm0, [rsp + S_FLTR]
   call dsp_drive
   mulss xmm0, [rsp + S_AMP]
+  mulss xmm0, [r12 + V_PAN_R]
   movss xmm1, [r15 + rbx*4]
   addss xmm1, xmm0
   movss [r15 + rbx*4], xmm1
@@ -1878,6 +2116,57 @@ dsp_note_on:
   movss [r12 + V_G_RIGHT], xmm2
   movss xmm0, [rip + p_res_k]
   movss [r12 + V_RES_K], xmm0
+
+  /* subtle stereo note panning (mono center below MIDI 50) */
+  movss xmm1, [rip + fc_one]
+  movss xmm2, [rip + fc_one]
+  mov eax, r13d
+  cmp eax, [rip + fc_pan_min_n]
+  jb .Lon_pan_set
+  mov ecx, [rip + p_texture]
+  cmp ecx, 4                        /* keep Sub Pulse mono */
+  je .Lon_pan_set
+  cmp ecx, 13                       /* keep Warm Bass mono */
+  je .Lon_pan_set
+  sub eax, 64
+  cvtsi2ss xmm0, eax
+  divss xmm0, [rip + fc_pan_div]
+  maxss xmm0, [rip + fc_negone]
+  minss xmm0, [rip + fc_one]
+  mulss xmm0, [rip + p_pan_width]
+  /* gentle equal-ish balance: L = 1 - p, R = 1 + p (clamped) */
+  movss xmm1, [rip + fc_one]
+  subss xmm1, xmm0
+  movss xmm2, [rip + fc_one]
+  addss xmm2, xmm0
+.Lon_pan_set:
+  movss [r12 + V_PAN_L], xmm1
+  movss [r12 + V_PAN_R], xmm2
+
+  /* Arp Pulse initial state */
+  mov DWORD PTR [r12 + V_ARP_PH], 0
+  mov DWORD PTR [r12 + V_ARP_STEP], 0
+  movss xmm0, [rip + fc_one]
+  movss [r12 + V_ARP_ENV], xmm0
+
+  /* Felt Piano / Plucked Harp: slightly faster brightness decay on higher notes */
+  mov eax, [rip + p_texture]
+  test eax, eax
+  jz .Lon_pdecay
+  cmp eax, 7
+  jne .Lon_pdecay_done
+.Lon_pdecay:
+  mov eax, r13d
+  sub eax, 48
+  test eax, eax
+  jle .Lon_pdecay_done
+  cvtsi2ss xmm0, eax
+  mulss xmm0, [rip + fc_001]
+  addss xmm0, [rip + fc_one]
+  mulss xmm0, [r12 + V_FENV_COEF]
+  movss [r12 + V_FENV_COEF], xmm0
+.Lon_pdecay_done:
+
   /* raw LFO phase */
   mov eax, [rip + dsp_rng]
   shr eax, 16
@@ -2064,10 +2353,88 @@ dsp_init:
   or eax, 1
   mov [rip + dsp_rng], eax
 
+  mov rdi, r12
+  call dsp_apply_params
+
+  /* effect state + FX mix parameters (full reset) */
+  mov rdi, r12
+  call dsp_fx_init
+
+  add rsp, 72
+  pop r15
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+  pop rbp
+  xor eax, eax
+  ret
+
+/* helper: read signed byte macro offset k (edi=0..7) as float [-1, 1] -> xmm0 */
+dsp_macro_f:
+  lea rax, [rip + dsp_macro_offs]
+  movsx eax, BYTE PTR [rax + rdi]
+  cvtsi2ss xmm0, eax
+  mulss xmm0, [rip + fc_inv100]
+  ret
+
+/* ================================================================== */
+/* dsp_set_macros(rdi=s8[8] ptr or NULL): live update, no reset        */
+/* ================================================================== */
+.globl dsp_set_macros
+dsp_set_macros:
+  push rbx
+  push r12
+  push r13
+  lea rax, [rip + dsp_macro_offs]
+  test rdi, rdi
+  jz .Ldsm_zero
+  mov rcx, QWORD PTR [rdi]
+  mov QWORD PTR [rax], rcx
+  jmp .Ldsm_fwd
+.Ldsm_zero:
+  mov QWORD PTR [rax], 0
+.Ldsm_fwd:
+  lea rdi, [rip + dsp_macro_offs]
+  call dsp_fx_set_macros
+  mov rdi, QWORD PTR [rip + dsp_preset]
+  test rdi, rdi
+  jz .Ldsm_ret
+  mov r12, rdi
+  call dsp_apply_params
+  mov rdi, r12
+  call dsp_fx_update_live
+.Ldsm_ret:
+  pop r13
+  pop r12
+  pop rbx
+  xor eax, eax
+  ret
+
+/* ================================================================== */
+/* dsp_apply_params(rdi=preset): compute synthesis params + macros     */
+/* ================================================================== */
+dsp_apply_params:
+  push rbp
+  mov rbp, rsp
+  push rbx
+  push r12
+  push r13
+  push r14
+  push r15
+  sub rsp, 56
+  mov r12, rdi
+
   /* integer fields */
   movzx eax, BYTE PTR [r12 + PR_ENGINE]
   and eax, 7
   mov [rip + p_engine], eax
+  movzx eax, BYTE PTR [r12 + PR_TEXTURE]
+  and eax, 15
+  mov [rip + p_texture], eax
+  movzx eax, BYTE PTR [r12 + PR_CAT]
+  and eax, 15
+  mov [rip + p_cat], eax
   movzx eax, BYTE PTR [r12 + PR_WAVE1]
   and eax, 7
   mov [rip + p_wave1], eax
@@ -2087,6 +2454,34 @@ dsp_init:
 .Lini_ls:
   mov [rip + p_lfo_shape], eax
 
+  /* cache live macro offsets on stack (8 floats at [rsp+0..28]) */
+  xor ebx, ebx
+.Lmac_ld:
+  mov edi, ebx
+  call dsp_macro_f
+  movss [rsp + rbx*4], xmm0
+  inc ebx
+  cmp ebx, 8
+  jb .Lmac_ld
+
+  /* feel-matched choir vowel formant centers */
+  mov eax, [rip + p_cat]
+  lea rcx, [rip + cat_form1_g]
+  movss xmm0, [rcx + rax*4]
+  movss [rip + p_form1_g], xmm0
+  lea rcx, [rip + cat_form2_g]
+  movss xmm0, [rcx + rax*4]
+  movss [rip + p_form2_g], xmm0
+
+  /* stereo pan width: base + Width macro */
+  movss xmm0, [rip + fc_pan_base]
+  movss xmm1, [rsp + 12]           /* Width */
+  mulss xmm1, [rip + fc_0_50]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_pan_max]
+  movss [rip + p_pan_width], xmm0
+
   /* normalized floats: xmm12=mix, xmm13=sub, xmm14=noise, xmm15=detune */
   movzx eax, BYTE PTR [r12 + PR_MIX]
   cvtsi2ss xmm12, eax
@@ -2094,12 +2489,29 @@ dsp_init:
   movzx eax, BYTE PTR [r12 + PR_SUB]
   cvtsi2ss xmm13, eax
   mulss xmm13, [rip + fc_inv255]
+  movss xmm0, [rsp + 0]            /* Warmth -> subtle sub boost */
+  mulss xmm0, [rip + fc_0_18]
+  addss xmm13, xmm0
+  maxss xmm13, [rip + fc_zero]
+  minss xmm13, [rip + fc_one]
+
   movzx eax, BYTE PTR [r12 + PR_NOISE]
   cvtsi2ss xmm14, eax
   mulss xmm14, [rip + fc_inv255]
+  movss xmm0, [rsp + 4]            /* Air -> subtle breath/air noise */
+  mulss xmm0, [rip + fc_0_12]
+  addss xmm14, xmm0
+  maxss xmm14, [rip + fc_zero]
+  minss xmm14, [rip + fc_one]
+
   movzx eax, BYTE PTR [r12 + PR_DETUNE]
   cvtsi2ss xmm15, eax
   mulss xmm15, [rip + fc_inv255]
+  movss xmm0, [rsp + 12]           /* Width -> detune spread */
+  mulss xmm0, [rip + fc_0_35]
+  addss xmm15, xmm0
+  maxss xmm15, [rip + fc_zero]
+  minss xmm15, [rip + fc_one]
 
   /* default gains */
   movss xmm0, [rip + fc_042]
@@ -2115,7 +2527,10 @@ dsp_init:
   movaps xmm0, xmm14
   mulss xmm0, [rip + fc_028]
   movss [rip + p_noise_gain], xmm0
-  mov dword ptr [rip + p_ring_gain], 0
+  movss xmm0, [rsp + 8]            /* Grit -> gentle ring edge */
+  maxss xmm0, [rip + fc_zero]
+  mulss xmm0, [rip + fc_0_12]
+  movss [rip + p_ring_gain], xmm0
   mov dword ptr [rip + p_fm_index], 0
 
   /* engine flavor overrides */
@@ -2238,8 +2653,64 @@ dsp_init:
   movaps xmm0, xmm12
   mulss xmm0, [rip + fc_05]
   addss xmm0, [rip + fc_014]
+  addss xmm0, [rip + p_ring_gain]
   movss [rip + p_ring_gain], xmm0
 .Lini_edone:
+
+  /* archetype-specific transient gains */
+  mov eax, [rip + p_texture]
+  cmp eax, 0                       /* Felt Piano: warm LP wool thump */
+  jne .Ltr_1
+  movss xmm0, [rip + fc_felt_tr]
+  movss [rip + p_transient_gain], xmm0
+  jmp .Ltr_done
+.Ltr_1:
+  cmp eax, 1                       /* Strings: soft bow puff */
+  jne .Ltr_7
+  movss xmm0, [rip + fc_bow_puff]
+  movss [rip + p_transient_gain], xmm0
+  jmp .Ltr_done
+.Ltr_7:
+  cmp eax, 7                       /* Plucked Harp */
+  jne .Ltr_8
+  movss xmm0, [rip + fc_harp_tr]
+  movss [rip + p_transient_gain], xmm0
+  jmp .Ltr_done
+.Ltr_8:
+  cmp eax, 8                       /* Breathy Flute chiff */
+  jne .Ltr_15
+  movss xmm0, [rip + fc_2_2]
+  movss [rip + p_transient_gain], xmm0
+  jmp .Ltr_done
+.Ltr_15:
+  cmp eax, 15                      /* Hybrid Hit */
+  jne .Ltr_done
+  movss xmm0, [rip + fc_hit_tr]
+  movss [rip + p_transient_gain], xmm0
+.Ltr_done:
+
+  /* dynamic organ drawbar registration from cutoff + drive */
+  movzx eax, BYTE PTR [r12 + PR_CUTOFF]
+  movzx ecx, BYTE PTR [r12 + PR_DRIVE]
+  add eax, ecx
+  shr eax, 1
+  cvtsi2ss xmm0, eax
+  mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rip + fc_draw2_hi]
+  subss xmm1, [rip + fc_draw2_lo]
+  mulss xmm1, xmm0
+  addss xmm1, [rip + fc_draw2_lo]
+  movss [rip + p_draw2], xmm1
+  movss xmm1, [rip + fc_draw3_hi]
+  subss xmm1, [rip + fc_draw3_lo]
+  mulss xmm1, xmm0
+  addss xmm1, [rip + fc_draw3_lo]
+  movss [rip + p_draw3], xmm1
+  movss xmm1, [rip + fc_draw4_hi]
+  subss xmm1, [rip + fc_draw4_lo]
+  mulss xmm1, xmm0
+  addss xmm1, [rip + fc_draw4_lo]
+  movss [rip + p_draw4], xmm1
 
   /* detune ratios: symmetric +/- half-detune around the note */
   movaps xmm0, xmm15
@@ -2262,11 +2733,18 @@ dsp_init:
   movss xmm0, [rip + fc_one]
   movss [rip + p_osc1_ratio], xmm0
 .Lini_ratio_ok:
-  /* cutoff */
+
+  /* cutoff + live Warmth (-1.8 oct) + Air (+0.8 oct) */
   movzx eax, BYTE PTR [r12 + PR_CUTOFF]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
   mulss xmm0, [rip + fc_935]
+  movss xmm1, [rsp + 0]            /* Warmth */
+  mulss xmm1, [rip + fc_1_8]
+  subss xmm0, xmm1
+  movss xmm1, [rsp + 4]            /* Air */
+  mulss xmm1, [rip + fc_0_8]
+  addss xmm0, xmm1
   call dsp_exp2
   mulss xmm0, [rip + fc_30]
   mov eax, [rip + p_engine]
@@ -2286,10 +2764,18 @@ dsp_init:
   minss xmm0, [rip + fc_19000]
   movss [rip + p_cutoff_hz], xmm0
 
-  /* resonance k */
+  /* resonance k + Tension*0.25 + Grit*0.15 */
   movzx eax, BYTE PTR [r12 + PR_RESO]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rsp + 20]           /* Tension */
+  mulss xmm1, [rip + fc_0_32]
+  addss xmm0, xmm1
+  movss xmm1, [rsp + 8]            /* Grit */
+  mulss xmm1, [rip + fc_0_15]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_085]
   movaps xmm1, xmm0
   mulss xmm1, xmm0
   mulss xmm1, [rip + fc_18]
@@ -2298,14 +2784,21 @@ dsp_init:
   divss xmm0, xmm1
   movss [rip + p_res_k], xmm0
 
-  /* drive */
+  /* drive + Grit*1.8 + Warmth*0.35 */
   movzx eax, BYTE PTR [r12 + PR_DRIVE]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
   mulss xmm0, [rip + fc_32]
+  movss xmm1, [rsp + 8]            /* Grit */
+  mulss xmm1, [rip + fc_1_8]
+  addss xmm0, xmm1
+  movss xmm1, [rsp + 0]            /* Warmth */
+  mulss xmm1, [rip + fc_0_35]
+  addss xmm0, xmm1
   addss xmm0, [rip + fc_one]
-  movss [rip + p_drive_gain], xmm0
+  maxss xmm0, [rip + fc_one]
   minss xmm0, [rip + fc_pos3]
+  movss [rip + p_drive_gain], xmm0
   movaps xmm1, xmm0
   mulss xmm1, xmm1
   movaps xmm2, xmm1
@@ -2318,10 +2811,18 @@ dsp_init:
   divss xmm1, xmm0
   movss [rip + p_drive_norm], xmm1
 
-  /* envelope times */
+  /* envelope times (+ Bloom macro) */
   movzx eax, BYTE PTR [r12 + PR_ATTACK]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rsp + 28]           /* Bloom */
+  mulss xmm1, [rip + fc_0_18]
+  addss xmm0, xmm1
+  movss xmm1, [rsp + 20]           /* Tension tightens attack slightly */
+  mulss xmm1, [rip + fc_0_12]
+  subss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_one]
   movaps xmm1, xmm0
   mulss xmm1, xmm0
   mulss xmm1, [rip + fc_8]
@@ -2348,10 +2849,15 @@ dsp_init:
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
   movss [rip + p_sustain], xmm0
-  /* release */
+  /* release (+ Bloom macro) */
   movzx eax, BYTE PTR [r12 + PR_RELEASE]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rsp + 28]           /* Bloom */
+  mulss xmm1, [rip + fc_0_32]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_one]
   movaps xmm1, xmm0
   mulss xmm1, xmm0
   mulss xmm1, [rip + fc_10]
@@ -2362,10 +2868,15 @@ dsp_init:
   divss xmm0, xmm1
   movss [rip + p_rel_coeff], xmm0
 
-  /* LFO */
+  /* LFO (+ Motion macro) */
   movzx eax, BYTE PTR [r12 + PR_LFO_RATE]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rsp + 16]           /* Motion */
+  mulss xmm1, [rip + fc_0_18]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_one]
   mulss xmm0, [rip + fc_864]
   call dsp_exp2
   mulss xmm0, [rip + fc_005]
@@ -2374,6 +2885,11 @@ dsp_init:
   movzx eax, BYTE PTR [r12 + PR_LFO_DEPTH]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rsp + 16]           /* Motion */
+  mulss xmm1, [rip + fc_0_32]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_one]
   movss [rip + p_lfo_depth], xmm0
   movaps xmm1, xmm0
   mulss xmm1, [rip + fc_vib]
@@ -2390,9 +2906,20 @@ dsp_init:
   mulss xmm1, [rip + fc_022]
   movss [rip + p_lfo_trem], xmm1
 
-  /* effect state + FX mix parameters */
-  mov rdi, r12
-  call dsp_fx_init
+  /* Arp Pulse rate: 2.4..6.6 Hz from PR_LFO_RATE (+ Motion) */
+  movzx eax, BYTE PTR [r12 + PR_LFO_RATE]
+  cvtsi2ss xmm0, eax
+  mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rsp + 16]
+  mulss xmm1, [rip + fc_0_18]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_one]
+  mulss xmm0, [rip + fc_arp_span_hz]
+  addss xmm0, [rip + fc_arp_base_hz]
+  divss xmm0, [rip + fc_48000]
+  movss [rip + p_arp_inc], xmm0
+
   /* per-engine loudness trim */
   mov eax, [rip + p_engine]
   lea rcx, [rip + engine_trim]
@@ -2403,6 +2930,11 @@ dsp_init:
   movzx eax, BYTE PTR [r12 + PR_DETUNE]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rsp + 12]           /* Width */
+  mulss xmm1, [rip + fc_0_35]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_one]
   mulss xmm0, [rip + fc_det_div]
   movss [rip + p_det], xmm0
   /* ensemble / piano companion mix weights */
@@ -2448,16 +2980,26 @@ dsp_init:
   movss [rip + p_pluck_coef], xmm0
 .Lini_pluck_done:
 
-  /* filter envelope depth (0..3 octaves) */
+  /* filter envelope depth (0..3 octaves + Tension*0.8) */
   movzx eax, BYTE PTR [r12 + PR_FENV_AMT]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
   mulss xmm0, [rip + fc_fenv_scale]
+  movss xmm1, [rsp + 20]
+  mulss xmm1, [rip + fc_0_8]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_pos3]
   movss [rip + p_fenv_amt], xmm0
-  /* filter envelope decay: 12 ms .. 2.5 s */
+  /* filter envelope decay: 12 ms .. 2.5 s (+ Bloom) */
   movzx eax, BYTE PTR [r12 + PR_FENV_DECAY]
   cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
+  movss xmm1, [rsp + 28]
+  mulss xmm1, [rip + fc_0_18]
+  addss xmm0, xmm1
+  maxss xmm0, [rip + fc_zero]
+  minss xmm0, [rip + fc_one]
   movaps xmm1, xmm0
   mulss xmm1, xmm0
   mulss xmm1, [rip + fc_fenv_tspan]
@@ -2494,14 +3036,13 @@ dsp_init:
   divss xmm1, xmm0
   movss [rip + p_penv_coef], xmm1
 
-  add rsp, 72
+  add rsp, 56
   pop r15
   pop r14
   pop r13
   pop r12
   pop rbx
   pop rbp
-  xor eax, eax
   ret
 
 .section .note.GNU-stack,"",@progbits

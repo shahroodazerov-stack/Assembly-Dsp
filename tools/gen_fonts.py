@@ -38,11 +38,13 @@ SOURCES = {
 
 # (font file, weight axis, pixel size, human name)
 FONTS = [
-    ("Cormorant.ttf",        500, 56, "Cormorant Garamond Medium 56 (Display)"),
-    ("Cormorant-Italic.ttf", 500, 25, "Cormorant Garamond Medium Italic 25 (Scene)"),
-    ("Manrope.ttf",          500, 14, "Manrope Medium 14 (UI)"),
-    ("Manrope.ttf",          650, 11, "Manrope SemiBold 11 (Labels)"),
-    ("Manrope.ttf",          650, 15, "Manrope SemiBold 15 (Cue names / buttons)"),
+    ("Cormorant.ttf",        500, 52, "Cormorant Garamond Medium 52 (Display)"),
+    ("Cormorant-Italic.ttf", 500, 21, "Cormorant Garamond Medium Italic 21 (Scene)"),
+    ("Manrope.ttf",          500, 13, "Manrope Medium 13 (UI / Texture)"),
+    ("Manrope.ttf",          650, 11, "Manrope SemiBold 11 (Labels / Telemetry)"),
+    ("Manrope.ttf",          650, 14, "Manrope SemiBold 14 (Cue names / Buttons)"),
+    ("Cormorant.ttf",        600, 42, "Cormorant Garamond SemiBold 42 (Brand)"),
+    ("Manrope.ttf",          700, 12, "Manrope Bold 12 (Values / Pills)"),
 ]
 
 SPECIALS = [(0x2014, "em dash"), (0x00B7, "middle dot"), (0x2022, "bullet"),

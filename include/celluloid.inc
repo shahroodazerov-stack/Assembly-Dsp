@@ -119,6 +119,12 @@
 /*     Process mix_buf through the stereo FX bus and write S16.       */
 /* mix_buf (src/dsp.s): 256-frame stereo float mix, L at offset 0 and  */
 /*     R at MIX_BUF_R_OFFSET floats; global cross-module symbol.       */
+/* dsp_set_macros(rdi=s8[8] offsets)   -> eax=0 (live, no voice reset) */
+/*     Offsets are signed -100..+100 for the 8 Timbre DNA macros.      */
+/* dsp_fx_update_live(rdi=preset_ptr)  -> eax=0        (src/fx.s)      */
+/*     Updates FX mixes/damping/decay smoothly without clearing tails. */
+/* Telemetry (src/fx.s): fx_scope_l/r (256 floats), fx_scope_pos (u32),*/
+/*     fx_peak_l/r (float), fx_rms_l/r (float).                        */
 /* dsp_is_active()                     -> eax=1 while gate/release/FX  */
 /*     tail is audible, 0 when silent.                                 */
 /* dsp_param_count()                   -> eax=optional (0 if unused)   */
@@ -159,7 +165,19 @@
 .equ UI_AUDIO_LIVE,     28       /* dword 1 = live output connected            */
 .equ UI_STATUS,         32       /* dword 0 normal, 1 = audio unavailable note */
 .equ UI_NEED_REDRAW,    36       /* dword set to 1 by callbacks if redraw      */
-.equ UI_SIZE,           64
+.equ UI_TEX_FILTER,     40       /* dword -1 = all, 0..15 = archetype filter   */
+.equ UI_VOICING,        44       /* dword 0=single, 1=5th, 2=triad, 3=open     */
+.equ UI_MACROS,         48       /* 8 signed bytes (-100..+100) live offsets   */
+.equ UI_EXPORT_FLASH,   56       /* dword toast timer after WAV export         */
+.equ UI_EXPORT_REQ,     60       /* dword 1 = x11 should export current WAV    */
+.equ UI_DRAG_KNOB,      64       /* dword -1 = none, 0..7 = active knob drag   */
+.equ UI_DRAG_START_Y,   68       /* dword drag anchor Y                        */
+.equ UI_DRAG_START_VAL, 72       /* dword drag anchor offset                   */
+.equ UI_MACROS_DIRTY,   76       /* dword 1 = push macro offsets to DSP        */
+.equ UI_LAST_KNOB,      80       /* dword last clicked knob (-1 none)          */
+.equ UI_LAST_CLICK_MS,  84       /* qword monotonic ms of last knob click      */
+.equ UI_EXPORT_OK,      92       /* dword 1 = last export ok, 0 = failed       */
+.equ UI_SIZE,           128
 
 /* ui_init(rdi=ctx): set all UI_* fields to defaults (preset 0, cat 0,   */
 /*   scroll 0, playing 0, note 60, octave 4, tick 0, audio_live 0).     */
@@ -168,12 +186,16 @@
 /*   top row first, stride 1280*4, pixel = 0x00RRGGBB.  Must overwrite  */
 /*   all 20480 pixels, clipped to screen (band 49 is rows 784..799).    */
 /* ui_click(rdi=ctx, esi=x, edx=y) -> eax=1 if state changed, else 0.  */
+/* ui_drag(rdi=ctx, esi=x, edx=y)  -> eax=1 if state changed, else 0.  */
+/* ui_release(rdi=ctx)             -> eax=1 if state changed, else 0.  */
 /* ui_key(rdi=ctx, esi=keysym)     -> eax=1 if state changed, else 0.  */
 /*   Keysym values: ASCII for letters (a..z, A..Z), XK_LEFT 0xFF51,     */
 /*   XK_UP 0xFF52, XK_RIGHT 0xFF53, XK_DOWN 0xFF54, XK_SPACE 0x20,      */
 /*   XK_RETURN 0xFF0D.  Escape / q-close is handled by x11.s.           */
 /*   Note keys: a w s e d f t g y h u j k -> C C# D D# E F F# G G# A A# B C */
 /*   z / x = octave down / up.  Space = toggle UI_PLAYING.              */
+/*   r = reset live macros, v = cycle voicing, f = random cue,          */
+/*   [ / ] = cycle texture filter, e/p = export WAV.                    */
 /* ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------ */
