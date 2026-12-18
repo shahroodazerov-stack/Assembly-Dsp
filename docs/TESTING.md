@@ -174,21 +174,22 @@ These checks complement the repeatable harness and were run in the build VM:
 
 ### Full-library DSP sweep
 
-A temporary C harness (not shipped in the repo) called the assembly
-`dsp_init` / `dsp_note_on` / `dsp_note_off` / `dsp_render_block` entry points
-directly for every preset: 1.5 s render, note 60 (C4), velocity 110, gate 70 %.
+Every preset was rendered through the shipped CLI with
+`--render --preset N --note 60 --velocity 110 --duration 1.5 --gate-ms 1050`
+(in parallel), then measured for peak, clipping and RMS.
 
 | Range | Presets | Silent | Clipped | Avg RMS | Quiet (< −48 dBFS RMS) |
 |---|---:|---:|---:|---:|---:|
-| 0–1023 | 1024 | 0 | 0 | −23.7 dBFS | 9 |
-| 1024–2047 | 1024 | 0 | 0 | −23.0 dBFS | 11 |
-| 2048–3071 | 1024 | 0 | 0 | −23.0 dBFS | 9 |
-| 3072–4095 | 1024 | 0 | 0 | −23.1 dBFS | 12 |
-| **All** | **4096** | **0** | **0** | **≈ −23.2 dBFS** | **41** |
+| 0–1023 | 1024 | 0 | 0 | −20.5 dBFS | 0 |
+| 1024–2047 | 1024 | 0 | 0 | −19.7 dBFS | 0 |
+| 2048–3071 | 1024 | 0 | 0 | −19.9 dBFS | 0 |
+| 3072–4095 | 1024 | 0 | 0 | −19.9 dBFS | 0 |
+| **All** | **4096** | **0** | **0** | **≈ −20.0 dBFS** | **0** |
 
 "Silent" means peak amplitude below 3 LSB; "clipped" means any sample at
-±32767. Quiet outliers are sparse/percussive/band-passed textures with low
-sustain (e.g. pluck cues at high resonance); they are valid patches, not dropouts.
+±32767. The added filter envelope, velocity brightness and generator tuning
+remove the previous quiet outliers: RMS spans −44.4 to −8.4 dBFS with median
+−18.3 dBFS and no preset below −48 dBFS.
 
 ### 80-cue audio-analysis sweep
 
@@ -198,9 +199,9 @@ through the CLI and analyzed with `verify_wav.py --json --allow-loud-tail`:
 
 | Metric | Min | Median | Max |
 |---|---:|---:|---:|
-| Peak | −28.78 dBFS | −8.35 dBFS | −1.02 dBFS |
-| RMS | −47.16 dBFS | −24.31 dBFS | −11.63 dBFS |
-| Tail RMS (50 ms) | −70.81 dBFS | −45.17 dBFS | −24.96 dBFS |
+| Peak | −18.30 dBFS | −7.30 dBFS | −2.58 dBFS |
+| RMS | −41.42 dBFS | −17.86 dBFS | −10.09 dBFS |
+| Tail RMS (50 ms) | −69.13 dBFS | −42.16 dBFS | −23.12 dBFS |
 
 ### Polyphony and speed
 
@@ -209,20 +210,21 @@ assembly engine and rendered 10 s per run:
 
 | Voices | Presets tested | Speed | Result |
 |---:|---|---:|---|
-| 1 | 0, 173 | ≈ 135–205× realtime | clean, no clipping |
-| 16 | 0, 777, 1413, 3072, 3880 | ≈ 24–35× realtime | clean, peaks ≤ 0 dBFS with limiter |
+| 1 | 0, 173 (plus CLI `--bench` sweep) | ≈ 143–180× realtime | clean, no clipping |
+| 16 | 0, 777, 1413, 3072, 3880 | ≈ 20–28× realtime | clean, soft-limited |
 
-At realtime, one voice uses roughly 0.5–0.8 % of one CPU core and 16 voices use
-about 3–4 % (up to ~4.2 % at 24×) on the test VM. UI redraw CPU is not included
-in this figure.
+At realtime, one voice uses roughly 0.6–0.7 % of one CPU core and 16 voices use
+about 4–5 % (up to ~5.0 % at 20×) on the test VM. UI redraw CPU is not included
+in this figure. The filter/pitch modulation factors are refreshed every 16
+samples (control rate), which keeps a single voice near the previous speed.
 
 ### Memory
 
-- `size -A`: `.text` 34,100 B; `.rodata` 322,620 B; `.data` 296 B; `.bss`
-  459,624 B.
-- ELF file: 365,264 bytes.
-- `--bench` (VmHWM): 352–416 KB.
-- X11 UI under Xvfb, mock audio backend: 468 KB idle, 664 KB while auditioning
+- `size -A`: `.text` 35,792 B; `.rodata` 339,180 B; `.data` 344 B; `.bss`
+  465,640 B.
+- ELF file: 381,696 bytes.
+- `--bench` (VmHWM): 352–420 KB.
+- X11 UI under Xvfb, mock audio backend: 468 KB idle, ≈670 KB while auditioning
   (VmHWM via `/proc/<pid>/status`).
 
 ### Documentation assets
@@ -232,7 +234,9 @@ in this figure.
 `tools/make_demo_reel.py`: the three feature cues are raw `--render` output;
 the 16-feel reel is RMS-trimmed (target −21 dBFS, peak ceiling 0.86) and
 equal-power crossfaded at 0.55 s. Verified result: 77.25 s, 14,832,044 bytes,
-peak −1.62 dBFS, RMS −20.84 dBFS, 0 clipped samples, final 50 ms RMS −108.8 dBFS.
+peak −6.24 dBFS, RMS −21.02 dBFS, 0 clipped samples, final 50 ms RMS −106.2 dBFS.
+The four README screenshots were regenerated from the same build after the
+preset table changed (macro knobs and visualizer seed follow the new values).
 
 ## Known verification limits
 

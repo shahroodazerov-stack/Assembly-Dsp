@@ -90,6 +90,10 @@
 .Lstr_reso:         .asciz "reso "
 .Lstr_ftype:        .asciz "type "
 .Lstr_drive:        .asciz "drive "
+.Lstr_fenv:         .asciz " fenv "
+.Lstr_fdec:         .asciz " fdec "
+.Lstr_velsens:      .asciz " velsens "
+.Lstr_penv:         .asciz " penv "
 .Lstr_attack:       .asciz " A "
 .Lstr_decay:        .asciz "D "
 .Lstr_sustain:      .asciz "S "
@@ -1172,6 +1176,18 @@ main_cli:
     call .Lkv
     lea rdi, [rip + .Lstr_drive]
     movzx esi, BYTE PTR [r15 + PR_DRIVE]
+    call .Lkv
+    lea rdi, [rip + .Lstr_fenv]
+    movzx esi, BYTE PTR [r15 + PR_FENV_AMT]
+    call .Lkv
+    lea rdi, [rip + .Lstr_fdec]
+    movzx esi, BYTE PTR [r15 + PR_FENV_DECAY]
+    call .Lkv
+    lea rdi, [rip + .Lstr_velsens]
+    movzx esi, BYTE PTR [r15 + PR_VEL_SENS]
+    call .Lkv
+    lea rdi, [rip + .Lstr_penv]
+    movzx esi, BYTE PTR [r15 + PR_PENV]
     call .Lkv
     lea rdi, [rip + .Lnl]
     call io_print

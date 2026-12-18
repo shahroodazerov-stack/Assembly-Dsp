@@ -8,7 +8,7 @@ section, no libc, no interpreter, and no heap. The whole instrument is nine GNU
 src/main.s        CLI parser, WAV/BMP writers, benchmark, _start
 src/io.s          raw-syscall I/O, decimal/integer parsing, env, sleep, clock
 src/dsp.s         16-voice SSE2 synthesis engine + stereo FX + limiter
-src/presets.s     4,096 × 36-byte packed preset records
+src/presets.s     4,096 × 40-byte packed preset records
 src/preset_text.s feels, scenes, textures, names, runtime text builders
 src/audio.s       live audio pipe backend (aplay) with CLOEXEC exec handshake
 src/ui.s          1280×800 band-based software UI renderer + input mapping
@@ -36,17 +36,17 @@ ld -z noexecstack --build-id=none -s -o build/celluloid86 build/*.o
 
 | Section | Bytes | Notes |
 |---|---:|---|
-| `.text` | 34,100 | All executable code (DSP, UI, X11, CLI, text builders) |
-| `.rodata` | 322,620 | Font atlases 136,704; preset table 147,456; text pools 31,744; UI/code tables ~6.7k |
-| `.data` | 296 | Small writable scalars |
-| `.bss` | 459,624 | Zero-filled working memory; pages are faulted on demand |
-| ELF file | 365,264 | Headers + sections above, stripped |
+| `.text` | 35,792 | All executable code (DSP, UI, X11, CLI, text builders) |
+| `.rodata` | 339,180 | Font atlases 136,704; preset table 163,840; text pools 31,744; UI/code tables ~6.9k |
+| `.data` | 344 | Small writable scalars and reverb descriptors |
+| `.bss` | 465,640 | Zero-filled working memory; pages are faulted on demand |
+| ELF file | 381,696 | Headers + sections above, stripped |
 
-The large `.bss` is almost entirely two things: DSP effect memory (209,060 B,
-mostly the delay line and reverb tails) and the X11/screenshot band buffer
-(81,920 B, shared by `--shot` and X11 in separate modules). A typical run
-touches only ~350–470 KB resident memory; auditioning under Xvfb with a live
-audio pipe raises peak RSS to ~664 KB.
+The large `.bss` is almost entirely two things: DSP voice/effect memory
+(215,112 B, mostly the delay line and reverb tails) and the X11/screenshot band
+buffer (81,920 B, shared by `--shot` and X11 in separate modules). A typical
+run touches only ~350–470 KB resident memory; auditioning under Xvfb with a
+live audio pipe raises peak RSS to ~670 KB.
 
 ISA note: the ABI is written in Intel syntax with RIP-relative addressing and
 is position-dependent (`ET_EXEC`) for compact absolute data references.
@@ -93,14 +93,25 @@ in the recursive filter and reverb paths.
   - 8 engine flavors: `0` Analog Poly, `1` String Ensemble, `2` FM glass/bell,
     `3` Choir/Pad, `4` Pluck/Keys, `5` Sub Bass, `6` Organ/Drone, `7` Hybrid
     Texture. Engine behavior changes oscillator combination/FM/ring/saturation
-    and trims cutoff (sub ≈ ×0.75, FM ≈ ×1.15, organ ≈ ×1.10).
+    and trims cutoff (sub ≈ ×0.75, FM ≈ ×1.15, organ ≈ ×1.10). String and choir
+    engines add a detuned companion oscillator on stack phases for ensemble
+    width. The FM engine selects inharmonic modulator ratios (`wave2` index:
+    1.0, 1.5, 2.0, 2.76, 3.5, 4.0, 1.414, 0.5) for bell-like partials.
   - Stereo TPT state-variable filter with `LP24` (cascaded), `LP12`, `BP`,
     `HP`, `Notch`; resonance maps to Q up to roughly 18.6.
+  - Filter modulation in octaves: `PR_FENV_AMT`/`PR_FENV_DECAY` close a resonant
+    filter envelope from the note start, `PR_VEL_SENS` opens the filter with
+    velocity, and the LFO adds slow sweeps. The modulation factor is refreshed
+    every 16 samples (control rate) to keep the engine fast.
+  - Pitch envelope (`PR_PENV`: high nibble semitones, low nibble decay time)
+    gives hits and basses a short downward pitch drop; `PR_GLIDE` sets a slow
+    random analog pitch drift per voice (about ±2–6 cents).
+  - A short attack-noise transient scaled by engine type (piano/pluck, hybrid,
+    organ, bass) adds percussive realism.
   - Per-voice drive with normalized soft saturation.
   - ADSR envelope, exponential release.
   - LFO with sine, triangle, saw, square, and sample-&-hold shapes; drives
-    vibrato, filter movement, tremolo, and slight pitch drift (`PR_GLIDE` adds
-    drift rather than true portamento).
+    vibrato (up to about ±20 cents), filter movement, and tremolo.
 - Parameter byte mappings are documented in `include/celluloid.inc` and
   reproduced in `docs/PRESETS.md`.
 
@@ -110,27 +121,39 @@ in the recursive filter and reverb paths.
 preset bytes
    │
    ▼
-voice allocator (≤16) ──► osc1 + osc2 + sub + noise
+voice allocator (≤16) ──► osc1 (+companion) + osc2 + sub + noise
+   │                                   (+ attack transient)
    │                              │
    │                              ▼
-   │                    stereo TPT SVF + drive
+   │                    stereo TPT SVF ◄── filter envelope + velocity + LFO
    │                              │
-   │                    ADSR VCA + LFO modulation
+   │                    drive + ADSR VCA (LFO tremolo,
+   │                    pitch envelope + analog drift on oscillators)
    ▼                              ▼
-voice mix (stereo) ──► chorus ──► ping-pong delay ──► 8-comb/4-allpass reverb
-                                                     │
-                                                     ▼
-                                       shimmer / air shelf
-                                                     │
-                                                     ▼
+voice mix (stereo) ──► two-tap chorus ──► ping-pong delay ──► shimmer / air shelf
+                                                                     │
+                                    ┌────────────────────────────────┤
+                                    │ (dry)                          ▼ (send)
+                                    │                   pre-delay ─► 2 diffusion
+                                    │                   allpasses ─► 8 combs /
+                                    │                   4 allpasses ─► LP return
+                                    ▼                                │
+                                    └──────────────► sum ◄───────────┘
+                                                      │
+                                                      ▼
                                     DC blocker ──► soft limiter ──► S16 stereo 48 kHz
 ```
 
-- Chorus modulates short delay taps.
+- Chorus mixes two modulated delay taps per channel (576 ± 192 and 320 ± 96
+  samples, quarter-cycle phase offsets) for a denser ensemble.
 - Delay is a stereo ping-pong line; most of the DSP `.bss` is this ring buffer.
-- Reverb is a compact comb/all-pass network with stereo spreading.
-- Shimmer/air adds a high-frequency shelf/send before the DC blocker and
-  limiter. The limiter caps full-scale output without hard clipping.
+- Reverb is an 8-comb/4-allpass network with stereo spreading, preceded by a
+  ~18.75 ms pre-delay and two input-diffusion allpasses; the comb bank is
+  averaged and its return passes through a gentle low-pass to keep the tail
+  smooth and avoid metallic fizz.
+- Shimmer/air adds a high-frequency shelf to the dry signal and a high-passed
+  send into the reverb before the DC blocker and limiter. The limiter caps
+  full-scale output without hard clipping.
 - `dsp_is_active()` stays true for a short tail period (about 2.5 s) after the
   last voice is gone, so the interactive loop can drain reverb/delay cleanly.
 
@@ -138,6 +161,8 @@ voice mix (stereo) ──► chorus ──► ping-pong delay ──► 8-comb/4
 
 - `exp2`/`log2`/`sin`/`tan` are implemented with SSE2 polynomial
   approximations and range reduction; there is no x87 transcendental reliance.
+  Filter-envelope, velocity and LFO cutoff modulation is evaluated as
+  `g * 2^octaves`; the `exp2` factor is recomputed every 16 samples per voice.
 - Every parameter byte is clamped before mapping; `NULL` preset, zero frames,
   negative frames, and calls before `dsp_init` are handled safely.
 - Voice output is summed in float, level-managed, soft-limited, and converted to
@@ -146,8 +171,10 @@ voice mix (stereo) ──► chorus ──► ping-pong delay ──► 8-comb/4
 ## Preset storage and text composition
 
 - `src/presets.s`: `.rodata` label `preset_table`, exactly
-  `4096 × 36 = 147,456` bytes. Index order is
-  `category*256 + scene*16 + texture`.
+  `4096 × 40 = 163,840` bytes. Index order is
+  `category*256 + scene*16 + texture`. Bytes 36–39 append filter-envelope
+  depth/decay, velocity sensitivity and the packed pitch-envelope byte; the
+  original 0–35 layout (including all eight macro bytes) is unchanged.
 - `src/preset_text.s`: category names/subtitles, 64 adjectives, 64 nouns,
   256 scene phrases, 256 texture phrases, pointer tables, and runtime builders.
   - Preset name = `adjective[name_id & 63] + " " + noun[name_id >> 6]`.
@@ -295,13 +322,13 @@ Limits: local unix sockets only; no Xauthority cookie exchange; no TCP displays.
 | Consumer | Bytes | Kind |
 |---|---:|---|
 | Preset text pools + pointer tables | 31,744 | `.rodata` |
-| Preset table (4096 × 36) | 147,456 | `.rodata` |
+| Preset table (4096 × 40) | 163,840 | `.rodata` |
 | Font atlases (5 × 102 glyphs) | 136,704 | `.rodata` |
-| DSP voices + FX rings | 209,060 | `.bss` |
+| DSP voices + FX rings | 215,112 | `.bss` |
 | X11 frame/input buffers | 152,296 | `.bss` |
 | Main band buffer + block/status buffers | 95,192 | `.bss` |
 | UI static state | 3,024 | `.bss` |
 
 Peak RSS measured on the build VM (VmHWM via `/proc`):
-`--bench` 352–416 KB; live X11 UI 468 KB idle and 664 KB while auditioning under
-Xvfb with a mock `aplay` backend. No `brk`/`mmap` allocator is used.
+`--bench` 352–420 KB; live X11 UI 468 KB idle and ≈670 KB while auditioning
+under Xvfb with a mock `aplay` backend. No `brk`/`mmap` allocator is used.

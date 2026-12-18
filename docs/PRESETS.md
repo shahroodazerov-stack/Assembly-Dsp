@@ -63,7 +63,7 @@ Every cue has two layers of language:
 | 5 | Brass Swell | Analog Poly, saw/pulse, rising attack, drive |
 | 6 | Choir Pad | Choir/Pad, hollow waves, breath noise, long release |
 | 7 | Plucked Harp | Pluck/Keys, triangle pluck, medium room |
-| 8 | Breathy Flute | Analog Poly, hollow/sine, band-pass, noise, vibrato |
+| 8 | Breathy Flute | Analog Poly, hollow/sine, low-pass, noise, vibrato |
 | 9 | Cathedral Organ | Organ/Drone, hollow/square, full sustain, big reverb |
 | 10 | Supersaw | String Ensemble, supersaw stack, wide detune, chorus |
 | 11 | Noise Texture | Hybrid Texture, heavy noise, resonant BP/HP/notch |
@@ -76,9 +76,9 @@ The felt-piano-ready feel bends the same archetype differently: AWE opens its
 cutoff and reverb; DREAD detunes and darkens it; FURY adds drive; MIRTH shortens
 the envelope and raises cutoff; REVERENCE stretches the release.
 
-## The 36-byte preset record
+## The 40-byte preset record
 
-`src/presets.s` stores 4,096 records of 36 packed bytes (`preset_table`):
+`src/presets.s` stores 4,096 records of 40 packed bytes (`preset_table`):
 
 | Offset | Name | Size | Meaning |
 |---:|---|---:|---|
@@ -104,7 +104,7 @@ the envelope and raises cutoff; REVERENCE stretches the release.
 | 20 | `PR_LFO_RATE` | 1 | 0..255 → 0.05..20 Hz |
 | 21 | `PR_LFO_DEPTH` | 1 | Modulation depth |
 | 22 | `PR_LFO_SHAPE` | 1 | 0 sine, 1 triangle, 2 saw, 3 square, 4 S&H |
-| 23 | `PR_GLIDE` | 1 | Pitch-drift amount (the engine adds drift, not portamento) |
+| 23 | `PR_GLIDE` | 1 | Analog pitch-drift amount (slow random per-voice drift, not portamento) |
 | 24 | `PR_REVERB` | 1 | Reverb mix |
 | 25 | `PR_DELAY` | 1 | Ping-pong delay mix |
 | 26 | `PR_CHORUS` | 1 | Chorus/ensemble amount |
@@ -117,6 +117,13 @@ the envelope and raises cutoff; REVERENCE stretches the release.
 | 33 | `PR_M_TENSION` | 1 | DNA macro: Tension |
 | 34 | `PR_M_SPACE` | 1 | DNA macro: Space |
 | 35 | `PR_M_BLOOM` | 1 | DNA macro: Bloom |
+| 36 | `PR_FENV_AMT` | 1 | Filter envelope depth 0..255 → 0..3 octaves |
+| 37 | `PR_FENV_DECAY` | 1 | Filter envelope decay 0..255 → 12 ms..2.5 s |
+| 38 | `PR_VEL_SENS` | 1 | Velocity-to-brightness 0..255 → 0..1.8 octaves |
+| 39 | `PR_PENV` | 1 | Pitch envelope: hi nibble semitones (0..15), lo nibble time = 5 ms × 2^(n/4) |
+
+Bytes 36–39 were appended after the original 36-byte layout, so every
+parameter, macro, and record index is backward compatible.
 
 ### Parameter mappings
 
@@ -128,9 +135,26 @@ cutoff  Hz = 30 * 2^(b/255 * 9.35)          (30 Hz .. ~19 kHz)
 reso    Q  = 0.6 + (b/255)^2 * 18           (0.6 .. ~18.6)
 lfo     Hz = 0.05 * 2^(b/255 * 8.64)        (0.05 .. 20 Hz)
 detune  c  = (b/255) * 50                  (0 .. 50 cents)
+fenv   oct = (b/255) * 3.0
+fenv dec s = 0.012 + (b/255)^2 * 2.5
+vel sens   = (b/255) * 1.8 * (velocity - 0.62)   (octaves of cutoff)
+penv       = 2^(hi_nibble/12) decaying in 0.005 * 2^(lo_nibble/4) s
 ```
 
 Engine trims: FM ×1.15 cutoff, organ ×1.10, sub bass ×0.75.
+
+The filter modulation is applied in octaves (`g * 2^mod`) from three summed
+sources: the closing filter envelope (starts at `PR_FENV_AMT`, decays with
+`PR_FENV_DECAY`), the velocity offset, and the LFO filter sweep. The pitch
+envelope starts above the note and decays to unison, giving plucks, basses and
+hits their attack thump. `PR_GLIDE` drives a slow smoothed random drift of a
+few cents per voice.
+
+FM engines use `PR_WAVE2` to choose the modulator ratio from the inharmonic
+table `1.0, 1.5, 2.0, 2.76, 3.5, 4.0, 1.414, 0.5`, giving glassy or bell-like
+partials instead of only harmonic tones. String and choir engines add a detuned
+companion oscillator (0.78 main + 0.42 companion) when not using the supersaw
+stack.
 
 ### Wave shapes
 
@@ -150,8 +174,8 @@ Engine trims: FM ×1.15 cutoff, organ ×1.10, sub bass ×0.75.
 The eight UI knobs are **not fake**: every preset's Warmth, Air, Grit, Width,
 Motion, Tension, Space, and Bloom bytes are derived from its actual engine
 settings (cutoff, drive, chorus width, LFO depth, attack/release, reverb, delay,
-and shimmer) with a small feel-level bias. You can see them in `--show N` and on
-the UI's Timbre DNA row.
+shimmer, filter-envelope decay and velocity sensitivity) with a small feel-level
+bias. You can see them in `--show N` and on the UI's Timbre DNA row.
 
 ## Showcase cues
 
@@ -230,6 +254,7 @@ unchanged; the checked-in `.s` files are the source of truth.
 - All 8 engines, 8 wave shapes (on both oscillators), 5 filter types, and 5 LFO
   shapes are used.
 - 4,096-preset DSP sweep at 1.5 s, C4, velocity 110: 0 silent patches, 0
-  clipped samples. Sparse textures (e.g. high band-pass arps) are intentionally
-  quiet relative to full-organ or supersaw cues; the soft limiter keeps the
-  loudest presets below full scale.
+  clipped samples, average RMS −20.0 dBFS, no preset below −48 dBFS
+  (quietest −44.4 dBFS, loudest −8.4 dBFS). Tonal archetypes use low-pass
+  filters so fundamentals stay intact; band-pass, high-pass and notch filters
+  are reserved for noise textures and the notch variant of the drone.

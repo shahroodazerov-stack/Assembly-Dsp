@@ -6,7 +6,7 @@
 **4,096 cues in 16 feelings. Every line of runtime code is pure x86-64 assembly.**
 
 ![x86-64](https://img.shields.io/badge/x86--64-pure%20assembly-e7b567?style=flat-square&labelColor=11151b)
-![binary](https://img.shields.io/badge/binary-365%20KB-e7b567?style=flat-square&labelColor=11151b)
+![binary](https://img.shields.io/badge/binary-373%20KB-e7b567?style=flat-square&labelColor=11151b)
 ![presets](https://img.shields.io/badge/presets-4%2C096-e7b567?style=flat-square&labelColor=11151b)
 ![feels](https://img.shields.io/badge/feels-16-e7b567?style=flat-square&labelColor=11151b)
 ![dependencies](https://img.shields.io/badge/runtime%20deps-none-e7b567?style=flat-square&labelColor=11151b)
@@ -17,7 +17,7 @@
 </div>
 
 CELLULOID 86 is a complete software film-score synthesizer that fits in a single
-365 KB Linux ELF binary. There is no libc, no framework, no dynamic linker, no
+373 KB Linux ELF binary. There is no libc, no framework, no dynamic linker, no
 VST host, no Electron shell, and no C. The DSP engine, the 4,096-cue preset library,
 the software UI renderer, the font raster data, the X11 protocol client, the WAV
 writer, and the CLI are all written in GNU x86-64 assembly.
@@ -42,8 +42,8 @@ assembly engine from the shipped presets.
 | [02-ivory-harbor.wav](docs/audio/02-ivory-harbor.wav) | 8.50 s | GRIEF / 0741 Ivory Harbor — raw single-note render |
 | [03-amber-postcard.wav](docs/audio/03-amber-postcard.wav) | 9.00 s | TRIUMPH / 4095 Amber Postcard — raw single-note render |
 
-All files are 48 kHz stereo 16-bit PCM WAV. The reel peaks at −1.62 dBFS, averages
-−20.84 dBFS RMS, and has zero clipped samples. The three feature cues are raw
+All files are 48 kHz stereo 16-bit PCM WAV. The reel peaks at −6.24 dBFS, averages
+−21.02 dBFS RMS, and has zero clipped samples. The three feature cues are raw
 `--render` output with no post-processing.
 
 <details>
@@ -116,13 +116,18 @@ so the program never allocates a full-screen framebuffer.
 - Per voice: two PolyBLEP oscillators, sub oscillator, noise, **8 wave shapes**
   (sine, triangle, saw, square, 25% pulse, supersaw stack, hollow, saw+square),
   **8 engine flavors** (Analog Poly, String Ensemble, FM Glass/Bell, Choir/Pad,
-  Pluck/Keys, Sub Bass, Organ/Drone, Hybrid Texture).
+  Pluck/Keys, Sub Bass, Organ/Drone, Hybrid Texture). String and choir engines
+  add a detuned companion voice; the FM engine selects inharmonic modulator
+  ratios for bell-like partials.
 - Stereo TPT state-variable filter: **LP24, LP12, band-pass, high-pass, notch**;
   resonance up to self-oscillation-adjacent peaks; per-voice drive.
-- Per-voice ADSR, tempo-free **LFO** (sine, triangle, saw, square, sample & hold)
-  for vibrato, filter movement, and tremolo.
-- Global stereo **chorus**, **ping-pong delay**, 8-comb/4-allpass **reverb**,
-  **shimmer/air** shelf, DC blocker, and soft limiter.
+- Per-voice ADSR plus a resonant **filter envelope**, **velocity-to-brightness**
+  response, attack transient, pitch-drop envelope, and slow analog pitch drift.
+  A tempo-free **LFO** (sine, triangle, saw, square, sample & hold) drives
+  vibrato, filter movement, and tremolo.
+- Global stereo **chorus** (two modulated taps per channel), **ping-pong delay**,
+  8-comb/4-allpass **reverb** with pre-delay, input diffusion and a damped
+  return, **shimmer/air** shelf, DC blocker, and soft limiter.
 - Output: 48 kHz stereo 16-bit PCM. Deterministic offline WAV renderer and live
   output through `aplay` when it is installed.
 
@@ -142,19 +147,19 @@ so the program never allocates a full-screen framebuffer.
 
 | Measurement | Result |
 |---|---|
-| Stripped static ELF on disk | **365,264 bytes** (≈ 357 KiB) |
-| `.text` (all code) | **34,100 bytes** |
-| `.rodata` (preset table, phrases, font atlases, constants) | **322,620 bytes** |
-| `.data` | **296 bytes** |
-| `.bss` (zero-filled working memory, pages touched on demand) | **459,624 bytes** |
-| Peak RSS during `--bench` (5 s cue, VmHWM) | **352–416 KB** |
-| RSS of live X11 UI, idle / auditioning (Xvfb + mock audio backend) | **468 KB / 664 KB** |
-| Render speed, single voice | **≈ 135–205× realtime** |
-| Render speed, 16-voice chord | **≈ 24–35× realtime** |
+| Stripped static ELF on disk | **381,696 bytes** (≈ 373 KiB) |
+| `.text` (all code) | **35,792 bytes** |
+| `.rodata` (preset table, phrases, font atlases, constants) | **339,180 bytes** |
+| `.data` | **344 bytes** |
+| `.bss` (zero-filled working memory, pages touched on demand) | **465,640 bytes** |
+| Peak RSS during `--bench` (1–5 s cue, VmHWM) | **352–420 KB** |
+| RSS of live X11 UI, idle / auditioning (Xvfb + mock audio backend) | **468 KB / ≈ 670 KB** |
+| Render speed, single voice | **≈ 143–180× realtime** |
+| Render speed, 16-voice chord | **≈ 20–28× realtime** |
 | Runtime dependencies | **none** (no libc, libX11, libasound, dynamic loader, or framework) |
 
-That is roughly **0.5–0.8 % of one CPU core** for one voice in real time and
-**3–4 %** for a full 16-voice chord. Numbers were measured in the Linux x86-64
+That is roughly **0.6–0.7 % of one CPU core** for one voice in real time and
+**4–5 %** for a full 16-voice chord. Numbers were measured in the Linux x86-64
 test VM; timings vary by machine. The UI's own redraw cost is not included in
 the audio benchmark.
 
@@ -165,7 +170,8 @@ the audio benchmark.
   `tools/verify_wav.py`, 3 UI screenshots, and a live 13-step X11 smoke test
   (window, geometry, keys, mouse, audio pipe, clean exit).
 - Full-library DSP sweep (1.5 s per preset, C4, velocity 110): **4,096/4,096
-  presets render with 0 silent patches and 0 clipped samples**.
+  presets render with 0 silent patches and 0 clipped samples**; average RMS
+  −20.0 dBFS, and no preset falls below −48 dBFS (quietest −44.4 dBFS).
 - 80-cue audio-analysis sweep across all feels × five textures: **80/80 pass**.
 - All 4,096 names and 4,096 descriptions are unique; every feel contains
   exactly 256 cues.
@@ -272,7 +278,7 @@ More on the taxonomy, record format, and regeneration in
 src/main.s         CLI, WAV + BMP writers, benchmark         → _start
 src/io.s           raw-syscall I/O, parsing, env, time
 src/dsp.s          16-voice SSE2 synth + chorus/delay/reverb/limiter
-src/presets.s      4,096 × 36-byte packed preset table
+src/presets.s      4,096 × 40-byte packed preset table
 src/preset_text.s  feels, scene/texture/name pools, text builders
 src/audio.s        live PCM pipe backend (aplay) with CLOEXEC handshake
 src/ui.s           band-based 1280×800 software renderer + input
@@ -293,7 +299,7 @@ include/celluloid.inc  the single shared ABI contract
 - **No full-screen framebuffer.** `ui_render_band(ctx, y, buf)` draws 16 rows
   at a time into an 80 KB buffer. The same renderer feeds X11 and `--shot`.
 - **No heap.** Every buffer is a static `.bss` symbol; pages are faulted in only
-  when used. That is why a 365 KB binary can run an X11 instrument inside a
+  when used. That is why a 373 KB binary can run an X11 instrument inside a
   sub-megabyte working set.
 
 Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -319,7 +325,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 |---|---|
 | [docs/MANUAL.md](docs/MANUAL.md) | Build, controls, CLI reference, output formats, live-audio and display troubleshooting |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module map, ABI, DSP signal chain, preset layout, band renderer, X11 protocol subset, memory budget |
-| [docs/PRESETS.md](docs/PRESETS.md) | The 16 feels, 256 scenes × 256 textures, 36-byte record format, archetypes, regeneration |
+| [docs/PRESETS.md](docs/PRESETS.md) | The 16 feels, 256 scenes × 256 textures, 40-byte record format, archetypes, regeneration |
 | [docs/TESTING.md](docs/TESTING.md) | QA harness, WAV analyzer, preset validator, Xvfb smoke test, measurements, known limits |
 | [LICENSE](LICENSE) | MIT for code and rendered audio; OFL notices for the source typefaces |
 
@@ -341,10 +347,10 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   so live output was verified through a mock `aplay` pipe. See
   [docs/TESTING.md](docs/TESTING.md) for exactly what was and was not tested.
 - Presets are parametric patches. They cover a wide dynamic range; sparse or
-  band-passed cues are intentionally quieter than full-organ or supersaw cues.
+  high-register cues are quieter than full-organ or supersaw cues.
 
 ---
 
 <div align="center">
-<sub>CELLULOID 86 — 4,096 ways to score a scene, in 365 KB of assembly.</sub>
+<sub>CELLULOID 86 — 4,096 ways to score a scene, in 373 KB of assembly.</sub>
 </div>

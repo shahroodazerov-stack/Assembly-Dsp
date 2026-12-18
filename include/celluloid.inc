@@ -9,10 +9,10 @@
 .equ PRESETS_PER_CAT,   256
 
 /* ------------------------------------------------------------------ */
-/* Preset record (36 bytes, packed, little endian).                    */
+/* Preset record (40 bytes, packed, little endian).                    */
 /* Table is indexed: index = category*256 + scene*16 + texture.        */
 /* ------------------------------------------------------------------ */
-.equ PRESET_SIZE,       36
+.equ PRESET_SIZE,       40
 .equ PR_NAME_ID,        0    /* u16: 0..4095 -> name = adj[id&63] + " " + noun[id>>6] */
 .equ PR_CAT,            2    /* u8: 0..15  feel category                            */
 .equ PR_SCENE,          3    /* u8: 0..15  scene phrase index inside the category   */
@@ -35,7 +35,7 @@
 .equ PR_LFO_RATE,       20   /* u8: 0..255 0.05..20 Hz                              */
 .equ PR_LFO_DEPTH,      21   /* u8: 0..255 vibrato/filter/tremolo depth             */
 .equ PR_LFO_SHAPE,      22   /* u8: 0=sine 1=tri 2=saw 3=square 4=S&H               */
-.equ PR_GLIDE,          23   /* u8: 0..255 portamento/pitch drift amount            */
+.equ PR_GLIDE,          23   /* u8: 0..255 analog pitch drift amount                */
 .equ PR_REVERB,         24   /* u8: 0..255 reverb mix                               */
 .equ PR_DELAY,          25   /* u8: 0..255 delay mix                                */
 .equ PR_CHORUS,         26   /* u8: 0..255 chorus / ensemble width                  */
@@ -47,7 +47,11 @@
 .equ PR_M_MOTION,       32   /* u8: 0..255 macro: Motion                            */
 .equ PR_M_TENSION,      33   /* u8: 0..255 macro: Tension                           */
 .equ PR_M_SPACE,        34   /* u8: 0..255 macro: Space                             */
-.equ PR_M_BLOOM,        35   /* u8: 0..255 macro: Bloom                             */
+.equ PR_M_BLOOM,        35   /* u8: 0..255 macro: Bloom                            */
+.equ PR_FENV_AMT,       36   /* u8: 0..255 filter envelope depth 0..3 octaves      */
+.equ PR_FENV_DECAY,     37   /* u8: 0..255 filter envelope decay 12 ms..2.5 s      */
+.equ PR_VEL_SENS,       38   /* u8: 0..255 velocity-to-brightness 0..1.8 octaves   */
+.equ PR_PENV,           39   /* u8: hi nibble pitch env semitones, lo nibble 5ms*2^(n/4) */
 
 /*
  * PR_ENGINE:
@@ -65,12 +69,16 @@
  *   reso    Q = 0.6 + (b/255)^2 * 18
  *   lfo Hz  = 0.05 * 2^(b/255 * 8.64)   (0.05 .. 20 Hz)
  *   detune  cents = (b/255) * 50
+ *   fenv    oct   = (b/255) * 3.0
+ *   fenv dec s    = 0.012 + (b/255)^2 * 2.5
+ *   vel sens oct  = (b/255) * 1.8 * (velocity - 0.62)
+ *   penv          = 2^((hi nibble)/12) decaying in 0.005*2^((lo nibble)/4) s
  */
 
 /* ------------------------------------------------------------------ */
 /* Preset data + text API  (src/presets.s, src/preset_text.s)          */
 /* ------------------------------------------------------------------ */
-/* preset_table: global label, 4096 records of 36 bytes.                */
+/* preset_table: global label, 4096 records of 40 bytes.                */
 /*   preset_count()                       -> eax = 4096                 */
 /*   preset_get(edi=index)                -> rax = record ptr (clamped) */
 /*   preset_build_name(rdi=rec, rsi=buf)  -> eax = len; NUL terminated, */

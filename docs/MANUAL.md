@@ -18,7 +18,7 @@ ld -z noexecstack --build-id=none -s -o build/celluloid86 build/*.o
 ```
 
 No C compiler, libc headers, Python, fonts, or network access are needed.
-`build/celluloid86` is a 365,264-byte static stripped ELF with no dynamic
+`build/celluloid86` is a 381,696-byte static stripped ELF with no dynamic
 section.
 
 To install manually:
@@ -152,7 +152,8 @@ INDEX | FEEL | NAME | SCENE — SONIC TEXTURE.
 ### `--show N`
 
 Prints name, feel + subtitle, full description, the eight macro values, engine
-and oscillator settings, filter, envelope/LFO, glide, and FX sends. Example:
+and oscillator settings, filter (including filter-envelope, velocity and pitch
+envelope bytes), envelope/LFO, glide, and FX sends. Example:
 
 ```
 Preset 1413

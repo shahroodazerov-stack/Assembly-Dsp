@@ -4,7 +4,7 @@
 This deterministic build-time tool authors the 4,096-preset library and emits
 two pure-assembly sources that are committed to the repository:
 
-    src/presets.s       packed 4,096 x 36-byte preset table + globals
+    src/presets.s       packed 4,096 x 40-byte preset table + globals
     src/preset_text.s   feel names, 512 scene/texture phrases, name pools and
                         the pure x86-64 runtime lookup/formatting routines
 
@@ -739,94 +739,128 @@ def b_cents(c: float) -> int:
 def b_amt(p: float) -> int:
     return clamp(p * 255, 0, 250)
 
+def b_fenv(octaves: float) -> int:
+    return clamp(octaves / 3.0 * 255, 0, 255)
+
+def b_fenv_s(s: float) -> int:
+    return clamp(255 * math.sqrt(max(0.0, (s - 0.012) / 2.488)), 4, 255)
+
+def b_vel(octaves: float) -> int:
+    return clamp(octaves / 1.8 * 255, 0, 255)
+
+def b_penv(semitones: float, ms: float) -> int:
+    st = clamp(semitones, 0, 15)
+    n = clamp(4.0 * math.log2(max(5.0, min(67.0, ms)) / 5.0), 0, 15)
+    return (st << 4) | n
+
 # Physical definitions (seconds, Hz, 0..1 levels) kept readable, converted below.
 ARCHETYPES = [
     # 0 — Felt Piano
     dict(engine=4, wave1=[1, 1, 0, 6], wave2=[0, 0, 1, 6], detune_c=4, mix=.34, sub=.18,
          noise=.07, cutoff_hz=3200, q=0.95, ftype=[0, 1, 1, 0], drive=.12, attack_s=.007,
          decay_s=1.50, sustain=.28, release_s=1.15, lfo_hz=.60, lfo_depth=.12,
-         lfo_shape=[0, 1, 0, 2], glide=.015, reverb=.58, delay=.20, chorus=.25, shimmer=.15),
+         lfo_shape=[0, 1, 0, 2], glide=.015, reverb=.58, delay=.20, chorus=.25, shimmer=.15,
+         fenv_oct=1.35, fenv_s=.30, vel_oct=1.10, penv_st=0, penv_ms=20),
     # 1 — String Ensemble
     dict(engine=1, wave1=[2, 5, 2, 2], wave2=[2, 5, 2, 7], detune_c=22, mix=.58, sub=.10,
-         noise=.06, cutoff_hz=6200, q=1.40, ftype=[0, 0, 1, 2], drive=.15, attack_s=.65,
+         noise=.06, cutoff_hz=6200, q=1.40, ftype=[0, 1, 0, 1], drive=.15, attack_s=.65,
          decay_s=1.20, sustain=.82, release_s=1.90, lfo_hz=.50, lfo_depth=.20,
-         lfo_shape=[0, 1, 0, 2], glide=.025, reverb=.75, delay=.20, chorus=.62, shimmer=.30),
+         lfo_shape=[0, 1, 0, 2], glide=.025, reverb=.75, delay=.20, chorus=.62, shimmer=.30,
+         fenv_oct=.50, fenv_s=1.10, vel_oct=.55, penv_st=0, penv_ms=20),
     # 2 — Glass Bells
     dict(engine=2, wave1=[0, 0, 0, 6], wave2=[0, 1, 6, 0], detune_c=6, mix=.62, sub=.04,
          noise=.06, cutoff_hz=10500, q=1.00, ftype=[1, 0, 1, 0], drive=.08, attack_s=.003,
          decay_s=2.40, sustain=.08, release_s=3.20, lfo_hz=.70, lfo_depth=.14,
-         lfo_shape=[0, 1, 0, 2], glide=.0, reverb=.82, delay=.45, chorus=.45, shimmer=.65),
+         lfo_shape=[0, 1, 0, 2], glide=.0, reverb=.82, delay=.45, chorus=.45, shimmer=.65,
+         fenv_oct=.55, fenv_s=.45, vel_oct=.95, penv_st=0, penv_ms=20),
     # 3 — FM Bells
     dict(engine=2, wave1=[0, 6, 0, 0], wave2=[1, 2, 6, 0], detune_c=12, mix=.82, sub=.05,
-         noise=.04, cutoff_hz=9000, q=1.20, ftype=[0, 0, 1, 2], drive=.14, attack_s=.004,
+         noise=.04, cutoff_hz=9000, q=1.20, ftype=[0, 1, 0, 1], drive=.14, attack_s=.004,
          decay_s=1.90, sustain=.12, release_s=2.60, lfo_hz=.90, lfo_depth=.18,
-         lfo_shape=[0, 1, 2, 0], glide=.0, reverb=.74, delay=.55, chorus=.50, shimmer=.50),
+         lfo_shape=[0, 1, 2, 0], glide=.0, reverb=.74, delay=.55, chorus=.50, shimmer=.50,
+         fenv_oct=.65, fenv_s=.55, vel_oct=1.00, penv_st=0, penv_ms=20),
     # 4 — Sub Pulse
     dict(engine=5, wave1=[0, 0, 0, 1], wave2=[0, 1, 0, 2], detune_c=2, mix=.26, sub=.88,
          noise=.02, cutoff_hz=420, q=1.10, ftype=[0, 1, 0, 0], drive=.22, attack_s=.06,
          decay_s=.70, sustain=.78, release_s=.80, lfo_hz=2.20, lfo_depth=.30,
-         lfo_shape=[0, 3, 1, 0], glide=.012, reverb=.25, delay=.05, chorus=.08, shimmer=.02),
+         lfo_shape=[0, 3, 1, 0], glide=.012, reverb=.25, delay=.05, chorus=.08, shimmer=.02,
+         fenv_oct=.55, fenv_s=.30, vel_oct=.55, penv_st=2, penv_ms=25),
     # 5 — Brass Swell
     dict(engine=0, wave1=[2, 2, 7, 3], wave2=[2, 3, 2, 7], detune_c=11, mix=.55, sub=.22,
-         noise=.10, cutoff_hz=3400, q=2.00, ftype=[0, 1, 2, 0], drive=.34, attack_s=.38,
+         noise=.10, cutoff_hz=3400, q=2.00, ftype=[0, 1, 0, 1], drive=.34, attack_s=.38,
          decay_s=.80, sustain=.86, release_s=1.00, lfo_hz=.90, lfo_depth=.22,
-         lfo_shape=[0, 1, 2, 0], glide=.018, reverb=.56, delay=.16, chorus=.40, shimmer=.22),
+         lfo_shape=[0, 1, 2, 0], glide=.018, reverb=.56, delay=.16, chorus=.40, shimmer=.22,
+         fenv_oct=.95, fenv_s=.45, vel_oct=.95, penv_st=0, penv_ms=30),
     # 6 — Choir Pad
     dict(engine=3, wave1=[6, 6, 1, 5], wave2=[6, 5, 6, 1], detune_c=18, mix=.50, sub=.18,
-         noise=.28, cutoff_hz=4200, q=1.80, ftype=[2, 0, 2, 1], drive=.12, attack_s=1.30,
+         noise=.28, cutoff_hz=4200, q=1.80, ftype=[1, 0, 1, 0], drive=.12, attack_s=1.30,
          decay_s=1.80, sustain=.88, release_s=3.00, lfo_hz=.35, lfo_depth=.28,
-         lfo_shape=[0, 1, 0, 2], glide=.022, reverb=.86, delay=.28, chorus=.72, shimmer=.40),
+         lfo_shape=[0, 1, 0, 2], glide=.022, reverb=.86, delay=.28, chorus=.72, shimmer=.40,
+         fenv_oct=.45, fenv_s=1.30, vel_oct=.45, penv_st=0, penv_ms=20),
     # 7 — Plucked Harp
     dict(engine=4, wave1=[1, 1, 0, 1], wave2=[1, 2, 1, 0], detune_c=5, mix=.36, sub=.18,
          noise=.05, cutoff_hz=5800, q=1.10, ftype=[1, 0, 1, 0], drive=.08, attack_s=.003,
          decay_s=1.50, sustain=.06, release_s=1.50, lfo_hz=.50, lfo_depth=.10,
-         lfo_shape=[0, 1, 0, 2], glide=.0, reverb=.72, delay=.36, chorus=.36, shimmer=.45),
+         lfo_shape=[0, 1, 0, 2], glide=.0, reverb=.72, delay=.36, chorus=.36, shimmer=.45,
+         fenv_oct=1.05, fenv_s=.18, vel_oct=1.15, penv_st=0, penv_ms=20),
     # 8 — Breathy Flute
     dict(engine=0, wave1=[0, 0, 6, 0], wave2=[6, 1, 0, 1], detune_c=4, mix=.28, sub=.12,
-         noise=.38, cutoff_hz=4200, q=2.80, ftype=[2, 1, 2, 1], drive=.10, attack_s=.22,
+         noise=.38, cutoff_hz=4200, q=2.80, ftype=[1, 0, 1, 0], drive=.10, attack_s=.22,
          decay_s=.55, sustain=.86, release_s=1.00, lfo_hz=1.10, lfo_depth=.34,
-         lfo_shape=[0, 1, 0, 0], glide=.035, reverb=.68, delay=.30, chorus=.45, shimmer=.38),
+         lfo_shape=[0, 1, 0, 0], glide=.035, reverb=.68, delay=.30, chorus=.45, shimmer=.38,
+         fenv_oct=.45, fenv_s=.55, vel_oct=.80, penv_st=0, penv_ms=20),
     # 9 — Cathedral Organ
     dict(engine=6, wave1=[6, 6, 0, 3], wave2=[3, 2, 6, 1], detune_c=3, mix=.52, sub=.30,
          noise=.05, cutoff_hz=7600, q=1.00, ftype=[0, 1, 0, 0], drive=.20, attack_s=.05,
          decay_s=.40, sustain=.96, release_s=1.20, lfo_hz=.45, lfo_depth=.16,
-         lfo_shape=[0, 1, 2, 0], glide=.004, reverb=.80, delay=.16, chorus=.60, shimmer=.40),
+         lfo_shape=[0, 1, 2, 0], glide=.004, reverb=.80, delay=.16, chorus=.60, shimmer=.40,
+         fenv_oct=.15, fenv_s=.20, vel_oct=.20, penv_st=0, penv_ms=20),
     # 10 — Supersaw
     dict(engine=1, wave1=[5, 5, 2, 5], wave2=[2, 5, 7, 2], detune_c=30, mix=.66, sub=.22,
-         noise=.12, cutoff_hz=6800, q=1.60, ftype=[0, 1, 2, 0], drive=.28, attack_s=.28,
+         noise=.12, cutoff_hz=6800, q=1.60, ftype=[0, 1, 0, 1], drive=.28, attack_s=.28,
          decay_s=1.10, sustain=.78, release_s=1.60, lfo_hz=.55, lfo_depth=.22,
-         lfo_shape=[0, 1, 2, 4], glide=.016, reverb=.62, delay=.28, chorus=.70, shimmer=.46),
+         lfo_shape=[0, 1, 2, 4], glide=.016, reverb=.62, delay=.28, chorus=.70, shimmer=.46,
+         fenv_oct=.90, fenv_s=.65, vel_oct=.75, penv_st=0, penv_ms=20),
     # 11 — Noise Texture
     dict(engine=7, wave1=[5, 6, 2, 7], wave2=[2, 7, 5, 2], detune_c=20, mix=.46, sub=.20,
          noise=.68, cutoff_hz=2600, q=5.50, ftype=[2, 3, 4, 0], drive=.36, attack_s=.55,
          decay_s=1.30, sustain=.68, release_s=2.10, lfo_hz=.32, lfo_depth=.55,
-         lfo_shape=[0, 1, 4, 2], glide=.0, reverb=.72, delay=.34, chorus=.48, shimmer=.55),
+         lfo_shape=[0, 1, 4, 2], glide=.0, reverb=.72, delay=.34, chorus=.48, shimmer=.55,
+         fenv_oct=.35, fenv_s=1.20, vel_oct=.50, penv_st=0, penv_ms=20),
     # 12 — Arp Pulse
     dict(engine=4, wave1=[4, 3, 4, 2], wave2=[3, 4, 3, 7], detune_c=9, mix=.46, sub=.28,
-         noise=.05, cutoff_hz=3600, q=3.60, ftype=[0, 2, 0, 1], drive=.32, attack_s=.003,
+         noise=.05, cutoff_hz=3600, q=3.60, ftype=[0, 1, 0, 1], drive=.32, attack_s=.003,
          decay_s=.16, sustain=.22, release_s=.20, lfo_hz=4.20, lfo_depth=.32,
-         lfo_shape=[0, 1, 2, 3], glide=.0, reverb=.42, delay=.55, chorus=.30, shimmer=.22),
+         lfo_shape=[0, 1, 2, 3], glide=.0, reverb=.42, delay=.55, chorus=.30, shimmer=.22,
+         fenv_oct=1.30, fenv_s=.12, vel_oct=1.00, penv_st=1, penv_ms=15),
     # 13 — Warm Bass
     dict(engine=5, wave1=[1, 2, 0, 1], wave2=[0, 1, 0, 2], detune_c=4, mix=.38, sub=.68,
          noise=.02, cutoff_hz=950, q=1.80, ftype=[0, 1, 0, 1], drive=.20, attack_s=.08,
          decay_s=.60, sustain=.82, release_s=.80, lfo_hz=.50, lfo_depth=.12,
-         lfo_shape=[0, 1, 0, 2], glide=.014, reverb=.32, delay=.06, chorus=.18, shimmer=.05),
+         lfo_shape=[0, 1, 0, 2], glide=.014, reverb=.32, delay=.06, chorus=.18, shimmer=.05,
+         fenv_oct=.80, fenv_s=.22, vel_oct=.80, penv_st=1, penv_ms=20),
     # 14 — Drone
     dict(engine=6, wave1=[6, 5, 0, 5], wave2=[5, 2, 6, 6], detune_c=15, mix=.52, sub=.48,
-         noise=.22, cutoff_hz=1900, q=2.40, ftype=[0, 4, 1, 2], drive=.20, attack_s=1.80,
+         noise=.22, cutoff_hz=1900, q=2.40, ftype=[0, 4, 1, 0], drive=.20, attack_s=1.80,
          decay_s=2.40, sustain=.97, release_s=3.80, lfo_hz=.16, lfo_depth=.42,
-         lfo_shape=[0, 1, 4, 2], glide=.024, reverb=.86, delay=.24, chorus=.58, shimmer=.50),
+         lfo_shape=[0, 1, 4, 2], glide=.024, reverb=.86, delay=.24, chorus=.58, shimmer=.50,
+         fenv_oct=.30, fenv_s=2.00, vel_oct=.30, penv_st=0, penv_ms=20),
     # 15 — Hybrid Hit
     dict(engine=7, wave1=[2, 5, 7, 5], wave2=[3, 2, 3, 7], detune_c=16, mix=.68, sub=.50,
-         noise=.40, cutoff_hz=5000, q=3.20, ftype=[0, 2, 1, 0], drive=.60, attack_s=.004,
+         noise=.40, cutoff_hz=5000, q=3.20, ftype=[0, 1, 0, 1], drive=.60, attack_s=.004,
          decay_s=.55, sustain=.20, release_s=1.80, lfo_hz=.80, lfo_depth=.38,
-         lfo_shape=[0, 1, 4, 2], glide=.0, reverb=.74, delay=.32, chorus=.42, shimmer=.55),
+         lfo_shape=[0, 1, 4, 2], glide=.0, reverb=.74, delay=.32, chorus=.42, shimmer=.55,
+         fenv_oct=1.80, fenv_s=.22, vel_oct=1.10, penv_st=5, penv_ms=35),
 ]
 
 def archetype_bytes(a: dict) -> dict:
     return dict(
         engine=a["engine"],
-        wave1=a["wave1"], wave2=a["wave2"], ftype=a["ftype"], lfo_shape=a["lfo_shape"],
+        wave1=a["wave1"], wave2=a["wave2"], ftype=a["ftype"],         lfo_shape=a["lfo_shape"],
+        fenv=b_fenv(a["fenv_oct"]),
+        fenv_dec=b_fenv_s(a["fenv_s"]),
+        vel=b_vel(a["vel_oct"]),
+        penv=b_penv(a["penv_st"], a["penv_ms"]),
         detune=b_cents(a["detune_c"]),
         mix=b_amt(a["mix"]),
         sub=b_amt(a["sub"]),
@@ -855,82 +889,98 @@ CAT_MODS = [
     dict(cutoff=+12, attack=+6, decay=+6, sustain=+2, release=+8, reso=+4, drive=-8,
          detune=0, lfo_depth=+4, lfo_rate=-4, noise=+2, sub=+8, mix=0, delay=+4,
          chorus=+8, shimmer=+22, warmth_b=-8, air_b=+10, grit_b=-8, width_b=+10,
-         motion_b=0, tension_b=-10, space_b=+10, bloom_b=+4),
+         motion_b=0, tension_b=-10, space_b=+10, bloom_b=+4,
+         fenv_b=+8, fenvs_b=+10, vel_b=+6),
     # 1 DREAD
     dict(cutoff=-30, attack=+4, decay=+6, sustain=-8, release=+10, reso=+22, drive=+26,
          detune=+12, lfo_depth=+16, lfo_rate=-8, noise=+10, sub=0, mix=+4, delay=+10,
          chorus=+4, shimmer=-35, warmth_b=+6, air_b=-8, grit_b=+10, width_b=-6,
-         motion_b=-4, tension_b=+30, space_b=-4, bloom_b=-4),
+         motion_b=-4, tension_b=+30, space_b=-4, bloom_b=-4,
+         fenv_b=+14, fenvs_b=+12, vel_b=+4),
     # 2 GRIEF
     dict(cutoff=-10, attack=+8, decay=+6, sustain=-10, release=+16, reso=-6, drive=-26,
          detune=+6, lfo_depth=+10, lfo_rate=-10, noise=+6, sub=0, mix=0, delay=+12,
          chorus=+12, shimmer=-8, warmth_b=+8, air_b=-6, grit_b=0, width_b=0,
-         motion_b=-8, tension_b=-20, space_b=+4, bloom_b=0),
+         motion_b=-8, tension_b=-20, space_b=+4, bloom_b=0,
+         fenv_b=-10, fenvs_b=+12, vel_b=-6),
     # 3 TENDERNESS
     dict(cutoff=-4, attack=+4, decay=-4, sustain=+4, release=+4, reso=-14, drive=-30,
          detune=+2, lfo_depth=-2, lfo_rate=-6, noise=-4, sub=0, mix=0, delay=+8,
          chorus=+20, shimmer=+6, warmth_b=+14, air_b=0, grit_b=-12, width_b=+4,
-         motion_b=-4, tension_b=-26, space_b=-2, bloom_b=+8),
+         motion_b=-4, tension_b=-26, space_b=-2, bloom_b=+8,
+         fenv_b=-22, fenvs_b=-6, vel_b=-14),
     # 4 NOSTALGIA
     dict(cutoff=-16, attack=-2, decay=-4, sustain=-2, release=+2, reso=-4, drive=+8,
          detune=+12, lfo_depth=+8, lfo_rate=-10, noise=+18, sub=0, mix=0, delay=+16,
          chorus=+22, shimmer=-4, warmth_b=+8, air_b=0, grit_b=0, width_b=0,
-         motion_b=-2, tension_b=-8, space_b=0, bloom_b=0),
+         motion_b=-2, tension_b=-8, space_b=0, bloom_b=0,
+         fenv_b=-8, fenvs_b=0, vel_b=-4),
     # 5 HOPE
     dict(cutoff=+8, attack=-4, decay=+2, sustain=+6, release=+4, reso=-6, drive=-12,
          detune=+2, lfo_depth=-2, lfo_rate=+4, noise=-4, sub=0, mix=0, delay=+10,
          chorus=+10, shimmer=+18, warmth_b=0, air_b=+6, grit_b=0, width_b=0,
-         motion_b=0, tension_b=-14, space_b=0, bloom_b=+4),
+         motion_b=0, tension_b=-14, space_b=0, bloom_b=+4,
+         fenv_b=+6, fenvs_b=0, vel_b=+6),
     # 6 HEROISM
     dict(cutoff=+4, attack=+4, decay=+2, sustain=+8, release=+6, reso=+4, drive=+28,
          detune=+6, lfo_depth=+4, lfo_rate=+2, noise=0, sub=+22, mix=+14, delay=+4,
          chorus=+8, shimmer=+10, warmth_b=+2, air_b=0, grit_b=0, width_b=0,
-         motion_b=0, tension_b=+4, space_b=0, bloom_b=0),
+         motion_b=0, tension_b=+4, space_b=0, bloom_b=0,
+         fenv_b=+12, fenvs_b=-4, vel_b=+10),
     # 7 SUSPENSE
     dict(cutoff=-8, attack=-10, decay=-8, sustain=-6, release=-4, reso=+26, drive=+16,
          detune=+4, lfo_depth=+22, lfo_rate=+12, noise=+10, sub=0, mix=0, delay=+16,
          chorus=+2, shimmer=-16, warmth_b=-6, air_b=0, grit_b=+10, width_b=-6,
-         motion_b=+12, tension_b=+34, space_b=-8, bloom_b=-10),
+         motion_b=+12, tension_b=+34, space_b=-8, bloom_b=-10,
+         fenv_b=+10, fenvs_b=-14, vel_b=+2),
     # 8 ROMANCE
     dict(cutoff=+2, attack=+4, decay=+4, sustain=+6, release=+8, reso=-8, drive=-22,
          detune=+4, lfo_depth=+4, lfo_rate=-2, noise=0, sub=0, mix=0, delay=+16,
          chorus=+22, shimmer=+22, warmth_b=+8, air_b=0, grit_b=-10, width_b=+8,
-         motion_b=0, tension_b=-16, space_b=+2, bloom_b=0),
+         motion_b=0, tension_b=-16, space_b=+2, bloom_b=0,
+         fenv_b=-6, fenvs_b=+6, vel_b=-4),
     # 9 MYSTERY
     dict(cutoff=-18, attack=+2, decay=+2, sustain=-2, release=+4, reso=+10, drive=+8,
          detune=+6, lfo_depth=+12, lfo_rate=-8, noise=+14, sub=0, mix=0, delay=+26,
          chorus=+4, shimmer=-14, warmth_b=+4, air_b=-4, grit_b=0, width_b=0,
-         motion_b=+2, tension_b=+14, space_b=+4, bloom_b=0),
+         motion_b=+2, tension_b=+14, space_b=+4, bloom_b=0,
+         fenv_b=+4, fenvs_b=+8, vel_b=-2),
     # 10 SOLITUDE
     dict(cutoff=-12, attack=+10, decay=+4, sustain=-6, release=+12, reso=-10, drive=-28,
          detune=+4, lfo_depth=+4, lfo_rate=-14, noise=+12, sub=0, mix=0, delay=+14,
          chorus=+8, shimmer=+10, warmth_b=+4, air_b=-4, grit_b=-8, width_b=-8,
-         motion_b=-10, tension_b=-10, space_b=+10, bloom_b=0),
+         motion_b=-10, tension_b=-10, space_b=+10, bloom_b=0,
+         fenv_b=-8, fenvs_b=+10, vel_b=-8),
     # 11 FURY
     dict(cutoff=+10, attack=-18, decay=-14, sustain=+6, release=-10, reso=+22, drive=+60,
          detune=+18, lfo_depth=+14, lfo_rate=+10, noise=+16, sub=+22, mix=+12, delay=-14,
          chorus=-4, shimmer=-22, warmth_b=-10, air_b=0, grit_b=+25, width_b=0,
-         motion_b=+6, tension_b=+36, space_b=-12, bloom_b=-15),
+         motion_b=+6, tension_b=+36, space_b=-12, bloom_b=-15,
+         fenv_b=+26, fenvs_b=-14, vel_b=+16),
     # 12 REVERIE
     dict(cutoff=+2, attack=+16, decay=+8, sustain=+4, release=+16, reso=-4, drive=-18,
          detune=+8, lfo_depth=+14, lfo_rate=-12, noise=+4, sub=0, mix=0, delay=+26,
          chorus=+26, shimmer=+36, warmth_b=0, air_b=+8, grit_b=0, width_b=+10,
-         motion_b=+6, tension_b=-22, space_b=+12, bloom_b=0),
+         motion_b=+6, tension_b=-22, space_b=+12, bloom_b=0,
+         fenv_b=-4, fenvs_b=+14, vel_b=-6),
     # 13 MIRTH
     dict(cutoff=+10, attack=-8, decay=-18, sustain=-4, release=-12, reso=-4, drive=-4,
          detune=+8, lfo_depth=+22, lfo_rate=+22, noise=+2, sub=0, mix=0, delay=+12,
          chorus=+16, shimmer=+10, warmth_b=-8, air_b=+6, grit_b=0, width_b=0,
-         motion_b=+10, tension_b=-28, space_b=-8, bloom_b=-10),
+         motion_b=+10, tension_b=-28, space_b=-8, bloom_b=-10,
+         fenv_b=+8, fenvs_b=-18, vel_b=+8),
     # 14 REVERENCE
     dict(cutoff=+2, attack=+8, decay=+4, sustain=+8, release=+16, reso=-12, drive=+4,
          detune=0, lfo_depth=+10, lfo_rate=-8, noise=0, sub=+12, mix=0, delay=-10,
          chorus=+18, shimmer=+18, warmth_b=+6, air_b=0, grit_b=-8, width_b=0,
-         motion_b=-8, tension_b=-4, space_b=+12, bloom_b=+10),
+         motion_b=-8, tension_b=-4, space_b=+12, bloom_b=+10,
+         fenv_b=-6, fenvs_b=+8, vel_b=-4),
     # 15 TRIUMPH
     dict(cutoff=+12, attack=-2, decay=+2, sustain=+8, release=+10, reso=+2, drive=+16,
          detune=+4, lfo_depth=+8, lfo_rate=+4, noise=0, sub=+18, mix=+10, delay=+8,
          chorus=+16, shimmer=+24, warmth_b=0, air_b=0, grit_b=0, width_b=+8,
-         motion_b=0, tension_b=+8, space_b=0, bloom_b=0),
+         motion_b=0, tension_b=+8, space_b=0, bloom_b=0,
+         fenv_b=+10, fenvs_b=0, vel_b=+10),
 ]
 
 BOUNDS = {
@@ -939,13 +989,14 @@ BOUNDS = {
     "decay": (6, 230), "sustain": (0, 250), "release": (6, 232),
     "lfo_rate": (6, 200), "lfo_depth": (4, 150), "glide": (0, 55),
     "reverb": (0, 245), "delay": (0, 200), "chorus": (0, 225), "shimmer": (0, 225),
+    "fenv": (0, 255), "fenv_dec": (4, 255), "vel": (0, 255),
 }
 
 JITTER = {
-    "detune": 10, "mix": 12, "sub": 10, "noise": 10, "cutoff": 12, "reso": 10,
-    "drive": 10, "attack": 8, "decay": 10, "sustain": 8, "release": 10,
-    "lfo_rate": 10, "lfo_depth": 12, "glide": 6, "reverb": 12, "delay": 12,
-    "chorus": 10, "shimmer": 12,
+    "detune": 8, "mix": 10, "sub": 8, "noise": 8, "cutoff": 7, "reso": 7,
+    "drive": 8, "attack": 6, "decay": 8, "sustain": 6, "release": 8,
+    "lfo_rate": 8, "lfo_depth": 10, "glide": 6, "reverb": 10, "delay": 10,
+    "chorus": 8, "shimmer": 10, "fenv": 10, "fenv_dec": 14, "vel": 10,
 }
 
 def hash32(*parts: int) -> int:
@@ -980,10 +1031,12 @@ def derive_record(cat: int, scene: int, tex: int) -> bytes:
     variant = scene % 4
 
     p = {}
+    mod_alias = {"fenv": "fenv_b", "fenv_dec": "fenvs_b", "vel": "vel_b"}
     for k, span in JITTER.items():
-        v = base[k] + mods.get(k, 0) + jitter(h, len(p), span)
+        v = base[k] + mods.get(mod_alias.get(k, k), 0) + jitter(h, len(p), span)
         lo, hi = BOUNDS[k]
         p[k] = clamp(v, lo, hi)
+    p["penv"] = base["penv"]
 
     engine = base["engine"]
     wave1 = base["wave1"][variant]
@@ -1013,6 +1066,10 @@ def derive_record(cat: int, scene: int, tex: int) -> bytes:
         p["release"] = max(p["release"], 70)
     if tex == 15:
         p["sustain"] = min(p["sustain"], 150)
+    if tex == 9:            # Organ: keep the filter steady, let stops do the work
+        p["fenv"] = min(p["fenv"], 80)
+    if tex in (1, 6, 14):   # Ensemble/pad/drone: gentle, slow brightness bloom
+        p["fenv"] = min(p["fenv"], 115)
 
     # -- Truthful macro DNA derived from the actual parameters ------------
     cutoff, reso, drive = p["cutoff"], p["reso"], p["drive"]
@@ -1020,15 +1077,16 @@ def derive_record(cat: int, scene: int, tex: int) -> bytes:
     attack, decay, sustain, release = p["attack"], p["decay"], p["sustain"], p["release"]
     lfo_rate, lfo_depth, glide = p["lfo_rate"], p["lfo_depth"], p["glide"]
     reverb, delay, chorus, shimmer = p["reverb"], p["delay"], p["chorus"], p["shimmer"]
+    fenv, fenv_dec, vel = p["fenv"], p["fenv_dec"], p["vel"]
 
     warmth = 0.50 * (255 - cutoff) + 0.25 * sub + 0.15 * drive + 0.10 * (255 - noise) + mods["warmth_b"]
-    air = 0.45 * cutoff + 0.20 * noise + 0.25 * shimmer + 0.10 * (255 - reso) + mods["air_b"]
+    air = 0.40 * cutoff + 0.18 * noise + 0.22 * shimmer + 0.10 * (255 - reso) + 0.10 * vel + mods["air_b"]
     grit = 0.55 * drive + 0.22 * reso + 0.13 * noise + 0.10 * mix + mods["grit_b"]
     width = 0.52 * chorus + 0.30 * detune + 0.18 * shimmer + mods["width_b"]
     motion = 0.44 * lfo_depth + 0.24 * lfo_rate + 0.18 * delay + 0.14 * chorus + mods["motion_b"]
-    tension = 0.32 * reso + 0.28 * drive + 0.20 * (255 - sustain) + 0.20 * (255 - cutoff) + mods["tension_b"]
+    tension = 0.27 * reso + 0.24 * drive + 0.17 * (255 - sustain) + 0.17 * (255 - cutoff) + 0.15 * fenv + mods["tension_b"]
     space = 0.55 * reverb + 0.22 * delay + 0.15 * release + 0.08 * shimmer + mods["space_b"]
-    bloom = 0.36 * attack + 0.27 * release + 0.20 * reverb + 0.17 * sustain + 0.00 * decay + mods["bloom_b"]
+    bloom = 0.30 * attack + 0.23 * release + 0.17 * reverb + 0.14 * sustain + 0.16 * fenv_dec + mods["bloom_b"]
 
     def macro(val: float, field_idx: int) -> int:
         v = val + jitter(hash32(h, 0xA5), field_idx, 3)
@@ -1044,7 +1102,8 @@ def derive_record(cat: int, scene: int, tex: int) -> bytes:
                   p["reverb"], p["delay"], p["chorus"], p["shimmer"]])
     rec += bytes([macro(warmth, 0), macro(air, 1), macro(grit, 2), macro(width, 3),
                   macro(motion, 4), macro(tension, 5), macro(space, 6), macro(bloom, 7)])
-    assert len(rec) == 36, len(rec)
+    rec += bytes([p["fenv"], p["fenv_dec"], vel, p["penv"]])
+    assert len(rec) == 40, len(rec)
     return bytes(rec)
 
 # ---------------------------------------------------------------------------
@@ -1111,7 +1170,7 @@ def emit_presets(records: list[bytes]) -> str:
     out = []
     out.append("/* CELLULOID 86 - 4,096 score-ready presets. GENERATED by tools/gen_presets.py. */")
     out.append("/* Do not edit by hand. Build needs only GNU as + GNU ld (no Python).       */")
-    out.append("/* Record: 36 bytes, index = category*256 + scene*16 + texture.              */")
+    out.append("/* Record: 40 bytes, index = category*256 + scene*16 + texture.              */")
     out.append(".intel_syntax noprefix")
     out.append('.include "celluloid.inc"')
     out.append("")
@@ -1382,7 +1441,7 @@ def main() -> int:
     (ROOT / "src" / "preset_text.s").write_text(emit_text(), encoding="ascii")
 
     # brief deterministic summary
-    print(f"presets: {len(records)} records, {len(records) * 36} bytes packed table")
+    print(f"presets: {len(records)} records, {len(records) * 40} bytes packed table")
     print(f"phrases: {sum(len(f['scenes']) for f in FEELS)} scenes + "
           f"{sum(len(f['textures']) for f in FEELS)} textures")
     print(f"names:   {len(ADJECTIVES)} adjectives x {len(NOUNS)} nouns = {len(names)} unique")
