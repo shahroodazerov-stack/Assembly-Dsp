@@ -7,7 +7,7 @@ ASFLAGS  := --64 -Iinclude
 LDFLAGS  := -z noexecstack --build-id=none -s
 BUILD    := build
 BIN      := $(BUILD)/celluloid86
-OBJS     := $(BUILD)/main.o $(BUILD)/io.o $(BUILD)/dsp.o $(BUILD)/audio.o \
+OBJS     := $(BUILD)/main.o $(BUILD)/io.o $(BUILD)/dsp.o $(BUILD)/fx.o $(BUILD)/audio.o \
             $(BUILD)/presets.o $(BUILD)/preset_text.o $(BUILD)/font.o \
             $(BUILD)/ui.o $(BUILD)/x11.o
 
