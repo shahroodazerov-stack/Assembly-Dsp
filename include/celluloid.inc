@@ -7,6 +7,7 @@
 .equ PRESET_COUNT,      4096
 .equ CATEGORY_COUNT,    16
 .equ PRESETS_PER_CAT,   256
+.equ MIX_BUF_R_OFFSET,  1024   /* mix_buf right-channel float offset (bytes = 4*offset) */
 
 /* ------------------------------------------------------------------ */
 /* Preset record (40 bytes, packed, little endian).                    */
@@ -112,6 +113,12 @@
 /* dsp_render_block(rdi=out_s16_stereo, esi=frames)-> eax=frames       */
 /*     Interleaved signed 16-bit stereo, 48 kHz.  Must handle          */
 /*     frames=0..65536, any pointer, and always fill the buffer.       */
+/* dsp_fx_init(rdi=preset_ptr)         -> eax=0        (src/fx.s)      */
+/*     Reset FX state and map the preset FX bytes.                     */
+/* dsp_render_fx(rdi=out_s16_stereo, esi=frames<=256) -> eax=frames   */
+/*     Process mix_buf through the stereo FX bus and write S16.       */
+/* mix_buf (src/dsp.s): 256-frame stereo float mix, L at offset 0 and  */
+/*     R at MIX_BUF_R_OFFSET floats; global cross-module symbol.       */
 /* dsp_is_active()                     -> eax=1 while gate/release/FX  */
 /*     tail is audible, 0 when silent.                                 */
 /* dsp_param_count()                   -> eax=optional (0 if unused)   */

@@ -43,6 +43,8 @@
 .Lo_velocity:   .asciz "--velocity"
 .Lo_duration:   .asciz "--duration"
 .Lo_gatems:     .asciz "--gate-ms"
+.Lo_notes:      .asciz "--notes"
+.Lo_strumms:    .asciz "--strum-ms"
 .Lo_seconds:    .asciz "--seconds"
 .Lo_limit:      .asciz "--limit"
 
@@ -52,6 +54,8 @@
 .Lerr_missing_1:    .asciz "celluloid86: missing value for "
 .Lerr_range:        .asciz "celluloid86: option value out of range\n"
 .Lerr_track_req:    .asciz "celluloid86: --track requires --category\n"
+.Lerr_strum_req:    .asciz "celluloid86: --strum-ms requires --notes\n"
+.Lerr_chord_fit:    .asciz "celluloid86: --strum-ms and --gate-ms must finish inside --duration\n"
 .Lerr_open:         .asciz "celluloid86: cannot open output file: "
 .Lerr_write:        .asciz "celluloid86: write failed\n"
 .Lerr_try_help:     .asciz "Try 'celluloid86 --help' for usage.\n"
@@ -138,7 +142,8 @@
     .ascii "  celluloid86 --list [--category C] [--limit N]\n"
     .ascii "  celluloid86 --show N\n"
     .ascii "  celluloid86 --render FILE.wav [--preset N | --category C --track T]\n"
-    .ascii "              [--note N] [--velocity V] [--duration SEC] [--gate-ms MS]\n"
+    .ascii "              [--note N | --notes LIST] [--strum-ms MS] [--velocity V]\n"
+    .ascii "              [--duration SEC] [--gate-ms MS]\n"
     .ascii "  celluloid86 --bench [--preset N] [--seconds S]\n"
     .ascii "  celluloid86 --version | --help\n\n"
     .ascii "MODES\n"
@@ -147,7 +152,7 @@
     .ascii "  --list           List presets: index | feel | name | scene description\n"
     .ascii "                   (--category C limits to that feel's 256 cues; --limit N caps)\n"
     .ascii "  --show N         Show one preset and all of its parameters\n"
-    .ascii "  --render FILE    Render a note to a 48 kHz stereo 16-bit PCM WAV file\n"
+    .ascii "  --render FILE    Render a note or chord to a 48 kHz stereo 16-bit WAV\n"
     .ascii "  --bench          Measure render speed (realtime factor) and max RSS\n"
     .ascii "  --version        Print version and preset count\n"
     .ascii "  --help           Print this help\n\n"
@@ -156,9 +161,14 @@
     .ascii "  --category C     Feel index 0..15\n"
     .ascii "  --track T        Cue index inside the selected feel, 0..255\n"
     .ascii "  --note N         MIDI note 0..127 (default 60 = C4)\n"
+    .ascii "  --notes LIST     Render a chord: comma-separated MIDI notes 0..127\n"
+    .ascii "                   (1..16 notes; overrides --note; notes must be distinct)\n"
+    .ascii "  --strum-ms MS    Delay between note onsets in ms, 0..1000 (default 0)\n"
     .ascii "  --velocity V     MIDI velocity 1..127 (default 110)\n"
     .ascii "  --duration SEC   Render length in seconds, 0.05..60 (default 6.0)\n"
-    .ascii "  --gate-ms MS     Note-off time in ms (default 70% of duration)\n"
+    .ascii "  --gate-ms MS     Note-off time in ms (default 70% of duration); with\n"
+    .ascii "                   --notes each note releases gate-ms after its onset;\n"
+    .ascii "                   the final onset + gate-ms must finish inside --duration\n"
     .ascii "  --octave O       UI keyboard base octave 2..6 (default 4)\n"
     .ascii "  --tick N         UI animation tick for screenshots (default 0)\n"
     .ascii "  --playing        UI screenshot shows the auditioning state\n"
@@ -168,6 +178,8 @@
     .ascii "EXAMPLES\n"
     .ascii "  celluloid86 --ui\n"
     .ascii "  celluloid86 --render score_cue.wav --category 2 --track 17 --note 57 --duration 8\n"
+    .ascii "  celluloid86 --render chord.wav --preset 4095 --notes 48,55,60,64 --duration 8\n"
+    .ascii "  celluloid86 --render strum.wav --preset 0 --notes 60,64,67 --strum-ms 90\n"
     .ascii "  celluloid86 --shot cover.bmp --preset 173 --playing --audio-live\n"
     .ascii "  celluloid86 --list --category 0 --limit 8\n"
     .ascii "  celluloid86 --bench --preset 173 --seconds 10\n"
@@ -222,6 +234,7 @@ main_desc_buf:      .space 256
 main_file_hdr:      .space 64
 main_rusage:        .space 256
 main_status_buf:    .space 4224
+main_notes:         .space 16
 
 .balign 8
 main_argv:          .quad 0
@@ -246,6 +259,8 @@ main_opt_duration:  .long 0
 main_opt_gate_ms:   .long 0
 main_opt_seconds:   .long 0
 main_opt_limit:     .long 0
+main_opt_notes_count: .long 0
+main_opt_strum_ms:  .long 0
 main_opt_playing:   .long 0
 main_opt_audiolive: .long 0
 main_v_cur:         .long 0
@@ -256,6 +271,11 @@ main_v_gate:        .long 0
 main_v_sec:         .long 0
 main_v_total:       .long 0
 main_v_frames:      .long 0
+main_v_on_idx:      .long 0
+main_v_rel_idx:     .long 0
+main_v_elapsed_f:   .long 0
+main_v_strum_f:     .long 0
+main_v_gate_f:      .long 0
 
 /* ================================================================== */
 /*  Code                                                               */
@@ -424,6 +444,127 @@ _start:
     call io_print_err
     mov eax, -1
     leave
+    ret
+
+/* .Ltake_notes(rdi=dest byte array >=16): parse next argv word as a
+   comma-separated MIDI note list (1..16 values, each 0..127, optional
+   spaces/tabs around values).  Sets main_opt_notes_count and advances the
+   argv cursor r14d.  Uses rbx as current option name.  Returns eax=0 ok,
+   -1 error (message printed).  Preserves r12/r13/r15/rbx. */
+.Ltake_notes:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    push r12
+    push r13
+    push r15
+    sub rsp, 32
+    mov QWORD PTR [rsp], rdi            /* dest */
+    mov QWORD PTR [rip + main_cur_opt], rbx
+    cmp r14d, r12d
+    jge .Ltn_missing
+    mov r15, QWORD PTR [r13 + r14*8]
+    inc r14d                            /* caller's argv cursor advances */
+    mov QWORD PTR [rsp + 8], r15        /* token for error message */
+    mov r12, r15                        /* cursor */
+    xor r13d, r13d                      /* count */
+.Ltn_next:
+.Ltn_ws1:
+    movzx eax, BYTE PTR [r12]
+    cmp al, ' '
+    je .Ltn_ws1_inc
+    cmp al, 9
+    jne .Ltn_num_start
+.Ltn_ws1_inc:
+    inc r12
+    jmp .Ltn_ws1
+.Ltn_num_start:
+    cmp al, '0'
+    jb .Ltn_bad
+    cmp al, '9'
+    ja .Ltn_bad
+    xor r8d, r8d
+.Ltn_digits:
+    movzx eax, BYTE PTR [r12]
+    cmp al, '0'
+    jb .Ltn_digits_done
+    cmp al, '9'
+    ja .Ltn_digits_done
+    cmp r8d, 12
+    ja .Ltn_bad
+    imul r8d, r8d, 10
+    sub eax, '0'
+    add r8d, eax
+    cmp r8d, 127
+    ja .Ltn_bad
+    inc r12
+    jmp .Ltn_digits
+.Ltn_digits_done:
+    cmp r13d, 16
+    jae .Ltn_bad
+    mov rax, QWORD PTR [rsp]
+    mov BYTE PTR [rax + r13], r8b
+    inc r13d
+.Ltn_ws2:
+    movzx eax, BYTE PTR [r12]
+    cmp al, ' '
+    je .Ltn_ws2_inc
+    cmp al, 9
+    jne .Ltn_after_ws
+.Ltn_ws2_inc:
+    inc r12
+    jmp .Ltn_ws2
+.Ltn_after_ws:
+    test al, al
+    jz .Ltn_ok
+    cmp al, ','
+    jne .Ltn_bad
+    inc r12
+    jmp .Ltn_next
+.Ltn_ok:
+    /* reject duplicate pitches: note-off is matched by MIDI note */
+    xor ecx, ecx
+.Ltn_dup_outer:
+    cmp ecx, r13d
+    jae .Ltn_dup_ok
+    mov r8, QWORD PTR [rsp]
+    movzx eax, BYTE PTR [r8 + rcx]
+    lea edx, [ecx + 1]
+.Ltn_dup_inner:
+    cmp edx, r13d
+    jae .Ltn_dup_next
+    cmp al, BYTE PTR [r8 + rdx]
+    je .Ltn_bad
+    inc edx
+    jmp .Ltn_dup_inner
+.Ltn_dup_next:
+    inc ecx
+    jmp .Ltn_dup_outer
+.Ltn_dup_ok:
+    mov DWORD PTR [rip + main_opt_notes_count], r13d
+    xor eax, eax
+    jmp .Ltn_ret
+.Ltn_bad:
+    mov rdi, QWORD PTR [rip + main_cur_opt]
+    mov rsi, QWORD PTR [rsp + 8]
+    call .Lprint_bad_value
+    mov eax, -1
+    jmp .Ltn_ret
+.Ltn_missing:
+    lea rdi, [rip + .Lerr_missing_1]
+    call io_print_err
+    mov rdi, QWORD PTR [rip + main_cur_opt]
+    call io_print_err
+    lea rdi, [rip + .Lnl]
+    call io_print_err
+    mov eax, -1
+.Ltn_ret:
+    add rsp, 32
+    pop r15
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
     ret
 
 /* Print unsigned 64-bit rdi in decimal to stdout. */
@@ -625,6 +766,8 @@ main_cli:
     mov DWORD PTR [rip + main_opt_gate_ms], -1
     mov DWORD PTR [rip + main_opt_seconds], -1
     mov DWORD PTR [rip + main_opt_limit], -1
+    mov DWORD PTR [rip + main_opt_notes_count], 0
+    mov DWORD PTR [rip + main_opt_strum_ms], 0
     mov DWORD PTR [rip + main_opt_playing], 0
     mov DWORD PTR [rip + main_opt_audiolive], 0
     mov DWORD PTR [rip + main_v_cur], 0
@@ -689,6 +832,10 @@ main_cli:
     jnz .A_seconds_val
     OPT_IS limit
     jnz .A_limit_val
+    OPT_IS notes
+    jnz .A_notes_val
+    OPT_IS strumms
+    jnz .A_strumms_val
 
     /* unknown option */
     lea rdi, [rip + .Lerr_unknown]
@@ -809,6 +956,18 @@ main_cli:
     jmp .Larg_loop
 .A_limit_val:
     lea rdi, [rip + main_opt_limit]
+    call .Ltake_int
+    test eax, eax
+    js .Lcli_exit_2
+    jmp .Larg_loop
+.A_notes_val:
+    lea rdi, [rip + main_notes]
+    call .Ltake_notes
+    test eax, eax
+    js .Lcli_exit_2
+    jmp .Larg_loop
+.A_strumms_val:
+    lea rdi, [rip + main_opt_strum_ms]
     call .Ltake_int
     test eax, eax
     js .Lcli_exit_2
@@ -1306,6 +1465,32 @@ main_cli:
     cmp ecx, DWORD PTR [rip + main_v_dur]
     ja .Lrange_error
     mov DWORD PTR [rip + main_v_gate], ecx
+    /* strum */
+    mov eax, DWORD PTR [rip + main_opt_strum_ms]
+    cmp eax, 1000
+    ja .Lrange_error
+    test eax, eax
+    jz .Lrg_strum_ok
+    cmp DWORD PTR [rip + main_opt_notes_count], 0
+    jne .Lrg_strum_ok
+    lea rdi, [rip + .Lerr_strum_req]
+    call io_print_err
+    jmp .Lcli_exit_2
+.Lrg_strum_ok:
+    /* every chord note must finish its gate before the render ends */
+    mov eax, DWORD PTR [rip + main_opt_notes_count]
+    test eax, eax
+    jz .Lrg_fit_ok
+    dec eax
+    mov ecx, DWORD PTR [rip + main_opt_strum_ms]
+    imul eax, ecx
+    add eax, DWORD PTR [rip + main_v_gate]
+    cmp eax, DWORD PTR [rip + main_v_dur]
+    jbe .Lrg_fit_ok
+    lea rdi, [rip + .Lerr_chord_fit]
+    call io_print_err
+    jmp .Lcli_exit_2
+.Lrg_fit_ok:
 
     /* total frames and data size */
     mov eax, DWORD PTR [rip + main_v_dur]
@@ -1343,6 +1528,8 @@ main_cli:
     call preset_get
     mov rdi, rax
     call dsp_init
+    cmp DWORD PTR [rip + main_opt_notes_count], 0
+    jne .Lrender_poly
     mov esi, DWORD PTR [rip + main_v_note]
     mov edx, DWORD PTR [rip + main_v_vel]
     call dsp_note_on
@@ -1391,6 +1578,107 @@ main_cli:
     jnz .Lrender_loop
     sub r13d, eax
     jmp .Lrender_loop
+
+/* ---------------- --render with --notes (polyphonic) ---------------- */
+.Lrender_poly:
+    mov eax, DWORD PTR [rip + main_opt_strum_ms]
+    imul eax, eax, 48
+    mov DWORD PTR [rip + main_v_strum_f], eax
+    mov eax, DWORD PTR [rip + main_v_gate]
+    imul eax, eax, 48
+    mov DWORD PTR [rip + main_v_gate_f], eax
+    mov DWORD PTR [rip + main_v_elapsed_f], 0
+    mov DWORD PTR [rip + main_v_on_idx], 0
+    mov DWORD PTR [rip + main_v_rel_idx], 0
+
+.Lpr_loop:
+    mov r12d, DWORD PTR [rip + main_v_elapsed_f]
+    cmp r12d, DWORD PTR [rip + main_v_total]
+    jae .Lrender_done
+
+    /* releases due at this frame (fired before new onsets of same pitch) */
+.Lpr_rel_loop:
+    mov ecx, DWORD PTR [rip + main_v_rel_idx]
+    cmp ecx, DWORD PTR [rip + main_opt_notes_count]
+    jae .Lpr_rel_done
+    mov eax, DWORD PTR [rip + main_v_strum_f]
+    imul eax, ecx
+    add eax, DWORD PTR [rip + main_v_gate_f]
+    cmp eax, r12d
+    ja .Lpr_rel_done
+    lea rdx, [rip + main_notes]
+    movzx edi, BYTE PTR [rdx + rcx]
+    call dsp_note_off
+    inc DWORD PTR [rip + main_v_rel_idx]
+    jmp .Lpr_rel_loop
+.Lpr_rel_done:
+
+    /* onsets due at this frame */
+.Lpr_on_loop:
+    mov ecx, DWORD PTR [rip + main_v_on_idx]
+    cmp ecx, DWORD PTR [rip + main_opt_notes_count]
+    jae .Lpr_on_done
+    mov eax, DWORD PTR [rip + main_v_strum_f]
+    imul eax, ecx
+    cmp eax, r12d
+    ja .Lpr_on_done
+    lea rdx, [rip + main_notes]
+    movzx esi, BYTE PTR [rdx + rcx]
+    mov edx, DWORD PTR [rip + main_v_vel]
+    call dsp_note_on
+    inc DWORD PTR [rip + main_v_on_idx]
+    jmp .Lpr_on_loop
+.Lpr_on_done:
+
+    /* frames until next event or end, capped at 2048 */
+    mov eax, DWORD PTR [rip + main_v_total]
+    sub eax, r12d
+    cmp eax, 2048
+    jbe .Lpr_cap
+    mov eax, 2048
+.Lpr_cap:
+    mov ecx, DWORD PTR [rip + main_v_on_idx]
+    cmp ecx, DWORD PTR [rip + main_opt_notes_count]
+    jae .Lpr_next_rel
+    mov edx, DWORD PTR [rip + main_v_strum_f]
+    imul edx, ecx
+    sub edx, r12d
+    jle .Lpr_next_rel
+    cmp edx, eax
+    jae .Lpr_next_rel
+    mov eax, edx
+.Lpr_next_rel:
+    mov ecx, DWORD PTR [rip + main_v_rel_idx]
+    cmp ecx, DWORD PTR [rip + main_opt_notes_count]
+    jae .Lpr_frames_ok
+    mov edx, DWORD PTR [rip + main_v_strum_f]
+    imul edx, ecx
+    add edx, DWORD PTR [rip + main_v_gate_f]
+    sub edx, r12d
+    jle .Lpr_frames_ok
+    cmp edx, eax
+    jae .Lpr_frames_ok
+    mov eax, edx
+.Lpr_frames_ok:
+    test eax, eax
+    jnz .Lpr_frames_pos
+    mov eax, 1
+.Lpr_frames_pos:
+    mov DWORD PTR [rip + main_v_frames], eax
+    lea rdi, [rip + main_block_buf]
+    mov esi, eax
+    call dsp_render_block
+    mov edx, DWORD PTR [rip + main_v_frames]
+    mov eax, edx
+    shl edx, 2
+    mov edi, r14d
+    lea rsi, [rip + main_block_buf]
+    call io_write_all
+    test rax, rax
+    js .Lrender_write_err
+    mov eax, DWORD PTR [rip + main_v_frames]
+    add DWORD PTR [rip + main_v_elapsed_f], eax
+    jmp .Lpr_loop
 
 .Lrender_done:
     mov edi, r14d

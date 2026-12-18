@@ -34,7 +34,7 @@ render: $(BIN)
 check: $(BIN)
 	./tests/run_checks.sh
 
-# Regenerate documentation assets (optional; requires python3 + Pillow for shots).
+# Regenerate documentation assets (optional; Python 3 standard library only).
 shots: $(BIN)
 	python3 tools/make_screenshots.py
 

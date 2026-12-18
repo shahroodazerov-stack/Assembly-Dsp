@@ -55,22 +55,22 @@ Every cue has two layers of language:
 
 | Texture | Archetype | Typical engine / colour |
 |---:|---|---|
-| 0 | Felt Piano | Pluck/Keys, triangle + sine, dark, soft, tape-like |
-| 1 | String Ensemble | String Ensemble, detuned saws, slow swell, chorus |
-| 2 | Glass Bells | FM glass/bell, sine carriers, long shimmer tail |
-| 3 | FM Bells | FM bell, higher index, bell decay, delay |
-| 4 | Sub Pulse | Sub Bass, sine/triangle, strong sub, low cutoff |
+| 0 | Felt Piano | Pluck/Keys, triangle + sine, stereo companions, two-stage decay, hammer transient |
+| 1 | String Ensemble | String Ensemble, detuned saws + stereo companions, slow swell, chorus |
+| 2 | Glass Bells | FM glass/bell, sine carriers, coherent strike, index envelope, long shimmer tail |
+| 3 | FM Bells | FM bell, higher index, two-stage bell decay, delay |
+| 4 | Sub Pulse | Sub Bass, sine/triangle, 2nd/3rd harmonics, strong sub, low cutoff |
 | 5 | Brass Swell | Analog Poly, saw/pulse, rising attack, drive |
-| 6 | Choir Pad | Choir/Pad, hollow waves, breath noise, long release |
-| 7 | Plucked Harp | Pluck/Keys, triangle pluck, medium room |
+| 6 | Choir Pad | Choir/Pad, hollow waves, two moving vowel formants, breath noise, long release |
+| 7 | Plucked Harp | Pluck/Keys, triangle pluck, two-stage decay, medium room |
 | 8 | Breathy Flute | Analog Poly, hollow/sine, low-pass, noise, vibrato |
-| 9 | Cathedral Organ | Organ/Drone, hollow/square, full sustain, big reverb |
-| 10 | Supersaw | String Ensemble, supersaw stack, wide detune, chorus |
+| 9 | Cathedral Organ | Organ/Drone, drawbar partials (2nd–4th harmonics), full sustain, FDN reverb |
+| 10 | Supersaw | String Ensemble, stereo 7-saw supersaw, wide detune, chorus |
 | 11 | Noise Texture | Hybrid Texture, heavy noise, resonant BP/HP/notch |
-| 12 | Arp Pulse | Pluck/Keys, 25% pulse/square, short decay, delay |
-| 13 | Warm Bass | Sub Bass, triangle/saw, round filter, short release |
-| 14 | Drone | Organ/Drone, hollow/supersaw, very slow attack, huge space |
-| 15 | Hybrid Hit | Hybrid Texture, saw/square/noise, short decay, big tail |
+| 12 | Arp Pulse | Pluck/Keys, 25% pulse/square, short decay, hammer transient, delay |
+| 13 | Warm Bass | Sub Bass, triangle/saw, 2nd/3rd harmonics, round filter, short release |
+| 14 | Drone | Organ/Drone, hollow/supersaw, drawbars, very slow attack, huge space |
+| 15 | Hybrid Hit | Hybrid Texture, saw/square/noise, inharmonic metallic partial, short decay, big tail |
 
 The felt-piano-ready feel bends the same archetype differently: AWE opens its
 cutoff and reverb; DREAD detunes and darkens it; FURY adds drive; MIRTH shortens
@@ -123,7 +123,10 @@ the envelope and raises cutoff; REVERENCE stretches the release.
 | 39 | `PR_PENV` | 1 | Pitch envelope: hi nibble semitones (0..15), lo nibble time = 5 ms × 2^(n/4) |
 
 Bytes 36–39 were appended after the original 36-byte layout, so every
-parameter, macro, and record index is backward compatible.
+parameter, macro, and record index is backward compatible. The synthesis engine
+uses the same bytes: `PR_DETUNE` is applied symmetrically (osc1 half the
+detune below the note, osc2 half above), `PR_RELEASE` also sets the FDN reverb
+decay, and `PR_CUTOFF` also sets the reverb's high-frequency damping.
 
 ### Parameter mappings
 
@@ -152,9 +155,18 @@ few cents per voice.
 
 FM engines use `PR_WAVE2` to choose the modulator ratio from the inharmonic
 table `1.0, 1.5, 2.0, 2.76, 3.5, 4.0, 1.414, 0.5`, giving glassy or bell-like
-partials instead of only harmonic tones. String and choir engines add a detuned
-companion oscillator (0.78 main + 0.42 companion) when not using the supersaw
-stack.
+partials instead of only harmonic tones. FM carrier and modulator start in
+coherent phase, and the modulation index follows velocity and a decaying
+envelope for a clean strike. String and choir engines add a **stereo pair of
+detuned companions** around the note (0.78 main + 0.42 per side at ±0.70 ×
+detune) when not using the supersaw wave. Pluck/Keys adds a piano-like stereo
+companion pair (0.8 main + 0.32 per side at ±0.35 × detune), a two-stage
+decay, and a hammer transient; FM bells also use the two-stage decay. Choir/Pad
+mixes two moving vowel-formant resonators into the filter path. Organ/Drone
+adds drawbar partials at 2nd/3rd/4th harmonic (0.30/0.20/0.12); Sub Bass adds
+2nd/3rd harmonics (0.22/0.10); Hybrid Texture adds an inharmonic partial at
+2.76× (0.16). Per-engine loudness trims (`engine_trim`) keep the 16 textures
+at a matched level.
 
 ### Wave shapes
 
@@ -165,7 +177,7 @@ stack.
 | 2 | Saw (PolyBLEP) |
 | 3 | Square (PolyBLEP) |
 | 4 | 25 % pulse (PolyBLEP) |
-| 5 | Supersaw / saw stack (three oscillators) |
+| 5 | Stereo 7-saw supersaw (two mirrored 7-saw banks) |
 | 6 | Hollow: sine + 2nd harmonic |
 | 7 | Saw + square hybrid |
 
@@ -229,8 +241,11 @@ Key structures inside the generator:
 - `ADJECTIVES` / `NOUNS`: 64 entries each.
 - `ARCHETYPES`: 16 dicts with engine, wave, filter, envelope, LFO and FX settings.
 - `CAT_MODS`: per-feel deltas in parameter-byte units.
-- Scene variation is deterministic and bounded so every record is distinct while
-  staying inside the feel's musical envelope.
+- Scene variation is deterministic and coherent: `scene_character()` derives
+  correlated brightness, space, motion and weight axes from the feel and scene,
+  then adds only a ±1 micro-variation, so cues vary musically instead of jumping
+  randomly. `ARCHETYPES` and `CAT_MODS` were retuned with the engine's per-engine
+  loudness trims and stereo FX.
 
 The generator validates and fails loudly on:
 
@@ -254,7 +269,13 @@ unchanged; the checked-in `.s` files are the source of truth.
 - All 8 engines, 8 wave shapes (on both oscillators), 5 filter types, and 5 LFO
   shapes are used.
 - 4,096-preset DSP sweep at 1.5 s, C4, velocity 110: 0 silent patches, 0
-  clipped samples, average RMS −20.0 dBFS, no preset below −48 dBFS
-  (quietest −44.4 dBFS, loudest −8.4 dBFS). Tonal archetypes use low-pass
-  filters so fundamentals stay intact; band-pass, high-pass and notch filters
-  are reserved for noise textures and the notch variant of the drone.
+  samples at ±32767; RMS p5/median/p95 −22.09/−18.09/−12.83 dBFS, min/max
+  −23.94/−10.62 dBFS; peak max −0.50 dBFS. Feel medians span −18.9 to
+  −17.4 dBFS and texture medians span −21.8 to −13.5 dBFS. Tonal archetypes
+  use low-pass filters so fundamentals stay intact; band-pass, high-pass and
+  notch filters are reserved for noise textures and the notch variant of the
+  drone.
+- 31-preset `tools/quality_lab.py --sweep` (3 s each, all 16 feels): 31/31
+  pass; stereo correlation min 0.15 / median 0.50, gate-delta ratio max 1.21
+  (hard limit 2.5); 16-note chords on presets 0, 2937 and 4095 and a 9-note
+  chord on 1578 peak at −0.48 to −0.38 dBFS with 0 samples at ±32767.

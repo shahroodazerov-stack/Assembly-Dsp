@@ -5,7 +5,7 @@
 .intel_syntax noprefix
 .include "celluloid.inc"
 
-/* ---------------- voice record (160 bytes) ---------------- */
+/* ---------------- voice record (352 bytes) ---------------- */
 .equ V_ACTIVE,   0
 .equ V_GATE,     4
 .equ V_NOTE,     8
@@ -15,10 +15,10 @@
 .equ V_INC1,     24
 .equ V_INC2,     28
 .equ V_INC_SUB,  32
-.equ V_INC3,     36
-.equ V_INC4,     40
-.equ V_INC5,     44
-.equ V_INC6,     48
+.equ V_INC3,     36   /* companion / aux L */
+.equ V_INC4,     40   /* companion R */
+.equ V_INC5,     44   /* bass 2nd harmonic / metal partial */
+.equ V_INC6,     48   /* bass 3rd harmonic */
 .equ V_PH1,      52
 .equ V_PH2,      56
 .equ V_PH_SUB,   60
@@ -52,7 +52,24 @@
 .equ V_DRIFT_VAL,172
 .equ V_DRIFT_AMT,176
 .equ V_TENV,     180
-.equ V_SIZE,     192
+.equ V_NOISE2,   184
+.equ V_FILT_CUR, 188
+.equ V_FILT_STEP,192
+.equ V_PLUCK,    196
+.equ V_AUX_PH,   200
+.equ V_FORM_I1,  204
+.equ V_FORM_I2,  208
+.equ V_FORM_J1,  212
+.equ V_FORM_J2,  216
+.equ V_SS1_PH,   220   /* 7 floats: stereo supersaw bank 1 phases */
+.equ V_SS1_INC,  248   /* 7 floats */
+.equ V_SS2_PH,   276   /* 7 floats: stereo supersaw bank 2 phases */
+.equ V_SS2_INC,  304   /* 7 floats */
+.equ V_FORM2_I1, 332   /* second vowel formant state (L) */
+.equ V_FORM2_I2, 336
+.equ V_FORM2_J1, 340   /* second vowel formant state (R) */
+.equ V_FORM2_J2, 344
+.equ V_SIZE,     352
 
 /* ---------------- rodata constants ---------------- */
 .section .rodata
@@ -139,6 +156,7 @@ fc_020:     .float 0.20
 fc_026:     .float 0.26
 fc_028:     .float 0.28
 fc_030:     .float 0.30
+fc_032:     .float 0.32
 fc_034:     .float 0.34
 fc_036:     .float 0.36
 fc_042:     .float 0.42
@@ -167,9 +185,7 @@ fc_864:     .float 8.64
 fc_935:     .float 9.35
 fc_19000:   .float 19000.0
 fc_104:     .float 1.04
-fc_0041667: .float 0.0416666667
 fc_0020833: .float 0.0208333333
-fc_neg0020833: .float -0.0208333333
 fc_swidth:  .float 0.006
 fc_vel_pivot:   .float 0.62
 fc_vel_scale:   .float 1.8
@@ -199,12 +215,54 @@ fc_trans_4:     .float 0.10
 fc_trans_5:     .float 0.05
 fc_trans_6:     .float 0.06
 fc_trans_7:     .float 0.22
+fc_0625:    .float 0.0625
+fc_det_div: .float 0.0416666667
+fc_ss1:     .float 0.35
+fc_ss2:     .float 0.65
+fc_comp7:   .float 0.70
+fc_comp4:   .float 0.35
+fc_fm_env0: .float 0.12
+fc_fm_env1: .float 0.88
+fc_fm_vel0: .float 0.55
+fc_fm_vel1: .float 0.45
+fc_fm_phr:  .float 0.006
+fc_pluck_a: .float 0.42
+fc_pluck_b: .float 0.58
+fc_pluck_t: .float 2.5
+fc_pluck_min: .float 1.2
+fc_pluck_max: .float 8.0
+fc_vel_tr0: .float 0.30
+fc_vel_tr1: .float 0.70
+fc_form_g:  .float 0.0471588
+fc_form_k:  .float 0.32
+fc_form_gain: .float 0.80
+fc_form2_g: .float 0.0773843
+fc_form2_k: .float 0.42
+fc_form2_gain: .float 0.45
+fc_draw2:   .float 0.30
+fc_draw3:   .float 0.20
+fc_draw4:   .float 0.12
+fc_bass_h2: .float 0.22
+fc_bass_h3: .float 0.10
+fc_metal:   .float 0.16
+fc_metal_ratio: .float 2.76
 .align 16
 fm_ratios:      .float 1.0, 1.5, 2.0, 2.76, 3.5, 4.0, 1.41421356, 0.5
 
-/* supersaw phase/inc offsets for osc1 (0..2) and osc2 (3..5) */
-ss_ph_off:  .byte V_PH1, V_PH3, V_PH4, V_PH2, V_PH5, V_PH6
-ss_inc_off: .byte V_INC1, V_INC3, V_INC4, V_INC2, V_INC5, V_INC6
+/* stereo 7-saw supersaw pan gains (L, R) per detuned saw */
+.align 16
+ss_gain_l: .float 0.26, 0.185, 0.056, 0.145, 0.032, 0.112, 0.0
+ss_gain_r: .float 0.26, 0.056, 0.185, 0.032, 0.145, 0.0, 0.112
+/* per-engine loudness trims (calibrated) */
+engine_trim: .float 0.60, 0.62, 2.12, 0.78, 2.35, 0.49, 0.63, 1.35
+/* transient decay coefficient per engine */
+trans_coefs: .float 0.01, 0.01, 0.01, 0.01, 0.003, 0.005, 0.004, 0.0025
+/* voice phase fields randomised on note-on (word offsets, 0xFFFF terminator) */
+ph_rand_offsets:
+  .word V_PH1, V_PH2, V_PH3, V_PH4, V_PH5, V_PH6
+  .word V_SS1_PH, V_SS1_PH+4, V_SS1_PH+8, V_SS1_PH+12, V_SS1_PH+16, V_SS1_PH+20, V_SS1_PH+24
+  .word V_SS2_PH, V_SS2_PH+4, V_SS2_PH+8, V_SS2_PH+12, V_SS2_PH+16, V_SS2_PH+20, V_SS2_PH+24
+  .word 0xFFFF
 
 /* ---------------- bss state ---------------- */
 .section .bss
@@ -222,8 +280,7 @@ p_noise_gain: .zero 4
 p_ring_gain:  .zero 4
 p_fm_index:   .zero 4
 p_osc2_ratio: .zero 4
-p_stack_hi:   .zero 4
-p_stack_lo:   .zero 4
+p_osc1_ratio: .zero 4
 p_cutoff_hz:  .zero 4
 p_res_k:      .zero 4
 p_drive_gain: .zero 4
@@ -246,6 +303,11 @@ p_penv_coef:  .zero 4
 p_drift_amt:  .zero 4
 p_transient_gain: .zero 4
 p_trans_0:    .zero 4
+p_trans_coef: .zero 4
+p_det:        .zero 4
+p_comp_main:  .zero 4
+p_comp_side:  .zero 4
+p_pluck_coef: .zero 4
 rev_pre_w:    .zero 4
 rev_lp:       .zero 8
 dsp_tail:     .zero 4
@@ -254,7 +316,7 @@ dsp_rng:      .zero 4
 dsp_voices:   .zero 16*V_SIZE
 .align 16
 .globl mix_buf
-mix_buf:      .zero 2048          /* 256 frames stereo float: L at 0, R at 1024 */
+mix_buf:      .zero 2048          /* 256 frames stereo float: L at 0, R at MIX_BUF_R_OFFSET */
 .align 16
 dsp_zero_preset: .zero PRESET_SIZE
 
@@ -507,44 +569,47 @@ dsp_wave_eval:
   add rsp, 24
   ret
 
-/* supersaw: rdi=voice, esi=which(0/1), xmm0=vib -> xmm0 */
-dsp_supersaw:
-  sub rsp, 48
-  movss [rsp + 0], xmm0
-  mov [rsp + 8], rdi
-  lea eax, [rsi + rsi*2]
-  mov [rsp + 28], eax
-  mov dword ptr [rsp + 24], 0
-  mov dword ptr [rsp + 32], 0
-.Lss_loop:
-  mov rdx, [rsp + 8]
-  mov eax, [rsp + 28]
-  add eax, [rsp + 32]
-  lea r8, [rip + ss_ph_off]
-  movzx r9d, BYTE PTR [r8 + rax]
-  lea r8, [rip + ss_inc_off]
-  movzx r10d, BYTE PTR [r8 + rax]
-  movss xmm0, [rdx + r9]
-  movss xmm1, [rdx + r10]
-  mulss xmm1, [rsp + 0]
+/* stereo supersaw: rdi=voice, esi=bank(0/1), xmm0=pitch mult
+ * returns xmm0=L, xmm1=R.  Seven detuned PolyBLEP saws per bank. */
+dsp_supersaw2:
+  lea r8, [rdi + V_SS1_PH]
+  lea r9, [rdi + V_SS1_INC]
+  test esi, esi
+  jz .Lss2_go
+  lea r8, [rdi + V_SS2_PH]
+  lea r9, [rdi + V_SS2_INC]
+.Lss2_go:
+  lea r10, [rip + ss_gain_l]
+  lea r11, [rip + ss_gain_r]
+  movaps xmm8, xmm0
+  xorps xmm9, xmm9
+  xorps xmm10, xmm10
+  mov ecx, 7
+.Lss2_loop:
+  movss xmm0, [r8]
+  movss xmm1, [r9]
+  mulss xmm1, xmm8
   addss xmm0, xmm1
   ucomiss xmm0, [rip + fc_one]
-  jb .Lss_wrap
+  jb .Lss2_wrap
   subss xmm0, [rip + fc_one]
-.Lss_wrap:
-  movss [rdx + r9], xmm0
-  mov eax, 2
-  call dsp_wave_eval
-  addss xmm0, [rsp + 24]
-  movss [rsp + 24], xmm0
-  mov eax, [rsp + 32]
-  inc eax
-  mov [rsp + 32], eax
-  cmp eax, 3
-  jb .Lss_loop
-  movss xmm0, [rsp + 24]
-  mulss xmm0, [rip + fc_024]
-  add rsp, 48
+.Lss2_wrap:
+  movss [r8], xmm0
+  call dsp_wave_saw
+  movaps xmm1, xmm0
+  mulss xmm0, [r10]
+  addss xmm9, xmm0
+  movaps xmm0, xmm1
+  mulss xmm0, [r11]
+  addss xmm10, xmm0
+  add r8, 4
+  add r9, 4
+  add r10, 4
+  add r11, 4
+  dec ecx
+  jnz .Lss2_loop
+  movaps xmm0, xmm9
+  movaps xmm1, xmm10
   ret
 
 /* LFO value: eax=shape(0..3), xmm0=phase -> xmm0 */
@@ -744,6 +809,29 @@ dsp_drive:
 /* ================================================================== */
 /* Voice renderer: rdi=voice, esi=frames; accumulates into mix_buf.    */
 /* ================================================================== */
+.equ S_VIB,    0
+.equ S_ENV,    4
+.equ S_LFO,    8
+.equ S_FILT,   12
+.equ S_AMP,    16
+.equ S_O1L,    20
+.equ S_O1R,    24
+.equ S_O2L,    28
+.equ S_O2R,    32
+.equ S_PREL,   36
+.equ S_PRER,   40
+.equ S_FLTL,   44
+.equ S_FLTR,   48
+.equ S_CTRL,   52
+.equ S_PITCH,  56
+.equ S_TMP1,   60
+.equ S_TMP2,   64
+.equ S_TMP3,   68
+.equ S_TMP4,   72
+.equ S_PLUCK,  76
+.equ S_FORML,  80
+.equ S_FORMR,  84
+
 dsp_render_voice:
   push rbp
   mov rbp, rsp
@@ -752,13 +840,13 @@ dsp_render_voice:
   push r13
   push r14
   push r15
-  sub rsp, 72
+  sub rsp, 104
   mov r12, rdi
   mov r13d, esi
   lea r14, [rip + mix_buf]
-  lea r15, [rip + mix_buf + 1024]
+  lea r15, [rip + mix_buf + MIX_BUF_R_OFFSET]
   xor ebx, ebx
-  mov dword ptr [rsp + 52], 0
+  mov dword ptr [rsp + S_CTRL], 0
 .Lv_loop:
   /* -------- envelope -------- */
   movss xmm0, [r12 + V_ENV]
@@ -803,7 +891,7 @@ dsp_render_voice:
   jmp .Lv_done
 .Lenv_done:
   movss [r12 + V_ENV], xmm0
-  movss [rsp + 4], xmm0
+  movss [rsp + S_ENV], xmm0
   inc dword ptr [r12 + V_AGE]
 
   /* -------- LFO -------- */
@@ -835,12 +923,12 @@ dsp_render_voice:
 .Llfo_shload:
   movss xmm0, [r12 + V_LFO_SH]
 .Llfo_done:
-  movss [rsp + 8], xmm0
+  movss [rsp + S_LFO], xmm0
 
   /* vibrato multiplier */
   mulss xmm0, [rip + p_vib]
   addss xmm0, [rip + fc_one]
-  movss [rsp + 56], xmm0
+  movss [rsp + S_VIB], xmm0
 
   /* pitch envelope decay + slow analog drift (advanced every sample) */
   movss xmm0, [r12 + V_PENV_D]
@@ -871,252 +959,536 @@ dsp_render_voice:
   maxss xmm0, [rip + fc_zero]
   movss [r12 + V_FENV], xmm0
 
-  /* control-rate update (every 16 samples): pitch + filter factors */
-  mov eax, [rsp + 52]
+  /* pluck two-stage resonance decay (pianos and bells) */
+  movss xmm0, [rip + p_pluck_coef]
+  xorps xmm1, xmm1
+  ucomiss xmm0, xmm1
+  jbe .Lno_pluck
+  movss xmm1, [r12 + V_PLUCK]
+  movaps xmm2, xmm1
+  mulss xmm2, xmm0
+  subss xmm1, xmm2
+  maxss xmm1, [rip + fc_zero]
+  movss [r12 + V_PLUCK], xmm1
+  mulss xmm1, [rip + fc_pluck_b]
+  addss xmm1, [rip + fc_pluck_a]
+  movss [rsp + S_PLUCK], xmm1
+  jmp .Lpluck_done
+.Lno_pluck:
+  movss xmm0, [rip + fc_one]
+  movss [rsp + S_PLUCK], xmm0
+.Lpluck_done:
+
+  /* control-rate update (every 16 samples): pitch + filter target */
+  mov eax, [rsp + S_CTRL]
   test eax, eax
   jnz .Lctrl_skip
-  mov dword ptr [rsp + 52], 16
+  mov dword ptr [rsp + S_CTRL], 16
   movss xmm0, [r12 + V_PENV_D]
   addss xmm0, [rip + fc_one]
   movss xmm1, [r12 + V_DRIFT_VAL]
   mulss xmm1, [r12 + V_DRIFT_AMT]
   addss xmm0, xmm1
-  movss [rsp + 64], xmm0
+  movss [rsp + S_PITCH], xmm0
   movss xmm0, [r12 + V_FENV]
   mulss xmm0, [r12 + V_FENV_AMT]
   addss xmm0, [r12 + V_VEL_OCT]
-  movss xmm1, [rsp + 8]
+  movss xmm1, [rsp + S_LFO]
   mulss xmm1, [rip + p_lfo_flt]
   addss xmm0, xmm1
   maxss xmm0, [rip + fc_neg4]
   minss xmm0, [rip + fc_four]
   call dsp_exp2
-  movss [rsp + 12], xmm0
+  movss xmm1, [r12 + V_FILT_CUR]
+  movaps xmm2, xmm0
+  subss xmm2, xmm1
+  mulss xmm2, [rip + fc_0625]
+  movss [r12 + V_FILT_STEP], xmm2
   jmp .Lctrl_done
 .Lctrl_skip:
-  dec dword ptr [rsp + 52]
+  dec dword ptr [rsp + S_CTRL]
 .Lctrl_done:
-  movss xmm0, [rsp + 56]
-  mulss xmm0, [rsp + 64]
-  movss [rsp + 0], xmm0
+  /* per-sample linear interpolation of filter modulation (no zipper) */
+  movss xmm0, [r12 + V_FILT_CUR]
+  addss xmm0, [r12 + V_FILT_STEP]
+  movss [r12 + V_FILT_CUR], xmm0
+  movss [rsp + S_FILT], xmm0
+  /* total pitch multiplier */
+  movss xmm0, [rsp + S_VIB]
+  mulss xmm0, [rsp + S_PITCH]
+  movss [rsp + S_VIB], xmm0
 
   /* amp */
-  movss xmm0, [rsp + 4]
+  movss xmm0, [rsp + S_ENV]
   mulss xmm0, [r12 + V_VEL]
   mulss xmm0, [rip + p_voice_gain]
-  movss xmm1, [rsp + 8]
+  movss xmm1, [rsp + S_LFO]
   mulss xmm1, [rip + p_lfo_trem]
   movss xmm2, [rip + fc_one]
   subss xmm2, xmm1
   mulss xmm0, xmm2
-  movss [rsp + 16], xmm0
+  mulss xmm0, [rsp + S_PLUCK]
+  movss [rsp + S_AMP], xmm0
 
-  /* -------- osc1 -------- */
+  /* -------- osc1 fundamental phase (also drives drawbars / FM) -------- */
+  movss xmm0, [r12 + V_PH1]
+  movss xmm1, [r12 + V_INC1]
+  mulss xmm1, [rsp + S_VIB]
+  addss xmm0, xmm1
+  ucomiss xmm0, [rip + fc_one]
+  jb .Lph1_wrap
+  subss xmm0, [rip + fc_one]
+.Lph1_wrap:
+  movss [r12 + V_PH1], xmm0
+  movss xmm1, [r12 + V_INC1]
+  mulss xmm1, [rsp + S_VIB]
   mov eax, [rip + p_wave1]
   cmp eax, 5
   je .Losc1_ss
-  movss xmm0, [r12 + V_PH1]
-  movss xmm1, [r12 + V_INC1]
-  mulss xmm1, [rsp + 0]
-  addss xmm0, xmm1
-  ucomiss xmm0, [rip + fc_one]
-  jb .Losc1_wrap
-  subss xmm0, [rip + fc_one]
-.Losc1_wrap:
-  movss [r12 + V_PH1], xmm0
   call dsp_wave_eval
-  jmp .Losc1_done
+  movss [rsp + S_O1L], xmm0
+  movss [rsp + S_O1R], xmm0
+  jmp .Losc1_basic_done
 .Losc1_ss:
+  cmp dword ptr [rip + p_engine], 2
+  jne .Losc1_ss_real
+  mov eax, 2
+  movss xmm0, [r12 + V_PH1]
+  call dsp_wave_eval
+  movss [rsp + S_O1L], xmm0
+  movss [rsp + S_O1R], xmm0
+  jmp .Losc1_basic_done
+.Losc1_ss_real:
   mov rdi, r12
   xor esi, esi
-  movss xmm0, [rsp + 0]
-  call dsp_supersaw
-.Losc1_done:
-  /* string/choir engines: add a detuned companion voice for ensemble width */
+  movss xmm0, [rsp + S_VIB]
+  call dsp_supersaw2
+  movss [rsp + S_O1L], xmm0
+  movss [rsp + S_O1R], xmm1
+.Losc1_basic_done:
+
+  /* detuned stereo companion strings (engines 1/3/4, non-supersaw wave) */
   mov eax, [rip + p_engine]
   cmp eax, 1
-  je .Lens_chk
+  je .Lcomp_chk
   cmp eax, 3
-  jne .Losc1_store
-.Lens_chk:
-  mov eax, [rip + p_wave1]
-  cmp eax, 5
-  je .Losc1_store
-  movss [rsp + 48], xmm0
+  je .Lcomp_chk
+  cmp eax, 4
+  jne .Lcomp_done
+.Lcomp_chk:
+  cmp dword ptr [rip + p_wave1], 5
+  je .Lcomp_done
+  movss xmm0, [rsp + S_O1L]
+  mulss xmm0, [rip + p_comp_main]
+  movss [rsp + S_O1L], xmm0
+  movss xmm0, [rsp + S_O1R]
+  mulss xmm0, [rip + p_comp_main]
+  movss [rsp + S_O1R], xmm0
   movss xmm0, [r12 + V_PH3]
   movss xmm1, [r12 + V_INC3]
-  mulss xmm1, [rsp + 0]
+  mulss xmm1, [rsp + S_VIB]
   addss xmm0, xmm1
   ucomiss xmm0, [rip + fc_one]
-  jb .Lens_wrap
+  jb .LcompL_wrap
   subss xmm0, [rip + fc_one]
-.Lens_wrap:
+.LcompL_wrap:
   movss [r12 + V_PH3], xmm0
   mov eax, [rip + p_wave1]
   call dsp_wave_eval
-  mulss xmm0, [rip + fc_ens_comp]
-  movss xmm1, [rsp + 48]
-  mulss xmm1, [rip + fc_ens_main]
+  mulss xmm0, [rip + p_comp_side]
+  addss xmm0, [rsp + S_O1L]
+  movss [rsp + S_O1L], xmm0
+  movss xmm0, [r12 + V_PH4]
+  movss xmm1, [r12 + V_INC4]
+  mulss xmm1, [rsp + S_VIB]
   addss xmm0, xmm1
-.Losc1_store:
-  movss [rsp + 20], xmm0
+  ucomiss xmm0, [rip + fc_one]
+  jb .LcompR_wrap
+  subss xmm0, [rip + fc_one]
+.LcompR_wrap:
+  movss [r12 + V_PH4], xmm0
+  mov eax, [rip + p_wave1]
+  call dsp_wave_eval
+  mulss xmm0, [rip + p_comp_side]
+  addss xmm0, [rsp + S_O1R]
+  movss [rsp + S_O1R], xmm0
+.Lcomp_done:
+
+  /* organ drawbar partials (2nd, 3rd, 4th harmonics of osc1) */
+  cmp dword ptr [rip + p_engine], 6
+  jne .Ldraw_done
+  movss xmm3, [r12 + V_PH1]
+  movss [rsp + S_TMP1], xmm3
+  addss xmm3, xmm3
+  ucomiss xmm3, [rip + fc_one]
+  jb .Ldr2_w
+  subss xmm3, [rip + fc_one]
+.Ldr2_w:
+  movaps xmm0, xmm3
+  call dsp_sin_phase
+  mulss xmm0, [rip + fc_draw2]
+  movss [rsp + S_TMP2], xmm0
+  movss xmm0, [rsp + S_TMP1]
+  movaps xmm1, xmm0
+  addss xmm0, xmm0
+  addss xmm0, xmm1
+  ucomiss xmm0, [rip + fc_one]
+  jb .Ldr3_w
+  subss xmm0, [rip + fc_one]
+  ucomiss xmm0, [rip + fc_one]
+  jb .Ldr3_w
+  subss xmm0, [rip + fc_one]
+.Ldr3_w:
+  call dsp_sin_phase
+  mulss xmm0, [rip + fc_draw3]
+  addss xmm0, [rsp + S_TMP2]
+  movss [rsp + S_TMP2], xmm0
+  movss xmm0, [rsp + S_TMP1]
+  addss xmm0, xmm0
+  addss xmm0, xmm0
+  ucomiss xmm0, [rip + fc_one]
+  jb .Ldr4_w
+  subss xmm0, [rip + fc_one]
+  ucomiss xmm0, [rip + fc_one]
+  jb .Ldr4_w
+  subss xmm0, [rip + fc_one]
+  ucomiss xmm0, [rip + fc_one]
+  jb .Ldr4_w
+  subss xmm0, [rip + fc_one]
+.Ldr4_w:
+  call dsp_sin_phase
+  mulss xmm0, [rip + fc_draw4]
+  addss xmm0, [rsp + S_TMP2]
+  movss xmm1, [rsp + S_O1L]
+  addss xmm1, xmm0
+  movss [rsp + S_O1L], xmm1
+  movss xmm1, [rsp + S_O1R]
+  addss xmm1, xmm0
+  movss [rsp + S_O1R], xmm1
+.Ldraw_done:
+
+  /* sub-bass harmonic support (2nd + 3rd harmonic) */
+  cmp dword ptr [rip + p_engine], 5
+  jne .Lbass_done
+  movss xmm0, [r12 + V_PH5]
+  movss xmm1, [r12 + V_INC5]
+  mulss xmm1, [rsp + S_VIB]
+  addss xmm0, xmm1
+  ucomiss xmm0, [rip + fc_one]
+  jb .Lbh2_w
+  subss xmm0, [rip + fc_one]
+.Lbh2_w:
+  movss [r12 + V_PH5], xmm0
+  call dsp_sin_phase
+  mulss xmm0, [rip + fc_bass_h2]
+  movss [rsp + S_TMP1], xmm0
+  movss xmm0, [r12 + V_PH6]
+  movss xmm1, [r12 + V_INC6]
+  mulss xmm1, [rsp + S_VIB]
+  addss xmm0, xmm1
+  ucomiss xmm0, [rip + fc_one]
+  jb .Lbh3_w
+  subss xmm0, [rip + fc_one]
+.Lbh3_w:
+  movss [r12 + V_PH6], xmm0
+  call dsp_sin_phase
+  mulss xmm0, [rip + fc_bass_h3]
+  addss xmm0, [rsp + S_TMP1]
+  movss xmm1, [rsp + S_O1L]
+  addss xmm1, xmm0
+  movss [rsp + S_O1L], xmm1
+  movss xmm1, [rsp + S_O1R]
+  addss xmm1, xmm0
+  movss [rsp + S_O1R], xmm1
+.Lbass_done:
+  /* hybrid texture inharmonic metallic partial */
+  cmp dword ptr [rip + p_engine], 7
+  jne .Lmetal_done
+  movss xmm0, [r12 + V_PH5]
+  movss xmm1, [r12 + V_INC5]
+  mulss xmm1, [rsp + S_VIB]
+  addss xmm0, xmm1
+  ucomiss xmm0, [rip + fc_one]
+  jb .Lmtl_w
+  subss xmm0, [rip + fc_one]
+.Lmtl_w:
+  movss [r12 + V_PH5], xmm0
+  call dsp_sin_phase
+  mulss xmm0, [rip + fc_metal]
+  movss xmm1, [rsp + S_O1L]
+  addss xmm1, xmm0
+  movss [rsp + S_O1L], xmm1
+  movss xmm1, [rsp + S_O1R]
+  addss xmm1, xmm0
+  movss [rsp + S_O1R], xmm1
+.Lmetal_done:
 
   /* -------- osc2 -------- */
+  movss xmm0, [r12 + V_PH2]
+  movss xmm1, [r12 + V_INC2]
+  mulss xmm1, [rsp + S_VIB]
+  addss xmm0, xmm1
+  ucomiss xmm0, [rip + fc_one]
+  jb .Lph2_wrap
+  subss xmm0, [rip + fc_one]
+.Lph2_wrap:
+  movss [r12 + V_PH2], xmm0
+  movss xmm1, [r12 + V_INC2]
+  mulss xmm1, [rsp + S_VIB]
   mov eax, [rip + p_wave2]
   cmp eax, 5
   je .Losc2_ss
-  movss xmm0, [r12 + V_PH2]
-  movss xmm1, [r12 + V_INC2]
-  mulss xmm1, [rsp + 0]
-  addss xmm0, xmm1
-  ucomiss xmm0, [rip + fc_one]
-  jb .Losc2_wrap
-  subss xmm0, [rip + fc_one]
-.Losc2_wrap:
-  movss [r12 + V_PH2], xmm0
   call dsp_wave_eval
+  movss [rsp + S_O2L], xmm0
+  movss [rsp + S_O2R], xmm0
   jmp .Losc2_done
 .Losc2_ss:
+  cmp dword ptr [rip + p_engine], 2
+  jne .Losc2_ss_real
+  mov eax, 2
+  movss xmm0, [r12 + V_PH2]
+  call dsp_wave_eval
+  movss [rsp + S_O2L], xmm0
+  movss [rsp + S_O2R], xmm0
+  jmp .Losc2_done
+.Losc2_ss_real:
   mov rdi, r12
   mov esi, 1
-  movss xmm0, [rsp + 0]
-  call dsp_supersaw
+  movss xmm0, [rsp + S_VIB]
+  call dsp_supersaw2
+  movss [rsp + S_O2L], xmm0
+  movss [rsp + S_O2R], xmm1
 .Losc2_done:
-  movss [rsp + 24], xmm0
 
-  /* -------- FM glass engine -------- */
+  /* -------- FM glass/bell engine -------- */
   cmp dword ptr [rip + p_engine], 2
   jne .Lno_fm
-  movss xmm1, [rsp + 24]
-  mulss xmm1, [rip + p_fm_index]
-  movss xmm2, [rsp + 4]
-  mulss xmm2, [rip + fc_07]
-  addss xmm2, [rip + fc_03]
+  movss xmm2, [r12 + V_FENV]
+  mulss xmm2, [rip + fc_fm_env1]
+  addss xmm2, [rip + fc_fm_env0]
+  movss xmm3, [r12 + V_VEL]
+  mulss xmm3, [rip + fc_fm_vel1]
+  addss xmm3, [rip + fc_fm_vel0]
+  mulss xmm2, xmm3
+  mulss xmm2, [rip + p_fm_index]
+  movss xmm1, [rsp + S_O2L]
   mulss xmm1, xmm2
   movss xmm0, [r12 + V_PH1]
   addss xmm0, xmm1
-  xorps xmm2, xmm2
-  ucomiss xmm0, xmm2
-  jae .Lfm_pos
+.Lfm_wlo:
+  ucomiss xmm0, [rip + fc_zero]
+  jae .Lfm_whi
   addss xmm0, [rip + fc_one]
-  ucomiss xmm0, xmm2
-  jae .Lfm_pos
-  addss xmm0, [rip + fc_one]
-.Lfm_pos:
+  jmp .Lfm_wlo
+.Lfm_whi:
   ucomiss xmm0, [rip + fc_one]
-  jb .Lfm_wrapped
+  jb .Lfm_wdone
   subss xmm0, [rip + fc_one]
-  ucomiss xmm0, [rip + fc_one]
-  jb .Lfm_wrapped
-  subss xmm0, [rip + fc_one]
-.Lfm_wrapped:
+  jmp .Lfm_whi
+.Lfm_wdone:
+  movss [rsp + S_TMP1], xmm0
   movss xmm1, [r12 + V_INC1]
-  mulss xmm1, [rsp + 0]
+  mulss xmm1, [rsp + S_VIB]
   mov eax, [rip + p_wave1]
   call dsp_wave_eval
-  movss [rsp + 20], xmm0
-  mov dword ptr [rsp + 24], 0
+  movss [rsp + S_O1L], xmm0
+  movss xmm0, [rsp + S_TMP1]
+  addss xmm0, [rip + fc_fm_phr]
+  ucomiss xmm0, [rip + fc_one]
+  jb .Lfm_rwrap
+  subss xmm0, [rip + fc_one]
+.Lfm_rwrap:
+  movss xmm1, [r12 + V_INC1]
+  mulss xmm1, [rsp + S_VIB]
+  mov eax, [rip + p_wave1]
+  call dsp_wave_eval
+  movss [rsp + S_O1R], xmm0
+  mov dword ptr [rsp + S_O2L], 0
+  mov dword ptr [rsp + S_O2R], 0
 .Lno_fm:
-  movss xmm0, [rsp + 20]
+
+  /* -------- oscillator mix + ring modulation -------- */
+  movss xmm0, [rsp + S_O1L]
   mulss xmm0, [rip + p_osc1_gain]
-  movss xmm1, [rsp + 24]
+  movss xmm1, [rsp + S_O2L]
   mulss xmm1, [rip + p_osc2_gain]
   addss xmm0, xmm1
   movss xmm2, [rip + p_ring_gain]
   xorps xmm3, xmm3
   ucomiss xmm2, xmm3
-  jbe .Lno_ring
-  mulss xmm2, [rsp + 20]
-  mulss xmm2, [rsp + 24]
-  addss xmm0, xmm2
-.Lno_ring:
-  movss [rsp + 28], xmm0
-
-  /* -------- sub -------- */
-  movss xmm0, [rip + p_sub_gain]
+  jbe .Lno_ringL
+  movaps xmm3, xmm2
+  mulss xmm3, [rsp + S_O1L]
+  mulss xmm3, [rsp + S_O2L]
+  addss xmm0, xmm3
+.Lno_ringL:
+  movss [rsp + S_PREL], xmm0
+  movss xmm0, [rsp + S_O1R]
+  mulss xmm0, [rip + p_osc1_gain]
+  movss xmm1, [rsp + S_O2R]
+  mulss xmm1, [rip + p_osc2_gain]
+  addss xmm0, xmm1
+  movss xmm2, [rip + p_ring_gain]
   xorps xmm3, xmm3
-  ucomiss xmm0, xmm3
+  ucomiss xmm2, xmm3
+  jbe .Lno_ringR
+  movaps xmm3, xmm2
+  mulss xmm3, [rsp + S_O1R]
+  mulss xmm3, [rsp + S_O2R]
+  addss xmm0, xmm3
+.Lno_ringR:
+  movss [rsp + S_PRER], xmm0
+
+  /* -------- sub oscillator (mono centre) -------- */
+  movss xmm0, [rip + p_sub_gain]
+  xorps xmm1, xmm1
+  ucomiss xmm0, xmm1
   jbe .Lno_sub
   movss xmm0, [r12 + V_PH_SUB]
   movss xmm1, [r12 + V_INC_SUB]
-  mulss xmm1, [rsp + 0]
+  mulss xmm1, [rsp + S_VIB]
   addss xmm0, xmm1
   ucomiss xmm0, [rip + fc_one]
   jb .Lsub_wrap
   subss xmm0, [rip + fc_one]
 .Lsub_wrap:
   movss [r12 + V_PH_SUB], xmm0
-  xor eax, eax
-  call dsp_wave_eval
+  call dsp_sin_phase
   mulss xmm0, [rip + p_sub_gain]
-  addss xmm0, [rsp + 28]
-  movss [rsp + 28], xmm0
+  movss xmm1, [rsp + S_PREL]
+  addss xmm1, xmm0
+  movss [rsp + S_PREL], xmm1
+  movss xmm1, [rsp + S_PRER]
+  addss xmm1, xmm0
+  movss [rsp + S_PRER], xmm1
 .Lno_sub:
 
-  /* -------- noise + attack transient -------- */
+  /* -------- stereo noise + velocity-aware attack transient -------- */
   imul eax, [r12 + V_NOISE], 1664525
   add eax, 1013904223
   mov [r12 + V_NOISE], eax
   shr eax, 16
+  cvtsi2ss xmm0, eax
+  mulss xmm0, [rip + fc_rng_scale]
+  subss xmm0, [rip + fc_one]
+  imul eax, [r12 + V_NOISE2], 1664525
+  add eax, 1013904223
+  mov [r12 + V_NOISE2], eax
+  shr eax, 16
   cvtsi2ss xmm1, eax
   mulss xmm1, [rip + fc_rng_scale]
   subss xmm1, [rip + fc_one]
-  movaps xmm2, xmm1
+  movaps xmm2, xmm0
+  movaps xmm3, xmm1
+  mulss xmm0, [rip + p_noise_gain]
   mulss xmm1, [rip + p_noise_gain]
-  movss xmm3, [rip + p_transient_gain]
-  xorps xmm4, xmm4
-  ucomiss xmm3, xmm4
+  movss xmm4, [rip + p_transient_gain]
+  xorps xmm5, xmm5
+  ucomiss xmm4, xmm5
   jbe .Lno_trans
-  movss xmm4, [r12 + V_TENV]
-  movaps xmm5, xmm4
-  mulss xmm5, [rip + fc_tenv_coef]
-  subss xmm4, xmm5
-  movss [r12 + V_TENV], xmm4
+  movss xmm5, [r12 + V_TENV]
+  movaps xmm6, xmm5
+  mulss xmm6, [rip + p_trans_coef]
+  subss xmm5, xmm6
+  movss [r12 + V_TENV], xmm5
+  movss xmm6, [r12 + V_VEL]
+  mulss xmm6, [rip + fc_vel_tr1]
+  addss xmm6, [rip + fc_vel_tr0]
+  mulss xmm4, xmm6
+  mulss xmm4, xmm5
   mulss xmm2, xmm4
-  mulss xmm2, xmm3
-  addss xmm1, xmm2
+  mulss xmm3, xmm4
+  addss xmm0, xmm2
+  addss xmm1, xmm3
 .Lno_trans:
-  addss xmm1, [rsp + 28]
-  movss [rsp + 28], xmm1
-.Lno_noise:
+  addss xmm0, [rsp + S_PREL]
+  movss [rsp + S_PREL], xmm0
+  addss xmm1, [rsp + S_PRER]
+  movss [rsp + S_PRER], xmm1
 
-  /* -------- filter -------- */
+  /* -------- choir vowel formant (band-pass on pre-filter signal) -------- */
+  cmp dword ptr [rip + p_engine], 3
+  jne .Lno_formant
+  lea rdi, [r12 + V_FORM_I1]
+  mov esi, 2
+  movss xmm0, [rsp + S_PREL]
+  movss xmm1, [rip + fc_form_g]
+  movss xmm2, [rip + fc_form_k]
+  call dsp_svf
+  movss [rsp + S_FORML], xmm0
+  lea rdi, [r12 + V_FORM_J1]
+  mov esi, 2
+  movss xmm0, [rsp + S_PRER]
+  movss xmm1, [rip + fc_form_g]
+  movss xmm2, [rip + fc_form_k]
+  call dsp_svf
+  movss [rsp + S_FORMR], xmm0
+  lea rdi, [r12 + V_FORM2_I1]
+  mov esi, 2
+  movss xmm0, [rsp + S_PREL]
+  movss xmm1, [rip + fc_form2_g]
+  movss xmm2, [rip + fc_form2_k]
+  call dsp_svf
+  movss [rsp + S_TMP3], xmm0
+  lea rdi, [r12 + V_FORM2_J1]
+  mov esi, 2
+  movss xmm0, [rsp + S_PRER]
+  movss xmm1, [rip + fc_form2_g]
+  movss xmm2, [rip + fc_form2_k]
+  call dsp_svf
+  movss [rsp + S_TMP4], xmm0
+.Lno_formant:
+
+  /* -------- stereo TPT filters -------- */
   movss xmm1, [r12 + V_G_LEFT]
-  mulss xmm1, [rsp + 12]
+  mulss xmm1, [rsp + S_FILT]
   maxss xmm1, [rip + fc_0001]
   minss xmm1, [rip + fc_35]
-  movss [rsp + 32], xmm1
-  movss xmm1, [r12 + V_G_RIGHT]
-  mulss xmm1, [rsp + 12]
-  maxss xmm1, [rip + fc_0001]
-  minss xmm1, [rip + fc_35]
-  movss [rsp + 36], xmm1
   lea rdi, [r12 + V_F1_I1]
   mov esi, [rip + p_ftype]
-  movss xmm0, [rsp + 28]
-  movss xmm1, [rsp + 32]
+  movss xmm0, [rsp + S_PREL]
   movss xmm2, [rip + p_res_k]
   call dsp_svf
-  movss [rsp + 40], xmm0
+  movss [rsp + S_FLTL], xmm0
+  movss xmm1, [r12 + V_G_RIGHT]
+  addss xmm1, [rip + fc_swidth]
+  mulss xmm1, [rsp + S_FILT]
+  maxss xmm1, [rip + fc_0001]
+  minss xmm1, [rip + fc_35]
   lea rdi, [r12 + V_F2_I1]
   mov esi, [rip + p_ftype]
-  movss xmm0, [rip + fc_swidth]
-  mulss xmm0, [rsp + 12]
-  addss xmm0, [rsp + 36]
-  movss xmm1, xmm0
-  movss xmm0, [rsp + 28]
+  movss xmm0, [rsp + S_PRER]
   movss xmm2, [rip + p_res_k]
   call dsp_svf
-  movss [rsp + 44], xmm0
-  movss xmm0, [rsp + 40]
+  movss [rsp + S_FLTR], xmm0
+  cmp dword ptr [rip + p_engine], 3
+  jne .Lno_formix
+  movss xmm0, [rsp + S_FORML]
+  mulss xmm0, [rip + fc_form_gain]
+  addss xmm0, [rsp + S_FLTL]
+  movss xmm1, [rsp + S_TMP3]
+  mulss xmm1, [rip + fc_form2_gain]
+  addss xmm0, xmm1
+  movss [rsp + S_FLTL], xmm0
+  movss xmm0, [rsp + S_FORMR]
+  mulss xmm0, [rip + fc_form_gain]
+  addss xmm0, [rsp + S_FLTR]
+  movss xmm1, [rsp + S_TMP4]
+  mulss xmm1, [rip + fc_form2_gain]
+  addss xmm0, xmm1
+  movss [rsp + S_FLTR], xmm0
+.Lno_formix:
+
+  /* -------- drive + VCA + accumulate -------- */
+  movss xmm0, [rsp + S_FLTL]
   call dsp_drive
-  mulss xmm0, [rsp + 16]
+  mulss xmm0, [rsp + S_AMP]
   movss xmm1, [r14 + rbx*4]
   addss xmm1, xmm0
   movss [r14 + rbx*4], xmm1
-  movss xmm0, [rsp + 44]
+  movss xmm0, [rsp + S_FLTR]
   call dsp_drive
-  mulss xmm0, [rsp + 16]
+  mulss xmm0, [rsp + S_AMP]
   movss xmm1, [r15 + rbx*4]
   addss xmm1, xmm0
   movss [r15 + rbx*4], xmm1
@@ -1124,7 +1496,7 @@ dsp_render_voice:
   cmp ebx, r13d
   jb .Lv_loop
 .Lv_done:
-  add rsp, 72
+  add rsp, 104
   pop r15
   pop r14
   pop r13
@@ -1132,6 +1504,7 @@ dsp_render_voice:
   pop rbx
   pop rbp
   ret
+
 /* ================================================================== */
 /* Public API                                                          */
 /* ================================================================== */
@@ -1231,15 +1604,18 @@ dsp_note_on:
   jnz .Lon_p2
   test r11d, r11d
   jnz .Lon_pick
-  /* pass 3: oldest (max age) */
+  /* pass 3: quietest active voice (min envelope); ties keep lower index */
   mov r9, rcx
   mov r10d, 16
-  mov eax, -1
+  movss xmm1, [rip + fc_two]
+  mov r8, rcx
 .Lon_p3:
-  mov edx, [r9 + V_AGE]
-  cmp edx, eax
-  jle .Lon_p3n
-  mov eax, edx
+  cmp dword ptr [r9 + V_ACTIVE], 0
+  je .Lon_p3n
+  movss xmm2, [r9 + V_ENV]
+  ucomiss xmm2, xmm1
+  jae .Lon_p3n
+  movaps xmm1, xmm2
   mov r8, r9
 .Lon_p3n:
   add r9, V_SIZE
@@ -1260,6 +1636,11 @@ dsp_note_on:
   cvtsi2ss xmm0, r14d
   mulss xmm0, [rip + fc_inv127]
   movss [r12 + V_VEL], xmm0
+  movss xmm0, [rip + fc_one]
+  movss [r12 + V_FILT_CUR], xmm0
+  movss [r12 + V_PLUCK], xmm0
+  mov dword ptr [r12 + V_FILT_STEP], 0
+  mov dword ptr [r12 + V_AUX_PH], 0
   /* filter envelope, velocity brightness, pitch envelope, drift, transient */
   movss xmm0, [rip + fc_one]
   movss [r12 + V_FENV], xmm0
@@ -1285,42 +1666,57 @@ dsp_note_on:
   add eax, 1013904223
   mov [rip + dsp_rng], eax
   mov [r12 + V_DRIFT_ST], eax
-  /* seed noise rng from global */
+  /* seed noise rng from global (stereo pair) */
   mov eax, [rip + dsp_rng]
   imul eax, eax, 1664525
   add eax, 1013904223
   mov [rip + dsp_rng], eax
   or eax, 1
   mov [r12 + V_NOISE], eax
-  /* phases: pseudo-random offsets for richness */
   mov eax, [rip + dsp_rng]
-  shr eax, 8
-  mov ecx, eax
-  and ecx, 255
-  cvtsi2ss xmm0, ecx
+  imul eax, eax, 1664525
+  add eax, 1013904223
+  mov [rip + dsp_rng], eax
+  or eax, 1
+  mov [r12 + V_NOISE2], eax
+  /* phases: pseudo-random offsets for all oscillators + supersaw banks */
+  lea r8, [rip + ph_rand_offsets]
+.Lon_ph_loop:
+  movzx r9d, WORD PTR [r8]
+  cmp r9d, 0xFFFF
+  je .Lon_ph_done
+  mov eax, [rip + dsp_rng]
+  imul eax, eax, 1664525
+  add eax, 1013904223
+  mov [rip + dsp_rng], eax
+  shr eax, 16
+  and eax, 255
+  cvtsi2ss xmm0, eax
   mulss xmm0, [rip + fc_inv255]
-  movss [r12 + V_PH2], xmm0
-  mov ecx, eax
-  shr ecx, 8
-  and ecx, 255
-  cvtsi2ss xmm0, ecx
-  mulss xmm0, [rip + fc_inv255]
-  movss [r12 + V_PH3], xmm0
-  addss xmm0, [rip + fc_037]
-  ucomiss xmm0, [rip + fc_one]
-  jb .Lon_ph4
-  subss xmm0, [rip + fc_one]
-.Lon_ph4:
-  movss [r12 + V_PH4], xmm0
-  movss xmm0, [r12 + V_PH2]
-  mulss xmm0, [rip + fc_05]
-  movss [r12 + V_PH5], xmm0
-  addss xmm0, [rip + fc_041]
-  ucomiss xmm0, [rip + fc_one]
-  jb .Lon_ph6
-  subss xmm0, [rip + fc_one]
-.Lon_ph6:
-  movss [r12 + V_PH6], xmm0
+  movss [r12 + r9], xmm0
+  add r8, 2
+  jmp .Lon_ph_loop
+.Lon_ph_done:
+  mov dword ptr [r12 + V_PH_SUB], 0
+  mov eax, [rip + p_engine]
+  cmp eax, 2
+  jne .Lon_ph_nofm
+  /* FM: coherent carrier + modulator phase for a clean strike */
+  mov dword ptr [r12 + V_PH1], 0
+  mov dword ptr [r12 + V_PH2], 0
+  mov dword ptr [r12 + V_PH3], 0
+  jmp .Lon_ph_engine_done
+.Lon_ph_nofm:
+  cmp eax, 5
+  jne .Lon_ph_nobass
+  mov dword ptr [r12 + V_PH5], 0
+  mov dword ptr [r12 + V_PH6], 0
+  jmp .Lon_ph_engine_done
+.Lon_ph_nobass:
+  cmp eax, 7
+  jne .Lon_ph_engine_done
+  mov dword ptr [r12 + V_PH5], 0
+.Lon_ph_engine_done:
   /* pitch: 440 * 2^((note-69)/12) */
   mov eax, r13d
   sub eax, 69
@@ -1330,25 +1726,135 @@ dsp_note_on:
   mulss xmm0, [rip + fc_440]
   movss [r12 + V_FREQ], xmm0
   divss xmm0, [rip + fc_48000]
+  /* symmetric detune: osc1 = base*2^(-d/2), osc2 = base*2^(+d/2);
+     the FM carrier stays exactly at the note and uses osc2 as modulator */
+  movss [rsp + 0], xmm0
+  mov eax, [rip + p_engine]
+  cmp eax, 2
+  je .Lon_inc_fm
+  mulss xmm0, [rip + p_osc1_ratio]
+.Lon_inc_fm:
   movss [r12 + V_INC1], xmm0
-  movss xmm1, xmm0
+  movss xmm1, [rsp + 0]
   mulss xmm1, [rip + p_osc2_ratio]
   movss [r12 + V_INC2], xmm1
-  movaps xmm2, xmm0
+  movss xmm2, [rsp + 0]
   mulss xmm2, [rip + fc_05]
   movss [r12 + V_INC_SUB], xmm2
-  movaps xmm2, xmm0
-  mulss xmm2, [rip + p_stack_hi]
-  movss [r12 + V_INC3], xmm2
-  movaps xmm2, xmm0
-  mulss xmm2, [rip + p_stack_lo]
-  movss [r12 + V_INC4], xmm2
-  movaps xmm2, xmm1
-  mulss xmm2, [rip + p_stack_hi]
-  movss [r12 + V_INC5], xmm2
-  movaps xmm2, xmm1
-  mulss xmm2, [rip + p_stack_lo]
-  movss [r12 + V_INC6], xmm2
+  /* supersaw detune ratios: +-0.35, +-0.65, +1.0 of detune (xmm0=inc1, xmm1=inc2) */
+  movss xmm4, [rip + p_det]
+  movaps xmm5, xmm0
+  movaps xmm6, xmm1
+  movaps xmm0, xmm4
+  mulss xmm0, [rip + fc_ss1]
+  call dsp_exp2
+  movaps xmm7, xmm0
+  movaps xmm0, xmm4
+  mulss xmm0, [rip + fc_ss1]
+  xorps xmm0, [rip + sign_mask]
+  call dsp_exp2
+  movaps xmm8, xmm0
+  movaps xmm0, xmm4
+  mulss xmm0, [rip + fc_ss2]
+  call dsp_exp2
+  movaps xmm9, xmm0
+  movaps xmm0, xmm4
+  mulss xmm0, [rip + fc_ss2]
+  xorps xmm0, [rip + sign_mask]
+  call dsp_exp2
+  movaps xmm10, xmm0
+  movaps xmm0, xmm4
+  call dsp_exp2
+  movaps xmm11, xmm0
+  movaps xmm0, xmm4
+  xorps xmm0, [rip + sign_mask]
+  call dsp_exp2
+  movaps xmm12, xmm0
+  /* bank 1 */
+  movss [r12 + V_SS1_INC + 0], xmm5
+  movaps xmm0, xmm5
+  mulss xmm0, xmm7
+  movss [r12 + V_SS1_INC + 4], xmm0
+  movaps xmm0, xmm5
+  mulss xmm0, xmm8
+  movss [r12 + V_SS1_INC + 8], xmm0
+  movaps xmm0, xmm5
+  mulss xmm0, xmm9
+  movss [r12 + V_SS1_INC + 12], xmm0
+  movaps xmm0, xmm5
+  mulss xmm0, xmm10
+  movss [r12 + V_SS1_INC + 16], xmm0
+  movaps xmm0, xmm5
+  mulss xmm0, xmm11
+  movss [r12 + V_SS1_INC + 20], xmm0
+  movaps xmm0, xmm5
+  mulss xmm0, xmm12
+  movss [r12 + V_SS1_INC + 24], xmm0
+  /* bank 2 */
+  movss [r12 + V_SS2_INC + 0], xmm6
+  movaps xmm0, xmm6
+  mulss xmm0, xmm7
+  movss [r12 + V_SS2_INC + 4], xmm0
+  movaps xmm0, xmm6
+  mulss xmm0, xmm8
+  movss [r12 + V_SS2_INC + 8], xmm0
+  movaps xmm0, xmm6
+  mulss xmm0, xmm9
+  movss [r12 + V_SS2_INC + 12], xmm0
+  movaps xmm0, xmm6
+  mulss xmm0, xmm10
+  movss [r12 + V_SS2_INC + 16], xmm0
+  movaps xmm0, xmm6
+  mulss xmm0, xmm11
+  movss [r12 + V_SS2_INC + 20], xmm0
+  movaps xmm0, xmm6
+  mulss xmm0, xmm12
+  movss [r12 + V_SS2_INC + 24], xmm0
+  /* companion strings: +-comp * detune */
+  mov eax, [rip + p_engine]
+  movss xmm0, [rip + fc_comp7]
+  cmp eax, 4
+  jne .Lon_cd1
+  movss xmm0, [rip + fc_comp4]
+.Lon_cd1:
+  mulss xmm0, xmm4
+  call dsp_exp2
+  movaps xmm7, xmm0
+  mov eax, [rip + p_engine]
+  movss xmm0, [rip + fc_comp7]
+  cmp eax, 4
+  jne .Lon_cd2
+  movss xmm0, [rip + fc_comp4]
+.Lon_cd2:
+  mulss xmm0, xmm4
+  xorps xmm0, [rip + sign_mask]
+  call dsp_exp2
+  movaps xmm8, xmm0
+  movss xmm0, [rsp + 0]
+  mulss xmm0, xmm7
+  movss [r12 + V_INC3], xmm0
+  movss xmm0, [rsp + 0]
+  mulss xmm0, xmm8
+  movss [r12 + V_INC4], xmm0
+  /* engine-specific harmonic partials */
+  mov eax, [rip + p_engine]
+  cmp eax, 5
+  jne .Lon_inc_h
+  movaps xmm0, xmm5
+  addss xmm0, xmm0
+  movss [r12 + V_INC5], xmm0
+  movaps xmm0, xmm5
+  addss xmm0, xmm0
+  addss xmm0, xmm5
+  movss [r12 + V_INC6], xmm0
+  jmp .Lon_inc_done
+.Lon_inc_h:
+  cmp eax, 7
+  jne .Lon_inc_done
+  movaps xmm0, xmm5
+  mulss xmm0, [rip + fc_metal_ratio]
+  movss [r12 + V_INC5], xmm0
+.Lon_inc_done:
   /* filter cutoff with 30% key tracking */
   mov eax, r13d
   sub eax, 60
@@ -1735,11 +2241,16 @@ dsp_init:
   movss [rip + p_ring_gain], xmm0
 .Lini_edone:
 
-  /* detune ratios */
+  /* detune ratios: symmetric +/- half-detune around the note */
   movaps xmm0, xmm15
-  mulss xmm0, [rip + fc_0041667]
+  mulss xmm0, [rip + fc_0020833]
   call dsp_exp2
   movss [rip + p_osc2_ratio], xmm0
+  movaps xmm0, xmm15
+  mulss xmm0, [rip + fc_0020833]
+  xorps xmm0, [rip + sign_mask]
+  call dsp_exp2
+  movss [rip + p_osc1_ratio], xmm0
   /* FM engine: use inharmonic modulator ratios selected by wave2 */
   mov eax, [rip + p_engine]
   cmp eax, 2
@@ -1748,16 +2259,9 @@ dsp_init:
   lea rcx, [rip + fm_ratios]
   movss xmm0, [rcx + rax*4]
   movss [rip + p_osc2_ratio], xmm0
+  movss xmm0, [rip + fc_one]
+  movss [rip + p_osc1_ratio], xmm0
 .Lini_ratio_ok:
-  movaps xmm0, xmm15
-  mulss xmm0, [rip + fc_0020833]
-  call dsp_exp2
-  movss [rip + p_stack_hi], xmm0
-  movaps xmm0, xmm15
-  mulss xmm0, [rip + fc_neg0020833]
-  call dsp_exp2
-  movss [rip + p_stack_lo], xmm0
-
   /* cutoff */
   movzx eax, BYTE PTR [r12 + PR_CUTOFF]
   cvtsi2ss xmm0, eax
@@ -1889,8 +2393,60 @@ dsp_init:
   /* effect state + FX mix parameters */
   mov rdi, r12
   call dsp_fx_init
+  /* per-engine loudness trim */
+  mov eax, [rip + p_engine]
+  lea rcx, [rip + engine_trim]
   movss xmm0, [rip + fc_052]
+  mulss xmm0, [rcx + rax*4]
   movss [rip + p_voice_gain], xmm0
+  /* detune in octaves (cents / 1200) */
+  movzx eax, BYTE PTR [r12 + PR_DETUNE]
+  cvtsi2ss xmm0, eax
+  mulss xmm0, [rip + fc_inv255]
+  mulss xmm0, [rip + fc_det_div]
+  movss [rip + p_det], xmm0
+  /* ensemble / piano companion mix weights */
+  movss xmm0, [rip + fc_ens_main]
+  movss [rip + p_comp_main], xmm0
+  movss xmm0, [rip + fc_ens_comp]
+  movss [rip + p_comp_side], xmm0
+  mov eax, [rip + p_engine]
+  cmp eax, 4
+  jne .Lini_comp_ok
+  movss xmm0, [rip + fc_08]
+  movss [rip + p_comp_main], xmm0
+  movss xmm0, [rip + fc_032]
+  movss [rip + p_comp_side], xmm0
+.Lini_comp_ok:
+  /* transient decay coefficient by engine */
+  mov eax, [rip + p_engine]
+  lea rcx, [rip + trans_coefs]
+  movss xmm0, [rcx + rax*4]
+  movss [rip + p_trans_coef], xmm0
+  /* two-stage pluck/bell decay coefficient */
+  mov dword ptr [rip + p_pluck_coef], 0
+  mov eax, [rip + p_engine]
+  cmp eax, 2
+  je .Lini_pluck
+  cmp eax, 4
+  jne .Lini_pluck_done
+.Lini_pluck:
+  movzx eax, BYTE PTR [r12 + PR_DECAY]
+  cvtsi2ss xmm0, eax
+  mulss xmm0, [rip + fc_inv255]
+  movaps xmm1, xmm0
+  mulss xmm1, xmm0
+  mulss xmm1, [rip + fc_6]
+  addss xmm1, [rip + fc_dectime]
+  mulss xmm1, [rip + fc_pluck_t]
+  maxss xmm1, [rip + fc_pluck_min]
+  minss xmm1, [rip + fc_pluck_max]
+  mulss xmm1, [rip + fc_48000]
+  addss xmm1, [rip + fc_5]
+  movss xmm0, [rip + fc_5]
+  divss xmm0, xmm1
+  movss [rip + p_pluck_coef], xmm0
+.Lini_pluck_done:
 
   /* filter envelope depth (0..3 octaves) */
   movzx eax, BYTE PTR [r12 + PR_FENV_AMT]

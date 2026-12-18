@@ -10,9 +10,16 @@
 #   KEEP=1                  keep the temporary output directory
 #
 # The suite builds the binary, checks CLI commands, validates all 4096 preset
-# listings, renders 17 WAVs across all 16 feels and inspects them, renders 3 UI
-# screenshots and checks their BMP headers, runs a benchmark, and runs the X11
-# smoke test when Xvfb/xdotool are available.  Exit 0 only if every stage passes.
+# listings, renders 17 WAVs across all 16 feels and inspects them, runs
+# audio-quality guards (tools/quality_lab.py: analyzer selftest, render
+# determinism, tuning/pitch accuracy, click-free note-off, tonal purity), renders
+# 3 UI screenshots and checks their BMP headers, runs a benchmark, and runs the
+# X11 smoke test when Xvfb/xdotool are available.  Exit 0 only if every stage
+# passes.
+#
+# Quality thresholds can be overridden from the environment:
+#   QLAB_MAX_GATE_CLICK=2.5  QLAB_MIN_RMS=-50  QLAB_PITCH_CENTS=15
+#   QLAB_MIN_HARMONIC=0.80   QLAB_JOBS=4
 
 set -u -o pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -201,6 +208,70 @@ if [ "${#WAVS[@]}" -gt 0 ]; then
     else
         fail "audio diversity too low: only $unique_hashes unique WAVs out of ${#WAVS[@]}"
     fi
+fi
+
+# ---------------------------------------------------------------------------
+section "audio quality guards (tools/quality_lab.py)"
+QLAB_MAX_GATE_CLICK="${QLAB_MAX_GATE_CLICK:-2.5}"
+QLAB_MIN_RMS="${QLAB_MIN_RMS:--50}"
+QLAB_PITCH_CENTS="${QLAB_PITCH_CENTS:-15}"
+QLAB_MIN_HARMONIC="${QLAB_MIN_HARMONIC:-0.80}"
+QLAB_JOBS="${QLAB_JOBS:-4}"
+
+# The analyzer itself is checked against synthetic known-good / known-bad WAVs.
+if python3 tools/quality_lab.py --selftest >"$OUT/qlab_selftest.txt" 2>&1; then
+    pass "quality_lab analyzer selftest ($(grep -m1 '^SELFTEST' "$OUT/qlab_selftest.txt" | tr -s ' '))"
+else
+    fail "quality_lab analyzer selftest failed"
+    sed -n '1,30p' "$OUT/qlab_selftest.txt" | sed 's/^/      /'
+fi
+
+# Rendering must be deterministic: two identical invocations -> identical bytes.
+if "$BIN" --render "$OUT/determinism_a.wav" --preset 741 --note 55 --duration 2.0 >"$OUT/det_a.log" 2>&1 \
+   && "$BIN" --render "$OUT/determinism_b.wav" --preset 741 --note 55 --duration 2.0 >"$OUT/det_b.log" 2>&1 \
+   && [ -s "$OUT/determinism_a.wav" ] && [ -s "$OUT/determinism_b.wav" ]; then
+    if cmp -s "$OUT/determinism_a.wav" "$OUT/determinism_b.wav"; then
+        pass "render determinism: two renders of preset 741 are byte-identical"
+    else
+        fail "render determinism: two renders of preset 741 differ"
+    fi
+else
+    fail "render determinism: could not render preset 741 twice"
+    sed -n '1,6p' "$OUT/det_a.log" | sed 's/^/      /'
+fi
+
+# Tuning guard on two clear tonal cues already rendered above (C4 and A4).
+pitch_guard() { # name, wav, note
+    local name="$1" wav="$2" note="$3"
+    if [ ! -s "$wav" ]; then
+        fail "$name: WAV missing"
+        return
+    fi
+    if python3 tools/quality_lab.py "$wav" --note "$note" --max-pitch-cents "$QLAB_PITCH_CENTS" \
+            --max-gate-click "$QLAB_MAX_GATE_CLICK" --min-harmonic-ratio "$QLAB_MIN_HARMONIC" \
+            --min-rms -45 >"$OUT/qlab_${note}.txt" 2>&1; then
+        pass "$name -> $(grep -m1 'pitch:' "$OUT/qlab_${note}.txt" | sed 's/^ *//')  $(grep -m1 'spectrum:' "$OUT/qlab_${note}.txt" | sed 's/^ *spectrum: //;s/  .*//')"
+    else
+        fail "$name"
+        sed -n '1,14p' "$OUT/qlab_${note}.txt" | sed 's/^/      /'
+    fi
+}
+pitch_guard "pitch/tuning guard C4 (preset 0, felt piano)" "$OUT/cue_0.wav" 60
+pitch_guard "pitch/tuning guard A4 (preset 2192, note 69)" "$OUT/cue_2192.wav" 69
+
+# Click / loudness / clip sanity across every rendered cue (parallel batch).
+if [ "${#WAVS[@]}" -gt 0 ]; then
+    if python3 tools/quality_lab.py --batch "${WAVS[@]}" --jobs "$QLAB_JOBS" \
+            --max-gate-click "$QLAB_MAX_GATE_CLICK" --min-rms "$QLAB_MIN_RMS" \
+            >"$OUT/qlab_batch.txt" 2>&1; then
+        pass "cue quality batch: $(grep -m1 '^BATCH' "$OUT/qlab_batch.txt" | tr -s ' ')"
+    else
+        fail "cue quality batch reported failures"
+        grep -E '^FAIL|FAIL  ' "$OUT/qlab_batch.txt" | head -20 | sed 's/^/      /'
+        tail -n 3 "$OUT/qlab_batch.txt" | sed 's/^/      /'
+    fi
+else
+    fail "cue quality batch: no rendered WAVs available"
 fi
 
 # ---------------------------------------------------------------------------

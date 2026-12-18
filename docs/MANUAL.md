@@ -13,12 +13,12 @@ Build requirements: GNU `as`, GNU `ld`, `make`, and Linux x86-64. The default
 Makefile recipe is simply:
 
 ```bash
-as --64 -Iinclude -o build/<name>.o src/<name>.s     # for 9 modules
+as --64 -Iinclude -o build/<name>.o src/<name>.s     # for 10 modules
 ld -z noexecstack --build-id=none -s -o build/celluloid86 build/*.o
 ```
 
 No C compiler, libc headers, Python, fonts, or network access are needed.
-`build/celluloid86` is a 381,696-byte static stripped ELF with no dynamic
+`build/celluloid86` is a 386,384-byte static stripped ELF with no dynamic
 section.
 
 To install manually:
@@ -107,7 +107,8 @@ celluloid86 --shot FILE.bmp [--preset N | --category C --track T]
 celluloid86 --list [--category C] [--limit N]
 celluloid86 --show N
 celluloid86 --render FILE.wav [--preset N | --category C --track T]
-            [--note N] [--velocity V] [--duration SEC] [--gate-ms MS]
+            [--note N | --notes LIST] [--strum-ms MS] [--velocity V]
+            [--duration SEC] [--gate-ms MS]
 celluloid86 --bench [--preset N] [--seconds S]
 celluloid86 --version | --help
 ```
@@ -124,6 +125,8 @@ numbers print an error to stderr and exit with status **2**.
 | `--category C` | 0..15 | – | Selects a feel; with `--track`, sets cue `C*256 + T` |
 | `--track T` | 0..255 | – | Requires `--category`; overrides `--preset` |
 | `--note N` | 0..127 | 60 (C4) | MIDI note for render/bench/shot; default bench note is 60 |
+| `--notes LIST` | 1..16 notes, each 0..127 | – | Comma-separated chord notes for `--render`; overrides `--note`; pitches must be distinct |
+| `--strum-ms MS` | 0..1000 | 0 | Delay between note onsets in ms; requires `--notes`; each note releases `gate-ms` after its own onset, and the final onset + gate must finish inside `--duration` |
 | `--velocity V` | 1..127 | 110 | Render velocity |
 | `--duration SEC` | 0.05..60 s | 6.0 | Render length; decimals accepted (`8`, `8.5`, `0.250`) |
 | `--gate-ms MS` | 1..duration | 70 % of duration | Note-off time within the render |
@@ -165,9 +168,16 @@ Scene:   Planting saplings along the street that burned last summer — brass sw
 
 ### `--render FILE.wav`
 
-Renders one note through the full synth engine to a 48 kHz, stereo, 16-bit PCM
-WAV with a standard 44-byte RIFF/WAVE header. The note is held until `gate_ms`
-(default 70 % of duration) and then released into the FX tail.
+Renders a note or chord through the full synth engine to a 48 kHz, stereo,
+16-bit PCM WAV with a standard 44-byte RIFF/WAVE header. The note is held until
+`gate_ms` (default 70 % of duration) and then released into the FX tail.
+`--notes LIST` takes 1–16 comma-separated MIDI notes (0..127) and renders them
+as a chord, overriding `--note`. `--strum-ms MS` delays each note onset by
+`index × MS`; every note still releases `gate_ms` after its own onset, and the
+total WAV length stays `duration`. Pitches must be distinct (note-off is matched
+by MIDI note), `--strum-ms` requires `--notes`, and the final onset plus
+`--gate-ms` must finish inside `--duration`; otherwise the CLI prints an error
+and exits with status 2, so notes are never dropped or hard-cut.
 
 ```bash
 # AWE felt piano in C4 for 8 seconds
@@ -180,10 +190,18 @@ WAV with a standard 44-byte RIFF/WAVE header. The note is held until `gate_ms`
 # Short 1.2 s hit with gate at 0.4 s
 ./build/celluloid86 --render hit.wav --preset 4095 --note 48 \
   --duration 1.2 --gate-ms 400
+
+# 16-note chord and a strummed triad
+./build/celluloid86 --render chord.wav --preset 4095 --duration 8 \
+  --notes 36,40,43,45,48,52,55,57,60,64,67,69,72,76,79,84
+./build/celluloid86 --render strum.wav --preset 0 --duration 8 \
+  --notes 60,64,67 --strum-ms 90
 ```
 
 A confirmation line with frames and path is printed to stdout. The renderer
-streams 2048-frame blocks, so file size does not affect RAM use.
+streams 2048-frame blocks, so file size does not affect RAM use. Output is
+limited, soft-knee clipped and TPDF-dithered deterministically before 16-bit
+conversion.
 
 ### `--shot FILE.bmp`
 
@@ -215,9 +233,9 @@ Output example:
 CELLULOID 86 benchmark
 preset: 173
 frames: 240000 (5 s at 48 kHz)
-wall:   29.490 ms
-speed:  169.54x realtime
-maxrss: 352 kB
+wall:   52.651 ms
+speed:  94.96x realtime
+maxrss: 384 kB
 ```
 
 `maxrss` is the process's `VmHWM` peak resident set from `/proc/self/status`
@@ -246,7 +264,9 @@ complete usage summary shown in section 3.
 | Data size | `frames × 4` |
 | Total frames | `duration_ms × 48` |
 
-The generated WAV always has exact sizes; `tools/verify_wav.py` checks the RIFF
+The generated WAV always has exact sizes. The master bus runs a stereo limiter,
+soft-knee clipper and deterministic TPDF dither (seeded from the preset name
+id) before signed 16-bit conversion. `tools/verify_wav.py` checks the RIFF
 chunk lengths, format, peak, RMS, DC, stereo correlation, clipping, silence,
 centroid, and tail decay.
 
@@ -290,6 +310,6 @@ done
 # Check that the 16-feel tour differs in content
 sha256sum feel_*.wav | awk '{print $1}' | sort -u | wc -l
 
-# Regenerate the docs reel and screenshots (after installing Pillow)
+# Regenerate the docs reel and screenshots (Python 3 standard library only)
 make docs-assets
 ```
