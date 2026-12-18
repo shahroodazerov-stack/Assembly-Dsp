@@ -1,0 +1,342 @@
+#!/usr/bin/env bash
+# x11_smoke.sh — drive the real CELLULOID 86 X11 UI under Xvfb with xdotool.
+#
+# Environment overrides:
+#   BIN=build/celluloid86
+#   XVFB_BIN=Xvfb            XDOTOOL_BIN=xdotool
+#   XVFB_DISPLAY=:97         (a free display is chosen automatically)
+#   XKB_DIR=/path/to/xkb     (passed as -xkbdir when set)
+#   XVFB_LD_LIBRARY_PATH=... (used for Xvfb and xdotool only)
+#   CLICK_COORDS="x,y x,y"   (optional override for the mouse-click check)
+#   KEEP=1                   (keep the temporary directory for inspection)
+#
+# Exits 0 with "SKIP" when Xvfb or xdotool is unavailable; exits 1 on failure.
+
+set -u -o pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 1
+
+BIN="${BIN:-build/celluloid86}"
+XVFB_BIN="${XVFB_BIN:-Xvfb}"
+XDOTOOL_BIN="${XDOTOOL_BIN:-xdotool}"
+XVFB_DISPLAY="${XVFB_DISPLAY:-:97}"
+XKB_DIR="${XKB_DIR:-}"
+XVFB_LD_LIBRARY_PATH="${XVFB_LD_LIBRARY_PATH:-}"
+MOCK_APLAY="$ROOT/tests/mock_aplay.sh"
+KEEP="${KEEP:-0}"
+
+find_tool() {
+    local t="$1"
+    if [[ "$t" == */* ]]; then
+        [ -x "$t" ] && printf '%s' "$t"
+    else
+        command -v "$t" 2>/dev/null
+    fi
+}
+
+XVFB_REAL="$(find_tool "$XVFB_BIN")"
+XDO_REAL="$(find_tool "$XDOTOOL_BIN")"
+
+if [ -z "$XVFB_REAL" ] || [ -z "$XDO_REAL" ]; then
+    echo "SKIP  x11 smoke: Xvfb or xdotool not found (set XVFB_BIN / XDOTOOL_BIN to enable)"
+    exit 0
+fi
+if [ ! -x "$BIN" ]; then
+    echo "FAIL  x11 smoke: binary not found or not executable: $BIN"
+    exit 1
+fi
+if [ ! -x "$MOCK_APLAY" ]; then
+    chmod +x "$MOCK_APLAY" 2>/dev/null || true
+    if [ ! -x "$MOCK_APLAY" ]; then
+        echo "FAIL  x11 smoke: mock aplay not executable: $MOCK_APLAY"
+        exit 1
+    fi
+fi
+
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/celluloid_x11.XXXXXX")" || exit 1
+XVFB_PID=""
+APP_PID=""
+PASS=0
+FAIL=0
+DISP=""
+
+pass() { PASS=$((PASS + 1)); echo "PASS  $1"; }
+fail() { FAIL=$((FAIL + 1)); echo "FAIL  $1"; }
+
+cleanup() {
+    if [ -n "$APP_PID" ] && kill -0 "$APP_PID" 2>/dev/null; then
+        kill -TERM "$APP_PID" 2>/dev/null || true
+        sleep 0.2
+        kill -KILL "$APP_PID" 2>/dev/null || true
+        wait "$APP_PID" 2>/dev/null || true
+    fi
+    if [ -n "$XVFB_PID" ] && kill -0 "$XVFB_PID" 2>/dev/null; then
+        kill -TERM "$XVFB_PID" 2>/dev/null || true
+        sleep 0.2
+        kill -KILL "$XVFB_PID" 2>/dev/null || true
+        wait "$XVFB_PID" 2>/dev/null || true
+    fi
+    if [ "$KEEP" = "1" ]; then
+        echo "      kept: $OUT"
+    else
+        rm -rf "$OUT"
+    fi
+}
+trap cleanup EXIT INT TERM
+
+# Choose a free display number starting at XVFB_DISPLAY.
+num="${XVFB_DISPLAY#:}"
+num="${num%%.*}"
+case "$num" in ''|*[!0-9]*) num=97 ;; esac
+tries=0
+while [ -e "/tmp/.X11-unix/X$num" ] && [ "$tries" -lt 20 ]; do
+    num=$((num + 1))
+    tries=$((tries + 1))
+done
+DISP=":$num"
+
+xdo() {
+    if [ -n "$XVFB_LD_LIBRARY_PATH" ]; then
+        env LD_LIBRARY_PATH="$XVFB_LD_LIBRARY_PATH" DISPLAY="$DISP" "$XDO_REAL" "$@"
+    else
+        DISPLAY="$DISP" "$XDO_REAL" "$@"
+    fi
+}
+
+# --- start Xvfb -----------------------------------------------------------
+XVFB_ARGS=("$DISP" -screen 0 1280x800x24 -nolisten tcp)
+[ -n "$XKB_DIR" ] && XVFB_ARGS+=(-xkbdir "$XKB_DIR")
+if [ -n "$XVFB_LD_LIBRARY_PATH" ]; then
+    env LD_LIBRARY_PATH="$XVFB_LD_LIBRARY_PATH" "$XVFB_REAL" "${XVFB_ARGS[@]}" >"$OUT/xvfb.log" 2>&1 &
+else
+    "$XVFB_REAL" "${XVFB_ARGS[@]}" >"$OUT/xvfb.log" 2>&1 &
+fi
+XVFB_PID=$!
+
+ready=0
+for _ in $(seq 1 60); do
+    if ! kill -0 "$XVFB_PID" 2>/dev/null; then
+        break
+    fi
+    if xdo getdisplaygeometry >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
+    sleep 0.1
+done
+if [ "$ready" -ne 1 ]; then
+    fail "Xvfb did not start on $DISP"
+    echo "      --- xvfb.log ---"
+    sed -n '1,20p' "$OUT/xvfb.log" 2>/dev/null | sed 's/^/      /'
+    echo "SUMMARY  x11 smoke: PASS=$PASS FAIL=$FAIL"
+    exit 1
+fi
+pass "Xvfb ready on $DISP"
+
+# --- launch app with mock aplay ------------------------------------------
+APLAY_OUT="$OUT/aplay.raw"
+CELLULOID_APLAY="$MOCK_APLAY" MOCK_APLAY_OUT="$APLAY_OUT" DISPLAY="$DISP" \
+    "$BIN" --ui >"$OUT/app.log" 2>&1 &
+APP_PID=$!
+
+WID=""
+for _ in $(seq 1 80); do
+    WID="$(xdo search --onlyvisible --class Celluloid86 2>/dev/null | head -n 1 | tr -d '\r')"
+    [ -z "$WID" ] && WID="$(xdo search --onlyvisible --name "CELLULOID 86" 2>/dev/null | head -n 1 | tr -d '\r')"
+    [ -n "$WID" ] && break
+    if ! kill -0 "$APP_PID" 2>/dev/null; then
+        break
+    fi
+    sleep 0.1
+done
+if [ -z "$WID" ]; then
+    fail "window 'CELLULOID 86' did not appear"
+    echo "      --- app.log ---"
+    sed -n '1,25p' "$OUT/app.log" 2>/dev/null | sed 's/^/      /'
+    echo "      --- xvfb.log (tail) ---"
+    tail -n 8 "$OUT/xvfb.log" 2>/dev/null | sed 's/^/      /'
+    echo "SUMMARY  x11 smoke: PASS=$PASS FAIL=$FAIL"
+    exit 1
+fi
+pass "window mapped (id $WID)"
+
+# Give the first frame a moment to finish, then focus the window for XTEST keys.
+sleep 0.35
+xdo windowfocus "$WID" >/dev/null 2>&1 || true
+sleep 0.1
+
+get_title() { xdo getwindowname "$WID" 2>/dev/null | tr -d '\r'; }
+wait_title_change() {
+    local old="$1" steps="${2:-25}" i t
+    for ((i = 0; i < steps; i++)); do
+        t="$(get_title)"
+        if [ -n "$t" ] && [ "$t" != "$old" ]; then
+            printf '%s' "$t"
+            return 0
+        fi
+        sleep 0.1
+    done
+    printf '%s' "$old"
+    return 1
+}
+send_key() { xdo key --clearmodifiers "$1" >/dev/null 2>&1 || true; }
+show_title() { printf '%s' "$1" | cut -c1-120; }
+
+# --- geometry + initial title ---------------------------------------------
+GEO="$(xdo getwindowgeometry --shell "$WID" 2>/dev/null)"
+GW="$(printf '%s\n' "$GEO" | sed -n 's/^WIDTH=//p' | head -n1)"
+GH="$(printf '%s\n' "$GEO" | sed -n 's/^HEIGHT=//p' | head -n1)"
+if [ "$GW" = "1280" ] && [ "$GH" = "800" ]; then
+    pass "window geometry ${GW}x${GH}"
+else
+    fail "window geometry ${GW:-?}x${GH:-?} (expected 1280x800)"
+fi
+
+T0="$(get_title)"
+if [ -n "$T0" ] && printf '%s' "$T0" | grep -qi "CELLULOID 86"; then
+    pass "WM_NAME initial: $(show_title "$T0")"
+else
+    fail "WM_NAME initial missing or lacks 'CELLULOID 86': '$(show_title "$T0")'"
+fi
+
+# --- keyboard: cue, feel, octave/note, playing, audio ----------------------
+CUR="$T0"
+send_key Right
+T1="$(wait_title_change "$CUR" 25)" && pass "Right arrow changes cue: $(show_title "$T1")" || fail "Right arrow did not change WM_NAME"
+CUR="$T1"
+
+send_key Down
+T2="$(wait_title_change "$CUR" 25)" && pass "Down arrow changes feel/cue: $(show_title "$T2")" || fail "Down arrow did not change WM_NAME"
+CUR="$T2"
+
+send_key a
+T3="$(wait_title_change "$CUR" 25)" && pass "note key 'a' triggers cue (note/playing): $(show_title "$T3")" || fail "note key 'a' did not change WM_NAME"
+CUR="$T3"
+
+# Octave up/down while a note is selected.  If WM_NAME shows octave, the title
+# changes immediately.  If it only shows the note, re-trigger 'a' (C): the note
+# value must move to the new octave, which also proves the octave key worked.
+octave_check() { # key, direction-word
+    local key="$1" word="$2" t
+    send_key "$key"
+    t="$(wait_title_change "$CUR" 15)"
+    if [ "$t" != "$CUR" ]; then
+        CUR="$t"
+        pass "$key $word octave (WM_NAME changed): $(show_title "$CUR")"
+        return 0
+    fi
+    send_key a
+    t="$(wait_title_change "$CUR" 25)"
+    if [ "$t" != "$CUR" ]; then
+        CUR="$t"
+        pass "$key $word octave reflected by note 'a': $(show_title "$CUR")"
+        return 0
+    fi
+    fail "$key $word octave had no observable effect on WM_NAME"
+    return 1
+}
+octave_check x up
+octave_check z down
+
+# Wait for the mock aplay backend to receive PCM.
+api=0
+for _ in $(seq 1 40); do
+    if [ -f "$APLAY_OUT" ]; then
+        sz="$(wc -c < "$APLAY_OUT" | tr -d ' ')"
+        if [ "${sz:-0}" -gt 0 ]; then
+            api=1
+            break
+        fi
+    fi
+    sleep 0.1
+done
+if [ "$api" -eq 1 ]; then
+    pass "mock aplay received $(wc -c < "$APLAY_OUT" | tr -d ' ') bytes of PCM"
+else
+    fail "mock aplay received no PCM while playing (is CELLULOID_APLAY wired?)"
+fi
+
+# Space toggles audition off.
+send_key space
+T6="$(wait_title_change "$CUR" 30)" && pass "Space toggles playing state: $(show_title "$T6")" || fail "Space did not change WM_NAME"
+CUR="$T6"
+
+# --- mouse click: try likely interactive regions until WM_NAME changes ------
+if [ -n "${CLICK_COORDS:-}" ]; then
+    read -r -a CANDIDATES <<< "$CLICK_COORDS"
+else
+    CANDIDATES=("640,760" "560,760" "740,760" "980,736" "940,170" "1190,170" "1110,610" "1100,560" "140,300" "140,380")
+fi
+clicked=0
+click_msg=""
+for c in "${CANDIDATES[@]}"; do
+    cx="${c%,*}"
+    cy="${c#*,}"
+    case "$cx$cy" in ''|*[!0-9]*) continue ;; esac
+    xdo mousemove --window "$WID" "$cx" "$cy" >/dev/null 2>&1 || true
+    sleep 0.05
+    xdo mousedown 1 >/dev/null 2>&1 || true
+    sleep 0.06
+    xdo mouseup 1 >/dev/null 2>&1 || true
+    T7="$(wait_title_change "$CUR" 10)"
+    if [ "$T7" != "$CUR" ]; then
+        clicked=1
+        click_msg="click at ($cx,$cy) changed state: $(show_title "$T7")"
+        CUR="$T7"
+        break
+    fi
+done
+if [ "$clicked" -eq 1 ]; then
+    pass "$click_msg"
+else
+    fail "mouse click at candidate positions did not change WM_NAME"
+fi
+
+# Ensure playback is stopped (Space toggles; if click started it, this stops it).
+send_key space
+T8="$(wait_title_change "$CUR" 15)" || true
+CUR="$T8"
+
+# --- exit via Escape --------------------------------------------------------
+send_key Escape
+exited=0
+for _ in $(seq 1 40); do
+    if ! kill -0 "$APP_PID" 2>/dev/null; then
+        exited=1
+        break
+    fi
+    sleep 0.1
+done
+if [ "$exited" -ne 1 ]; then
+    send_key q
+    for _ in $(seq 1 20); do
+        if ! kill -0 "$APP_PID" 2>/dev/null; then
+            exited=1
+            break
+        fi
+        sleep 0.1
+    done
+    if [ "$exited" -eq 1 ]; then
+        pass "app exited after q (Escape did not exit within 4 s)"
+    else
+        fail "app did not exit after Escape/q"
+    fi
+else
+    pass "app exited cleanly after Escape"
+fi
+if [ "$exited" -eq 1 ]; then
+    wait "$APP_PID" 2>/dev/null
+    APP_PID=""
+fi
+
+# Show app diagnostics when something failed.
+if [ "$FAIL" -ne 0 ]; then
+    echo "      --- app.log (tail) ---"
+    tail -n 12 "$OUT/app.log" 2>/dev/null | sed 's/^/      /'
+    echo "      --- xvfb.log (tail) ---"
+    tail -n 12 "$OUT/xvfb.log" 2>/dev/null | sed 's/^/      /'
+fi
+
+echo "SUMMARY  x11 smoke: PASS=$PASS FAIL=$FAIL"
+[ "$FAIL" -eq 0 ]

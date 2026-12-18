@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+# run_checks.sh — end-to-end check suite for CELLULOID 86.
+#
+# Usage:
+#   tests/run_checks.sh [--no-build] [--no-x11] [--keep]
+#
+# Env:
+#   BIN=build/celluloid86   binary under test
+#   SKIP_X11=1              skip the X11 smoke stage
+#   KEEP=1                  keep the temporary output directory
+#
+# The suite builds the binary, checks CLI commands, validates all 4096 preset
+# listings, renders 17 WAVs across all 16 feels and inspects them, renders 3 UI
+# screenshots and checks their BMP headers, runs a benchmark, and runs the X11
+# smoke test when Xvfb/xdotool are available.  Exit 0 only if every stage passes.
+
+set -u -o pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 1
+
+DO_BUILD=1
+DO_X11=1
+KEEP="${KEEP:-0}"
+BIN="${BIN:-build/celluloid86}"
+[ "${SKIP_X11:-0}" = "1" ] && DO_X11=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --no-build) DO_BUILD=0 ;;
+        --no-x11) DO_X11=0 ;;
+        --keep) KEEP=1 ;;
+        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+        *) echo "unknown option: $arg (try --help)" >&2; exit 2 ;;
+    esac
+done
+
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/celluloid_checks.XXXXXX")" || exit 1
+cleanup() {
+    if [ "$KEEP" = "1" ]; then
+        echo "kept output: $OUT"
+    else
+        rm -rf "$OUT"
+    fi
+}
+trap cleanup EXIT INT TERM
+
+PASS=0
+FAIL=0
+pass() { PASS=$((PASS + 1)); printf 'PASS  %s\n' "$1"; }
+fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1"; }
+section() { printf '\n== %s ==\n' "$1"; }
+summary() {
+    printf '\nSUMMARY  PASS=%d  FAIL=%d\n' "$PASS" "$FAIL"
+    if [ "$FAIL" -eq 0 ]; then
+        printf 'RESULT   ALL CHECKS PASSED\n'
+    else
+        printf 'RESULT   %d CHECK(S) FAILED\n' "$FAIL"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+section "build"
+if [ "$DO_BUILD" -eq 1 ]; then
+    if make >"$OUT/build.log" 2>&1; then
+        pass "make builds $BIN"
+        tail -n 2 "$OUT/build.log" | sed 's/^/      /'
+    else
+        fail "make failed"
+        sed -n '1,50p' "$OUT/build.log" | sed 's/^/      /'
+        summary
+        exit 1
+    fi
+fi
+if [ ! -x "$BIN" ]; then
+    fail "binary missing or not executable: $BIN"
+    summary
+    exit 1
+fi
+pass "binary present: $BIN ($(wc -c < "$BIN" | tr -d ' ') bytes)"
+
+# ---------------------------------------------------------------------------
+section "CLI basics"
+run_capture() { # name, outfile, expected_rc, cmd...
+    local name="$1" out="$2" want="$3"; shift 3
+    "$@" >"$out" 2>"$out.err"
+    local rc=$?
+    if [ "$rc" -eq "$want" ]; then
+        pass "$name (exit $rc)"
+        return 0
+    fi
+    fail "$name (exit $rc, wanted $want)"
+    sed -n '1,8p' "$out.err" | sed 's/^/      /'
+    return 1
+}
+
+if run_capture "--version" "$OUT/version.txt" 0 "$BIN" --version; then
+    if [ -s "$OUT/version.txt" ]; then pass "--version prints text: $(head -n1 "$OUT/version.txt" | cut -c1-90)"; else fail "--version printed nothing"; fi
+fi
+if run_capture "--help" "$OUT/help.txt" 0 "$BIN" --help; then
+    if grep -q -- "--render" "$OUT/help.txt" && grep -q -- "--list" "$OUT/help.txt"; then
+        pass "--help documents --render and --list"
+    else
+        fail "--help does not mention --render and --list"
+    fi
+fi
+
+if run_capture "--show 0" "$OUT/show0.txt" 0 "$BIN" --show 0; then
+    if [ "$(wc -l < "$OUT/show0.txt" | tr -d ' ')" -ge 2 ]; then pass "--show 0 prints preset details"; else fail "--show 0 output too short"; fi
+fi
+if run_capture "--show 4095" "$OUT/show4095.txt" 0 "$BIN" --show 4095; then
+    if [ "$(wc -l < "$OUT/show4095.txt" | tr -d ' ')" -ge 2 ]; then pass "--show 4095 prints preset details"; else fail "--show 4095 output too short"; fi
+    if ! cmp -s "$OUT/show0.txt" "$OUT/show4095.txt"; then pass "--show 0 and --show 4095 differ"; else fail "--show 0 and --show 4095 are identical"; fi
+fi
+
+# Invalid option should fail cleanly (non-zero, no crash signal).
+"$BIN" --definitely-not-an-option >"$OUT/badarg.out" 2>"$OUT/badarg.err"
+rc=$?
+if [ "$rc" -ne 0 ] && [ "$rc" -lt 128 ]; then
+    pass "invalid option exits cleanly with code $rc"
+else
+    fail "invalid option exit code $rc (expected 1..127; >=128 means signal/crash)"
+fi
+
+# ---------------------------------------------------------------------------
+section "preset library (4096 cues, 16 feels)"
+if run_capture "--list" "$OUT/list.txt" 0 "$BIN" --list; then
+    if python3 tools/verify_presets.py --list-file "$OUT/list.txt" >"$OUT/presets_check.txt" 2>&1; then
+        pass "verify_presets.py accepts --list output"
+        sed 's/^/      /' "$OUT/presets_check.txt"
+    else
+        fail "verify_presets.py rejected --list output"
+        sed -n '1,20p' "$OUT/presets_check.txt" | sed 's/^/      /'
+    fi
+else
+    fail "could not generate --list"
+fi
+
+# ---------------------------------------------------------------------------
+section "benchmark"
+if run_capture "--bench --preset 173 --seconds 2" "$OUT/bench.txt" 0 "$BIN" --bench --preset 173 --seconds 2; then
+    if [ -s "$OUT/bench.txt" ]; then
+        pass "--bench completed"
+        sed -n '1,10p' "$OUT/bench.txt" | sed 's/^/      /'
+    else
+        fail "--bench printed no output"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+section "audio renders (17 cues across all 16 feels)"
+# index:note:duration_seconds  (category*256 + offset; offsets vary inside each feel)
+RENDERS=(
+    "0:60:3.0"
+    "298:60:3.0"
+    "589:55:3.2"
+    "888:64:3.0"
+    "1029:60:3.0"
+    "1479:67:3.0"
+    "1599:60:3.0"
+    "1880:60:3.0"
+    "2192:69:3.0"
+    "2335:60:3.0"
+    "2770:48:3.4"
+    "2917:55:3.2"
+    "3089:72:3.0"
+    "3508:60:3.0"
+    "3659:60:3.0"
+    "4062:60:6.5"
+    "2851:36:3.5"
+)
+WAVS=()
+render_start=$(date +%s)
+for spec in "${RENDERS[@]}"; do
+    IFS=: read -r idx note dur <<< "$spec"
+    wav="$OUT/cue_${idx}.wav"
+    if "$BIN" --render "$wav" --preset "$idx" --note "$note" --duration "$dur" >"$OUT/render_${idx}.log" 2>&1; then
+        if [ -s "$wav" ]; then
+            if python3 tools/verify_wav.py "$wav" --min-seconds "$(awk -v d="$dur" 'BEGIN{printf "%.2f", d*0.95}')" >"$OUT/verify_${idx}.txt" 2>&1; then
+                pass "render preset $idx (note $note, ${dur}s) -> $(grep -m1 '^PASS' "$OUT/verify_${idx}.txt" | cut -c7-)"
+                WAVS+=("$wav")
+            else
+                fail "WAV verification failed for preset $idx"
+                sed -n '1,12p' "$OUT/verify_${idx}.txt" | sed 's/^/      /'
+            fi
+        else
+            fail "render preset $idx produced no file"
+        fi
+    else
+        fail "render preset $idx failed (exit $?)"
+        sed -n '1,6p' "$OUT/render_${idx}.log" | sed 's/^/      /'
+    fi
+done
+render_end=$(date +%s)
+pass "render stage wall time: $((render_end - render_start)) s for 17 cues"
+
+# Audio content must differ between presets (guards against a stub engine).
+if [ "${#WAVS[@]}" -gt 0 ]; then
+    unique_hashes=$(sha256sum "${WAVS[@]}" 2>/dev/null | awk '{print $1}' | sort -u | wc -l | tr -d ' ')
+    if [ "$unique_hashes" -ge 15 ]; then
+        pass "audio diversity: $unique_hashes unique WAVs out of ${#WAVS[@]} rendered"
+    else
+        fail "audio diversity too low: only $unique_hashes unique WAVs out of ${#WAVS[@]}"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+section "UI screenshots (BMP from the assembly renderer)"
+SHOTS=(
+    "default:screenshot_default.bmp:"
+    "playing:screenshot_playing.bmp:--preset 901 --playing --note 72"
+    "live:screenshot_live.bmp:--preset 3000 --audio-live"
+)
+SHOT_FILES=()
+for spec in "${SHOTS[@]}"; do
+    name="${spec%%:*}"; rest="${spec#*:}"; file="${rest%%:*}"; extra="${rest#*:}"
+    bmp="$OUT/$file"
+    # shellcheck disable=SC2086
+    if "$BIN" --shot "$bmp" $extra >"$OUT/shot_${name}.log" 2>&1 && [ -s "$bmp" ]; then
+        SHOT_FILES+=("$bmp")
+        if python3 - "$bmp" >"$OUT/shot_${name}.txt" 2>&1 <<'PY'
+import os, struct, sys
+p = sys.argv[1]
+d = open(p, 'rb').read()
+errs = []
+if len(d) < 54: errs.append('file shorter than 54-byte BMP header')
+if d[:2] != b'BM': errs.append('not a BM file')
+fsize = struct.unpack_from('<I', d, 2)[0]
+off = struct.unpack_from('<I', d, 10)[0]
+dib = struct.unpack_from('<I', d, 14)[0]
+w, h = struct.unpack_from('<ii', d, 18)
+planes, bpp = struct.unpack_from('<HH', d, 26)
+comp = struct.unpack_from('<I', d, 30)[0]
+if fsize != len(d): errs.append(f'file size field {fsize} != actual {len(d)}')
+if dib < 40: errs.append(f'DIB header {dib} < 40')
+if w != 1280: errs.append(f'width {w} != 1280')
+if abs(h) != 800: errs.append(f'height {h} not +/-800')
+if planes != 1: errs.append(f'planes {planes} != 1')
+if bpp != 32: errs.append(f'bpp {bpp} != 32')
+if comp != 0: errs.append(f'compression {comp} != 0 (BI_RGB)')
+px = w * abs(h) * 4
+if len(d) < off + px: errs.append(f'pixel data truncated ({len(d)} < {off + px})')
+if off < 54: errs.append(f'pixel offset {off} < 54')
+# Reject blank output: count distinct colors across evenly spaced pixel samples.
+colors = set()
+if len(d) >= off + px:
+    body = d[off:off + px]
+    for y in range(0, abs(h), 50):
+        row = body[y * w * 4:(y + 1) * w * 4]
+        colors.update(row[i:i + 4] for i in range(0, len(row), 64))
+    if len(colors) < 12: errs.append(f'image looks blank/uniform ({len(colors)} sampled colors)')
+if errs:
+    print('FAIL  ' + '; '.join(errs)); sys.exit(1)
+print(f'PASS  1280x800 32-bit BMP top-down={h < 0} file={len(d)} bytes sampled_colors={len(colors)}')
+PY
+        then
+            pass "shot $name -> $(cat "$OUT/shot_${name}.txt")"
+        else
+            fail "BMP header check failed for shot $name"
+            sed -n '1,6p' "$OUT/shot_${name}.txt" | sed 's/^/      /'
+        fi
+    else
+        fail "--shot $name failed"
+        sed -n '1,8p' "$OUT/shot_${name}.log" | sed 's/^/      /'
+    fi
+done
+if [ "${#SHOT_FILES[@]}" -eq 3 ]; then
+    unique_shots=$(sha256sum "${SHOT_FILES[@]}" | awk '{print $1}' | sort -u | wc -l | tr -d ' ')
+    if [ "$unique_shots" -eq 3 ]; then
+        pass "three screenshots differ from each other"
+    else
+        fail "screenshots are not distinct (only $unique_shots unique)"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+section "X11 smoke (Xvfb + xdotool)"
+if [ "$DO_X11" -eq 1 ]; then
+    if [ -x tests/x11_smoke.sh ] || [ -f tests/x11_smoke.sh ]; then
+        chmod +x tests/x11_smoke.sh tests/mock_aplay.sh 2>/dev/null || true
+        BIN="$BIN" bash tests/x11_smoke.sh >"$OUT/x11.txt" 2>&1
+        xrc=$?
+        if [ "$xrc" -eq 0 ]; then
+            sed 's/^/      /' "$OUT/x11.txt"
+            if grep -q '^SKIP' "$OUT/x11.txt"; then
+                pass "x11 smoke skipped (Xvfb/xdotool not available)"
+            else
+                pass "x11 smoke passed"
+            fi
+        else
+            fail "x11 smoke failed (exit $xrc)"
+            sed -n '1,40p' "$OUT/x11.txt" | sed 's/^/      /'
+        fi
+    else
+        fail "tests/x11_smoke.sh missing"
+    fi
+else
+    echo "SKIP  x11 smoke (disabled with --no-x11 / SKIP_X11=1)"
+fi
+
+# ---------------------------------------------------------------------------
+summary
+[ "$FAIL" -eq 0 ]
