@@ -31,25 +31,22 @@ import math
 import os
 import stat
 import statistics
-import struct
 import subprocess
 import sys
 import tempfile
 import wave
 from pathlib import Path
 
-FS = 48000
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from wav_common import EXPECTED_SAMPLE_RATE, db, load_wav
+
+FS = EXPECTED_SAMPLE_RATE
 EPS = 1e-12
 
 
 # ---------------------------------------------------------------------------
 # small helpers
 # ---------------------------------------------------------------------------
-def db(x: float) -> float:
-    if x <= 0.0:
-        return -999.0
-    return 20.0 * math.log10(x)
-
 
 def pct(values, q: float):
     if not values:
@@ -129,37 +126,6 @@ def fft(a: list[complex], invert: bool = False) -> None:
 
 def hann(n: int) -> list[float]:
     return [0.5 - 0.5 * math.cos(2.0 * math.pi * i / (n - 1)) for i in range(n)]
-
-
-# ---------------------------------------------------------------------------
-# WAV loading
-# ---------------------------------------------------------------------------
-def load_wav(path: str):
-    issues = []
-    with wave.open(path, "rb") as w:
-        nch = w.getnchannels()
-        sw = w.getsampwidth()
-        fr = w.getframerate()
-        nframes = w.getnframes()
-        raw = w.readframes(nframes)
-    if nch != 2:
-        issues.append(f"channels {nch} != 2")
-    if sw != 2:
-        issues.append(f"sample width {sw * 8} != 16 bits")
-    if fr != FS:
-        issues.append(f"sample rate {fr} != {FS}")
-    data = array.array("h")
-    data.frombytes(raw)
-    if sys.byteorder != "little":
-        data.byteswap()
-    if nch != 2:
-        # still analyze what we can as mono pairs
-        left = data[0::1] if len(data) else array.array("h")
-        right = left
-    else:
-        left = data[0::2]
-        right = data[1::2]
-    return left, right, fr, nch, issues
 
 
 # ---------------------------------------------------------------------------

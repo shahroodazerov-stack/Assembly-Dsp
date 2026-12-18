@@ -137,7 +137,11 @@ fail=0`. The full suite summary with X11 skipped is `PASS=44 FAIL=0`.
 
 ### 6. WAV analyzer (`tools/verify_wav.py`)
 
-Pure standard library. For each WAV it:
+Pure standard library. `tools/verify_wav.py` and `tools/quality_lab.py` import
+shared WAV helpers from `tools/wav_common.py` (`read_raw_chunks`,
+`read_wave_frames`, `decode_pcm16`, `wav_format_issues`, `load_wav`, `db`).
+`verify_wav.py` validates raw RIFF chunks with `read_raw_chunks`;
+`quality_lab.py` loads samples with `load_wav`. For each WAV, `verify_wav.py`:
 
 - parses raw RIFF chunks to verify declared sizes against actual bytes;
 - requires PCM, 48,000 Hz, 2 channels, 16-bit;
@@ -272,7 +276,7 @@ engine: 143–180× single, 20–28× 16-voice) in exchange for the realism upgr
 
 ### Memory
 
-- `size -A`: `.text` 40,837 B; `.rodata` 340,572 B; `.data` 328 B; `.bss`
+- `size -A`: `.text` 40,722 B; `.rodata` 340,572 B; `.data` 328 B; `.bss`
   496,680 B.
 - ELF file: 386,384 bytes.
 - `--bench` (VmHWM, presets 0, 173, 741, 2937, 4062): 384–456 KB.

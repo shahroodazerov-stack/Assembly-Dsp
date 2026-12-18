@@ -161,7 +161,7 @@ so the program never allocates a full-screen framebuffer.
 | Measurement | Result |
 |---|---|
 | Stripped static ELF on disk | **386,384 bytes** (≈ 377 KiB) |
-| `.text` (all code) | **40,837 bytes** |
+| `.text` (all code) | **40,722 bytes** |
 | `.rodata` (preset table, phrases, font atlases, constants) | **340,572 bytes** |
 | `.data` | **328 bytes** |
 | `.bss` (zero-filled working memory, pages touched on demand) | **496,680 bytes** |
@@ -338,8 +338,8 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   (≈ 27,800 lines, including generated preset/font data). Everything assembled
   into the binary is GNU x86-64 assembly.
 - `tools/gen_presets.py`, `tools/gen_fonts.py`, `tools/verify_*.py`,
-  `tools/quality_lab.py`, and `tools/make_*.py` are offline asset compilers
-  and verification helpers. They
+  `tools/quality_lab.py`, `tools/wav_common.py`, and `tools/make_*.py` are
+  offline asset compilers and verification helpers. They
   are never executed by CELLULOID 86 and are not part of the build (`make`
   invokes only `as` and `ld`). Regenerating presets or fonts rewrites checked-in
   `.s` files.

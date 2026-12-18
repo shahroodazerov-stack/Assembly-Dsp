@@ -1528,59 +1528,15 @@ main_cli:
     call preset_get
     mov rdi, rax
     call dsp_init
+    /* One event loop renders both single notes and chords.  A single note
+       becomes a one-note list with zero strum. */
     cmp DWORD PTR [rip + main_opt_notes_count], 0
-    jne .Lrender_poly
-    mov esi, DWORD PTR [rip + main_v_note]
-    mov edx, DWORD PTR [rip + main_v_vel]
-    call dsp_note_on
-
-    mov r12d, DWORD PTR [rip + main_v_total]   /* frames remaining */
-    mov r13d, DWORD PTR [rip + main_v_gate]
-    imul r13d, r13d, 48                        /* samples until note-off */
-    xor r15d, r15d                             /* note-off sent flag */
-
-.Lrender_loop:
-    test r12d, r12d
-    jz .Lrender_done
-    test r15d, r15d
-    jnz .Lrender_no_release
-    test r13d, r13d
-    jnz .Lrender_no_release
-    xor edi, edi                               /* release all */
-    call dsp_note_off
-    mov r15d, 1
-.Lrender_no_release:
-    mov eax, r12d
-    cmp eax, 2048
-    jbe .Lrender_frames1
-    mov eax, 2048
-.Lrender_frames1:
-    test r15d, r15d
-    jnz .Lrender_frames_ok
-    cmp eax, r13d
-    jbe .Lrender_frames_ok
-    mov eax, r13d
-.Lrender_frames_ok:
-    mov DWORD PTR [rip + main_v_frames], eax
-    lea rdi, [rip + main_block_buf]
-    mov esi, eax
-    call dsp_render_block
-    mov edx, DWORD PTR [rip + main_v_frames]
-    shl edx, 2
-    mov edi, r14d
-    lea rsi, [rip + main_block_buf]
-    call io_write_all
-    test rax, rax
-    js .Lrender_write_err
-    mov eax, DWORD PTR [rip + main_v_frames]
-    sub r12d, eax
-    test r15d, r15d
-    jnz .Lrender_loop
-    sub r13d, eax
-    jmp .Lrender_loop
-
-/* ---------------- --render with --notes (polyphonic) ---------------- */
-.Lrender_poly:
+    jne .Lrender_events
+    mov eax, DWORD PTR [rip + main_v_note]
+    mov BYTE PTR [rip + main_notes], al
+    mov DWORD PTR [rip + main_opt_notes_count], 1
+    mov DWORD PTR [rip + main_opt_strum_ms], 0
+.Lrender_events:
     mov eax, DWORD PTR [rip + main_opt_strum_ms]
     imul eax, eax, 48
     mov DWORD PTR [rip + main_v_strum_f], eax
@@ -1596,7 +1552,7 @@ main_cli:
     cmp r12d, DWORD PTR [rip + main_v_total]
     jae .Lrender_done
 
-    /* releases due at this frame (fired before new onsets of same pitch) */
+    /* releases due at this frame (fired before new onsets) */
 .Lpr_rel_loop:
     mov ecx, DWORD PTR [rip + main_v_rel_idx]
     cmp ecx, DWORD PTR [rip + main_opt_notes_count]
@@ -1664,21 +1620,34 @@ main_cli:
     jnz .Lpr_frames_pos
     mov eax, 1
 .Lpr_frames_pos:
+    call .Lrender_write_block
+    test eax, eax
+    js .Lrender_write_err
+    add DWORD PTR [rip + main_v_elapsed_f], eax
+    jmp .Lpr_loop
+
+/* Render eax frames from the DSP into main_block_buf and write them to
+   fd r14d.  Returns eax = frames written, or -1 on write failure. */
+.Lrender_write_block:
+    sub rsp, 8
     mov DWORD PTR [rip + main_v_frames], eax
     lea rdi, [rip + main_block_buf]
     mov esi, eax
     call dsp_render_block
     mov edx, DWORD PTR [rip + main_v_frames]
-    mov eax, edx
     shl edx, 2
     mov edi, r14d
     lea rsi, [rip + main_block_buf]
     call io_write_all
     test rax, rax
-    js .Lrender_write_err
+    js .Lrwb_err
     mov eax, DWORD PTR [rip + main_v_frames]
-    add DWORD PTR [rip + main_v_elapsed_f], eax
-    jmp .Lpr_loop
+    add rsp, 8
+    ret
+.Lrwb_err:
+    mov eax, -1
+    add rsp, 8
+    ret
 
 .Lrender_done:
     mov edi, r14d

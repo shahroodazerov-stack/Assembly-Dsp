@@ -37,7 +37,7 @@ ld -z noexecstack --build-id=none -s -o build/celluloid86 build/*.o
 
 | Section | Bytes | Notes |
 |---|---:|---|
-| `.text` | 40,837 | All executable code (DSP, FX, UI, X11, CLI, text builders) |
+| `.text` | 40,722 | All executable code (DSP, FX, UI, X11, CLI, text builders) |
 | `.rodata` | 340,572 | Font atlases 136,704; preset table 163,840; text pools 31,744; DSP tables/UI/CLI data ≈ 8.3k |
 | `.data` | 328 | Small writable scalars and effect descriptors |
 | `.bss` | 496,680 | Zero-filled working memory; pages are faulted on demand |

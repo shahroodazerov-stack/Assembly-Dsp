@@ -15,101 +15,11 @@ import cmath
 import json
 import math
 import os
-import struct
 import sys
-import wave
 
-
-def db(val: float) -> float:
-    if val <= 0.0:
-        return -999.0
-    return 20.0 * math.log10(val)
-
-
-def read_raw_chunks(path: str):
-    """Parse RIFF chunks directly. Returns (issues, info)."""
-    issues = []
-    info = {}
-    size = os.path.getsize(path)
-    info["file_size"] = size
-    if size < 12:
-        return ["file too small for RIFF header"], info
-    with open(path, "rb") as fh:
-        data = fh.read()
-    if data[0:4] != b"RIFF":
-        issues.append("missing RIFF magic")
-    if data[8:12] != b"WAVE":
-        issues.append("missing WAVE magic")
-    riff_size = struct.unpack_from("<I", data, 4)[0]
-    info["riff_size"] = riff_size
-    if riff_size + 8 != size:
-        issues.append(f"RIFF size field {riff_size} + 8 != file size {size}")
-
-    off = 12
-    fmt = None
-    pcm_off = None
-    pcm_len = None
-    chunks = []
-    while off + 8 <= len(data):
-        cid = data[off:off + 4]
-        clen = struct.unpack_from("<I", data, off + 4)[0]
-        body = off + 8
-        end = body + clen
-        chunks.append((cid.decode("latin-1"), clen, off))
-        if cid == b"fmt ":
-            if clen < 16 or body + clen > len(data):
-                issues.append(f"fmt chunk length {clen} invalid")
-            else:
-                fmt = struct.unpack_from("<HHIIHH", data, body)
-                fmt_raw = data[body:body + clen]
-        elif cid == b"data":
-            pcm_off = body
-            pcm_len = clen
-            if body + clen > len(data):
-                issues.append(f"data chunk declares {clen} bytes, only {len(data) - body} available")
-        if end > len(data):
-            if cid != b"data":
-                issues.append(f"chunk {cid!r} extends past end of file")
-            break
-        off = end + (clen & 1)
-    info["chunks"] = [f"{c[0]}:{c[1]}" for c in chunks]
-    if fmt is None:
-        issues.append("missing fmt chunk")
-    if pcm_off is None:
-        issues.append("missing data chunk")
-    if fmt is not None:
-        audio_format, channels, rate, byte_rate, block_align, bits = fmt
-        info["fmt"] = {
-            "audio_format": audio_format,
-            "channels": channels,
-            "sample_rate": rate,
-            "byte_rate": byte_rate,
-            "block_align": block_align,
-            "bits": bits,
-        }
-        if audio_format != 1:
-            issues.append(f"audio format {audio_format} != PCM (1)")
-        if channels != 2:
-            issues.append(f"channels {channels} != 2")
-        if rate != 48000:
-            issues.append(f"sample rate {rate} != 48000")
-        if bits != 16:
-            issues.append(f"bits per sample {bits} != 16")
-        if block_align != channels * bits // 8:
-            issues.append(f"block align {block_align} != {channels * bits // 8}")
-        if byte_rate != rate * block_align:
-            issues.append(f"byte rate {byte_rate} != {rate * block_align}")
-    if pcm_off is not None and pcm_len is not None:
-        if pcm_len % 4 != 0:
-            issues.append(f"data length {pcm_len} is not a multiple of 4 (stereo 16-bit frames)")
-        if pcm_off + pcm_len < size:
-            trailing = size - (pcm_off + pcm_len)
-            # A trailing pad byte is legal; anything more is suspicious.
-            if trailing > 1:
-                issues.append(f"{trailing} unexpected trailing bytes after data chunk")
-        info["pcm_offset"] = pcm_off
-        info["pcm_len"] = pcm_len
-    return issues, info
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from wav_common import (EXPECTED_SAMPLE_RATE, db, decode_pcm16, read_raw_chunks,
+                        read_wave_frames, wav_format_issues)
 
 
 def fft_power(samples, n=4096):
@@ -179,20 +89,15 @@ def main(argv=None):
 
     # Independent wave-module view.
     try:
-        with wave.open(path, "rb") as w:
-            nch = w.getnchannels()
-            sw = w.getsampwidth()
-            fr = w.getframerate()
-            nframes = w.getnframes()
-            frames = w.readframes(nframes)
-        if nch != 2 or sw != 2 or fr != 48000:
-            failures.append(f"wave module sees {nch}ch/{sw * 8}bit/{fr}Hz (expected 2ch/16bit/48000Hz)")
-        if len(frames) != nframes * 4:
-            failures.append(f"wave read {len(frames)} bytes, expected {nframes * 4}")
+        frames, wave_frames, nch, sw, fr = read_wave_frames(path)
+        if wav_format_issues(nch, sw, fr):
+            failures.append(f"wave module sees {nch}ch/{sw * 8}bit/{fr}Hz "
+                            f"(expected 2ch/16bit/{EXPECTED_SAMPLE_RATE}Hz)")
+        if len(frames) != wave_frames * 4:
+            failures.append(f"wave read {len(frames)} bytes, expected {wave_frames * 4}")
     except Exception as exc:  # noqa: BLE001
         failures.append(f"wave module could not read file: {exc}")
         frames = b""
-        nframes = 0
 
     # Use the smaller of wave frames and raw data chunk frames.
     pcm_len = info.get("pcm_len", 0) or 0
@@ -201,11 +106,9 @@ def main(argv=None):
         failures.append("no audio frames available")
         usable_bytes = 0
     nframes = usable_bytes // 4
-    duration = nframes / 48000.0 if nframes else 0.0
+    duration = nframes / float(EXPECTED_SAMPLE_RATE) if nframes else 0.0
 
-    samples = struct.unpack("<%dh" % (nframes * 2), frames[:usable_bytes]) if nframes else ()
-    left = samples[0::2]
-    right = samples[1::2]
+    left, right = decode_pcm16(frames[:usable_bytes], 2)
 
     peak = 0
     clip_count = 0
@@ -269,7 +172,7 @@ def main(argv=None):
         num = 0.0
         den = 0.0
         for k in range(2, len(mags)):  # ignore DC and sub-40 Hz bins
-            f = k * 48000.0 / 4096.0
+            f = k * EXPECTED_SAMPLE_RATE / 4096.0
             m = mags[k]
             num += f * m
             den += m
