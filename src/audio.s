@@ -1,354 +1,78 @@
 /*
- * CELLULOID 86 — live audio backend.
- * Pipes raw S16_LE stereo 48 kHz PCM into aplay (ALSA command line player).
- * Pure x86-64 assembly, raw syscalls.  Optionally CELLULOID_APLAY overrides
- * the player path (used by tests and custom setups).
+ * CELLULOID 86 v3 — Ultra-Compact live audio backend (aplay pipe, raw syscalls).
  */
 .intel_syntax noprefix
 .include "celluloid.inc"
 
-.equ O_CLOEXEC,         0x80000
-.equ NR_dup2,           33
-.equ WNOHANG,           1
+.equ NR_access, 21
+.equ WNOHANG,   1
 
-.section .rodata
-.Lenv_aplay:    .asciz "CELLULOID_APLAY"
-.Lpath_usr:     .asciz "/usr/bin/aplay"
-.Lpath_bin:     .asciz "/bin/aplay"
-.Lpath_local:   .asciz "/usr/local/bin/aplay"
+.section .rodata.str,"a",@progbits
+.Lenv_ap:  .asciz "CELLULOID_APLAY"
+.Ldef_p:   .asciz "/usr/bin/aplay","/bin/aplay","/usr/local/bin/aplay" ; .byte 0
+.Lap_args: .asciz "aplay","-q","-t","raw","-f","S16_LE","-r","48000","-c","2" ; .byte 0
 
-.Lap_aplay:     .asciz "aplay"
-.Lap_q:         .asciz "-q"
-.Lap_t:         .asciz "-t"
-.Lap_raw:       .asciz "raw"
-.Lap_f:         .asciz "-f"
-.Lap_s16:       .asciz "S16_LE"
-.Lap_r:         .asciz "-r"
-.Lap_rate:      .asciz "48000"
-.Lap_c:         .asciz "-c"
-.Lap_ch:        .asciz "2"
-
-.balign 8
-.Laplay_argv:
-    .quad .Lap_aplay, .Lap_q, .Lap_t, .Lap_raw, .Lap_f, .Lap_s16
-    .quad .Lap_r, .Lap_rate, .Lap_c, .Lap_ch, 0
-
-.balign 8
-.Ldefault_paths:
-    .quad .Lpath_usr, .Lpath_bin, .Lpath_local, 0
-
-.section .data
+.section .bss
 .balign 4
-audio_fd:
-    .long -1
-audio_pid:
-    .long 0
+audio_st:
+audio_fd_p1: .zero 4
+audio_pid:   .zero 4
 
 .section .text
 
-/*
- * .Lspawn_aplay(rdi=path) -> eax=1 ok, 0 fail.  (internal)
- * Stack locals (rsp-relative after frame setup):
- *   [rsp+0]  data_pipe[0] read   [rsp+4]  data_pipe[1] write
- *   [rsp+8]  err_pipe[0]  read   [rsp+12] err_pipe[1]  write (CLOEXEC)
- *   [rsp+16] handshake / errno scratch
- *   [rsp+24] wait status scratch
- */
+.Lwait_pid:
+    mov eax, NR_wait4 ; mov edi, ebx ; lea rsi, [rsp + 8] ; xor r10d, r10d ; syscall ; cmp rax, -4 ; je .Lwait_pid ; ret
+
 .Lspawn_aplay:
-    push rbp
-    mov rbp, rsp
-    push rbx
-    push r12
-    sub rsp, 80
-    mov r12, rdi                /* path */
+    push r12 ; sub rsp, 104 ; mov r12, rdi
+    mov eax, NR_access ; mov esi, 1 ; syscall ; test rax, rax ; js .Ls_f
+    mov eax, NR_pipe ; mov rdi, rsp ; syscall ; test rax, rax ; js .Ls_f
+    mov eax, NR_fork ; syscall ; test rax, rax ; js .Ls_cl ; jz .Ls_ch
+    mov [rip + audio_pid], eax ; mov edi, [rsp] ; call io_close
+    mov eax, [rsp + 4] ; inc eax ; mov [rip + audio_fd_p1], eax ; mov eax, 1 ; jmp .Ls_r
+.Ls_ch:
+    mov edi, [rsp + 4] ; call io_close
+    mov edi, [rsp] ; xor esi, esi ; mov eax, NR_dup2 ; syscall ; call io_close
+    lea rsi, [rip + .Lap_args] ; lea rdi, [rsp + 8]
+.Ls_av: cmp BYTE PTR [rsi], 0 ; je .Ls_ex ; mov [rdi], rsi ; add rdi, 8
+.Ls_as: cmp BYTE PTR [rsi], 0 ; lea rsi, [rsi + 1] ; jne .Ls_as ; jmp .Ls_av
+.Ls_ex: mov QWORD PTR [rdi], 0
+    mov eax, NR_execve ; mov rdi, r12 ; lea rsi, [rsp + 8] ; mov rdx, [rip + io_environ] ; syscall
+    mov eax, NR_exit_group ; mov edi, 127 ; syscall
+.Ls_cl: mov edi, [rsp + 4] ; call io_close ; mov edi, [rsp] ; call io_close
+.Ls_f:  xor eax, eax
+.Ls_r:  add rsp, 104 ; pop r12 ; ret
 
-    /* pipe2(data_pipe, 0) */
-    mov eax, NR_pipe2
-    lea rdi, [rsp]
-    xor esi, esi
-    syscall
-    test rax, rax
-    js .Ls_fail
-
-    /* pipe2(err_pipe, O_CLOEXEC) */
-    mov eax, NR_pipe2
-    lea rdi, [rsp + 8]
-    mov esi, O_CLOEXEC
-    syscall
-    test rax, rax
-    js .Ls_close_data
-
-    /* fork */
-    mov eax, NR_fork
-    syscall
-    test rax, rax
-    js .Ls_close_both
-    jz .Ls_child
-
-    /* ---------------- parent ---------------- */
-    mov ebx, eax                /* child pid */
-    mov edi, DWORD PTR [rsp]    /* close data read */
-    mov eax, NR_close
-    syscall
-    mov edi, DWORD PTR [rsp + 12] /* close err write */
-    mov eax, NR_close
-    syscall
-
-.Ls_read_hs:
-    mov eax, NR_read
-    mov edi, DWORD PTR [rsp + 8]
-    lea rsi, [rsp + 16]
-    mov edx, 8
-    syscall
-    cmp rax, -4                 /* EINTR */
-    je .Ls_read_hs
-    test rax, rax
-    jnz .Ls_exec_failed         /* >0: exec failed; <0: read error */
-
-    /* EOF on handshake: exec succeeded */
-    mov edi, DWORD PTR [rsp + 8]
-    mov eax, NR_close
-    syscall
-    mov eax, DWORD PTR [rsp + 4]
-    mov DWORD PTR [rip + audio_fd], eax
-    mov DWORD PTR [rip + audio_pid], ebx
-    mov eax, 1
-    jmp .Ls_epilogue
-
-.Ls_exec_failed:
-    mov edi, DWORD PTR [rsp + 8]
-    mov eax, NR_close
-    syscall
-    mov edi, DWORD PTR [rsp + 4]
-    mov eax, NR_close
-    syscall
-.Ls_reap:
-    mov eax, NR_wait4
-    mov edi, ebx
-    lea rsi, [rsp + 24]
-    xor edx, edx
-    xor r10d, r10d
-    syscall
-    cmp rax, -4
-    je .Ls_reap
-    xor eax, eax
-    jmp .Ls_epilogue
-
-    /* ---------------- child ----------------- */
-.Ls_child:
-    mov edi, DWORD PTR [rsp + 4] /* close data write */
-    mov eax, NR_close
-    syscall
-    mov edi, DWORD PTR [rsp + 8] /* close err read */
-    mov eax, NR_close
-    syscall
-
-    /* dup2(data_read, 0) */
-    mov edi, DWORD PTR [rsp]
-    xor esi, esi
-    mov eax, NR_dup2
-    syscall
-    test rax, rax
-    js .Ls_child_fail
-    /* close original data_read unless it is fd 0 */
-    mov edi, DWORD PTR [rsp]
-    test edi, edi
-    jz .Ls_child_exec
-    mov eax, NR_close
-    syscall
-
-.Ls_child_exec:
-    mov eax, NR_execve
-    mov rdi, r12
-    lea rsi, [rip + .Laplay_argv]
-    mov rdx, QWORD PTR [rip + io_environ]
-    syscall
-    /* execve returned: report failure through handshake pipe */
-.Ls_child_fail:
-    mov DWORD PTR [rsp + 16], eax
-    mov eax, NR_write
-    mov edi, DWORD PTR [rsp + 12]
-    lea rsi, [rsp + 16]
-    mov edx, 4
-    syscall
-    mov eax, NR_exit_group
-    mov edi, 127
-    syscall
-
-    /* pipe failure cleanup */
-.Ls_close_both:
-    mov edi, DWORD PTR [rsp + 4]
-    mov eax, NR_close
-    syscall
-.Ls_close_data:
-    mov edi, DWORD PTR [rsp]
-    mov eax, NR_close
-    syscall
-.Ls_fail:
-    xor eax, eax
-.Ls_epilogue:
-    add rsp, 80
-    pop r12
-    pop rbx
-    pop rbp
-    ret
-
-/* audio_live_start() -> eax=1 ok, 0 unavailable */
 .globl audio_live_start
-.type audio_live_start, @function
 audio_live_start:
-    push rbx
-    mov eax, DWORD PTR [rip + audio_fd]
-    test eax, eax
-    jns .Lal_ok
+    push rbx ; cmp DWORD PTR [rip + audio_fd_p1], 0 ; jnz .Lal_1
+    lea rdi, [rip + .Lenv_ap] ; call io_getenv ; test rax, rax ; jz .Lal_d
+    mov rdi, rax ; call .Lspawn_aplay ; test eax, eax ; jnz .Lal_1
+.Lal_d: lea rbx, [rip + .Ldef_p]
+.Lal_l: cmp BYTE PTR [rbx], 0 ; je .Lal_0 ; mov rdi, rbx ; call .Lspawn_aplay ; test eax, eax ; jnz .Lal_1
+.Lal_s: cmp BYTE PTR [rbx], 0 ; lea rbx, [rbx + 1] ; jne .Lal_s ; jmp .Lal_l
+.Lal_1: mov eax, 1 ; pop rbx ; ret
+.Lal_0: xor eax, eax ; pop rbx ; ret
 
-    lea rdi, [rip + .Lenv_aplay]
-    call io_getenv
-    test rax, rax
-    jz .Lal_defaults
-    cmp BYTE PTR [rax], 0
-    je .Lal_defaults
-    mov rdi, rax
-    call .Lspawn_aplay
-    test eax, eax
-    jnz .Lal_ok
-
-.Lal_defaults:
-    lea rbx, [rip + .Ldefault_paths]
-.Lal_loop:
-    mov rdi, QWORD PTR [rbx]
-    test rdi, rdi
-    jz .Lal_no
-    call .Lspawn_aplay
-    test eax, eax
-    jnz .Lal_ok
-    add rbx, 8
-    jmp .Lal_loop
-
-.Lal_ok:
-    mov eax, 1
-    pop rbx
-    ret
-.Lal_no:
-    xor eax, eax
-    pop rbx
-    ret
-.size audio_live_start, .-audio_live_start
-
-/* audio_live_write(rdi=s16_ptr, esi=frames) -> eax=frames or 0 */
 .globl audio_live_write
-.type audio_live_write, @function
 audio_live_write:
-    push rbx
-    push r12
-    push r13
-    push r14
-    mov eax, DWORD PTR [rip + audio_fd]
-    test eax, eax
-    js .Law_fail
-    mov r14d, esi
-    test r14d, r14d
-    jle .Law_fail
-    mov ebx, eax                /* fd */
-    mov r12, rdi                /* ptr */
-    mov r13d, r14d
-    shl r13, 2                  /* bytes remaining */
-.Law_loop:
-    mov eax, NR_write
-    mov edi, ebx
-    mov rsi, r12
-    mov rdx, r13
-    syscall
-    test rax, rax
-    jg .Law_adv
-    cmp rax, -4                 /* EINTR */
-    je .Law_loop
-    jmp .Law_broken
-.Law_adv:
-    add r12, rax
-    sub r13, rax
-    jnz .Law_loop
-    mov eax, r14d
-    jmp .Law_ret
-.Law_broken:
-    mov DWORD PTR [rip + audio_fd], -1
-    mov edi, ebx
-    mov eax, NR_close
-    syscall
-.Law_fail:
-    xor eax, eax
-.Law_ret:
-    pop r14
-    pop r13
-    pop r12
-    pop rbx
-    ret
-.size audio_live_write, .-audio_live_write
+    push rbx ; push r12 ; mov eax, [rip + audio_fd_p1] ; dec eax ; js .Law_0
+    mov ebx, eax ; mov r12d, esi ; mov edx, esi ; shl rdx, 2 ; mov rsi, rdi ; mov edi, ebx ; call io_write_all
+    test rax, rax ; jnz .Law_b ; mov eax, r12d ; pop r12 ; pop rbx ; ret
+.Law_b: mov DWORD PTR [rip + audio_fd_p1], 0 ; mov edi, ebx ; call io_close
+.Law_0: xor eax, eax ; pop r12 ; pop rbx ; ret
 
-/* audio_live_stop(): close pipe, reap player (kill after 200 ms) */
 .globl audio_live_stop
-.type audio_live_stop, @function
 audio_live_stop:
-    push rbp
-    mov rbp, rsp
-    sub rsp, 32
-    mov eax, DWORD PTR [rip + audio_fd]
-    mov ecx, DWORD PTR [rip + audio_pid]
-    mov DWORD PTR [rip + audio_fd], -1
-    mov DWORD PTR [rip + audio_pid], 0
-    mov DWORD PTR [rbp - 4], ecx   /* pid */
-    test eax, eax
-    js .Lst_no_fd
-    mov edi, eax
-    call io_close
-.Lst_no_fd:
-    mov eax, DWORD PTR [rbp - 4]
-    test eax, eax
-    jle .Lst_done
-    mov DWORD PTR [rbp - 8], 40    /* x 5 ms = 200 ms grace */
-.Lst_wait:
-    mov eax, NR_wait4
-    mov edi, DWORD PTR [rbp - 4]
-    lea rsi, [rbp - 16]
-    mov edx, WNOHANG
-    xor r10d, r10d
-    syscall
-    test rax, rax
-    jg .Lst_done                 /* reaped */
-    js .Lst_done                 /* ECHILD and friends */
-    dec DWORD PTR [rbp - 8]
-    jz .Lst_kill
-    mov edi, 5
-    call io_sleep_ms
-    jmp .Lst_wait
-.Lst_kill:
-    mov eax, NR_kill
-    mov edi, DWORD PTR [rbp - 4]
-    mov esi, 15                  /* SIGTERM */
-    syscall
-.Lst_reap_kill:
-    mov eax, NR_wait4
-    mov edi, DWORD PTR [rbp - 4]
-    lea rsi, [rbp - 16]
-    xor edx, edx
-    xor r10d, r10d
-    syscall
-    cmp rax, -4
-    je .Lst_reap_kill
-.Lst_done:
-    add rsp, 32
-    pop rbp
-    ret
-.size audio_live_stop, .-audio_live_stop
-
-/* audio_live_active() -> eax=1 if backend connected */
-.globl audio_live_active
-.type audio_live_active, @function
-audio_live_active:
-    xor eax, eax
-    cmp DWORD PTR [rip + audio_fd], 0
-    setge al
-    ret
-.size audio_live_active, .-audio_live_active
+    push rbx ; push r12 ; sub rsp, 24
+    mov eax, [rip + audio_fd_p1] ; dec eax ; mov ebx, [rip + audio_pid]
+    mov QWORD PTR [rip + audio_st], 0
+    test eax, eax ; js .Lst_nf ; mov edi, eax ; call io_close
+.Lst_nf: test ebx, ebx ; jle .Lst_d ; mov r12d, 40
+.Lst_w: mov edx, WNOHANG ; call .Lwait_pid ; test rax, rax ; jnz .Lst_d ; dec r12d ; jz .Lst_k
+    xor eax, eax ; mov [rsp], rax ; mov QWORD PTR [rsp + 8], 5000000
+    mov eax, NR_nanosleep ; mov rdi, rsp ; xor esi, esi ; syscall ; jmp .Lst_w
+.Lst_k: mov eax, NR_kill ; mov edi, ebx ; mov esi, 15 ; syscall ; xor edx, edx ; call .Lwait_pid
+.Lst_d: add rsp, 24 ; pop r12 ; pop rbx ; ret
 
 .section .note.GNU-stack,"",@progbits

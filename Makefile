@@ -1,18 +1,24 @@
-# CELLULOID 86 — pure x86-64 assembly film-score synthesizer
-# Build needs only GNU as + GNU ld. No libc, no runtime, no external libs.
+# CELLULOID 86 v3 — pure x86-64 assembly film-score synthesizer
+# Runtime has zero libc and zero external libraries (raw Linux syscalls only).
+# Build uses GNU as + GNU ld + build-time Golden CM encoder + Python 3 stdlib packer.
 
 AS       := as
 LD       := ld
+CC       := gcc
 ASFLAGS  := --64 -Iinclude
 LDFLAGS  := -z noexecstack --build-id=none -s
 BUILD    := build
 BIN      := $(BUILD)/celluloid86
+RAW_BIN  := $(BUILD)/celluloid86.raw
+PACK_CM  := $(BUILD)/pack_cm
 OBJS     := $(BUILD)/main.o $(BUILD)/io.o $(BUILD)/dsp.o $(BUILD)/fx.o $(BUILD)/audio.o \
             $(BUILD)/presets.o $(BUILD)/preset_text.o $(BUILD)/font.o \
             $(BUILD)/ui.o $(BUILD)/x11.o
 
-.PHONY: all clean check run render shots demo-reel docs-assets
-all: $(BIN)
+.PHONY: all raw clean check run render shots demo-reel docs-assets
+all: $(BIN) $(RAW_BIN)
+
+raw: $(RAW_BIN)
 
 $(BUILD):
 	@mkdir -p $(BUILD)
@@ -20,10 +26,15 @@ $(BUILD):
 $(BUILD)/%.o: src/%.s include/celluloid.inc | $(BUILD)
 	$(AS) $(ASFLAGS) -o $@ $<
 
-$(BIN): $(OBJS)
+$(PACK_CM): tools/pack_cm.c | $(BUILD)
+	$(CC) -O3 -fno-fast-math -ffp-contract=off -o $@ $< -lm
+
+$(RAW_BIN): $(OBJS)
 	$(LD) $(LDFLAGS) -o $@ $(OBJS)
-	@printf '  SIZE  '; size -A $(BIN) | awk '/^\.(text|rodata|data|bss)/ {printf "%s=%s ", $$1, $$2} END {print ""}'
-	@ls -l $(BIN) | awk '{printf "  FILE  %s bytes\n", $$5}'
+	@printf '  RAW   '; size -A $(RAW_BIN) | awk '/^\.(text|rodata|data|bss)/ {printf "%s=%s ", $$1, $$2} END {print ""}'
+
+$(BIN): $(OBJS) $(PACK_CM) src/stage0.s src/loader.s tools/pack.py
+	python3 tools/pack.py $@
 
 run: $(BIN)
 	./$(BIN)
@@ -34,7 +45,7 @@ render: $(BIN)
 check: $(BIN)
 	./tests/run_checks.sh
 
-# Regenerate documentation assets (optional; Python 3 standard library only).
+# Regenerate documentation assets (Python 3 standard library only).
 shots: $(BIN)
 	python3 tools/make_screenshots.py
 

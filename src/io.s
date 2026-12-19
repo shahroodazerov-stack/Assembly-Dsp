@@ -1,487 +1,123 @@
 /*
- * CELLULOID 86 — OS + text helpers (pure x86-64, raw Linux syscalls).
- * Implements the io_* / main-facing contract in include/celluloid.inc.
+ * CELLULOID 86 v3 — Ultra-Compact OS + shared text/math helpers (zero libc).
  */
 .intel_syntax noprefix
 .include "celluloid.inc"
 
-.section .rodata
-.Lnewline:
-    .byte 10
-.Lspace_chars:
-    .byte 0x20
-
 .section .bss
 .balign 8
 .globl io_environ
-io_environ:
-    .quad 0
+io_environ: .quad 0
 
 .section .text
 
-/* io_init_environ(rdi=envp) */
 .globl io_init_environ
-.type io_init_environ, @function
-io_init_environ:
-    mov QWORD PTR [rip + io_environ], rdi
-    ret
-.size io_init_environ, .-io_init_environ
+io_init_environ: mov [rip + io_environ], rdi ; ret
 
-/* io_write_all(rdi=fd, rsi=buf, rdx=len) -> rax=0 ok, negative errno */
-.globl io_write_all
-.type io_write_all, @function
-io_write_all:
-    test rdx, rdx
-    jz .Lwa_ok
-.Lwa_loop:
-    mov eax, NR_write
-    syscall
-    test rax, rax
-    jg .Lwa_adv
-    cmp rax, -4                 /* EINTR */
-    je .Lwa_loop
-    test rax, rax
-    jz .Lwa_eio
-    ret                         /* neg errno */
-.Lwa_adv:
-    add rsi, rax
-    sub rdx, rax
-    jnz .Lwa_loop
-.Lwa_ok:
-    xor eax, eax
-    ret
-.Lwa_eio:
-    mov rax, -5                 /* -EIO */
-    ret
-.size io_write_all, .-io_write_all
-
-/* io_read_all(rdi=fd, rsi=buf, rdx=len) -> rax=bytes read (0..len) or neg errno */
-.globl io_read_all
-.type io_read_all, @function
-io_read_all:
-    push rbx
-    mov r10, rsi                /* base buffer (syscall preserves r10) */
-    mov rbx, rdx                /* requested length */
-    xor r8d, r8d                /* total */
-    test rdx, rdx
-    jz .Lra_done
-.Lra_loop:
-    mov r9, rbx                 /* remaining */
-    sub r9, r8
-    jz .Lra_done
-    mov eax, NR_read
-    lea rsi, [r10 + r8]
-    mov rdx, r9
-    syscall
-    test rax, rax
-    jg .Lra_got
-    cmp rax, -4                 /* EINTR */
-    je .Lra_loop
-    test rax, rax
-    jz .Lra_done                /* EOF */
-    pop rbx
-    ret                         /* neg errno */
-.Lra_got:
-    add r8, rax
-    jmp .Lra_loop
-.Lra_done:
-    mov rax, r8
-    pop rbx
-    ret
-.size io_read_all, .-io_read_all
-
-/* io_open_write(rdi=path) -> rax=fd or neg errno (O_WRONLY|O_CREAT|O_TRUNC, 0644) */
 .globl io_open_write
-.type io_open_write, @function
-io_open_write:
-    mov esi, 577                /* O_WRONLY(1)|O_CREAT(64)|O_TRUNC(512) */
-    mov edx, 420                /* 0644 */
-    mov eax, NR_open
-    syscall
-    ret
-.size io_open_write, .-io_open_write
+io_open_write: mov esi, 577 ; mov edx, 420 ; mov eax, NR_open ; syscall ; ret
 
-/* io_close(edi=fd) */
 .globl io_close
-.type io_close, @function
-io_close:
-    mov eax, NR_close
-    syscall
-    ret
-.size io_close, .-io_close
+io_close: mov eax, NR_close ; syscall ; ret
 
-/* io_strlen(rdi=s) -> rax */
+.globl io_clamp
+io_clamp: cmp eax, ecx ; cmovl eax, ecx ; cmp eax, edx ; cmovg eax, edx ; ret
+
+.globl io_str_idx
+io_str_idx:
+    mov rax, rdi ; test esi, esi ; jz .Lsi_r
+.Lsi_l: cmp BYTE PTR [rax], 0 ; lea rax, [rax + 1] ; jne .Lsi_l ; dec esi ; jnz .Lsi_l
+.Lsi_r: ret
+
 .globl io_strlen
-.type io_strlen, @function
 io_strlen:
     xor eax, eax
-.Lsl_loop:
-    cmp BYTE PTR [rdi + rax], 0
-    je .Lsl_done
-    inc rax
-    jmp .Lsl_loop
-.Lsl_done:
-    ret
-.size io_strlen, .-io_strlen
+.Lsl: cmp BYTE PTR [rdi + rax], 0 ; je .Lsld ; inc rax ; jmp .Lsl
+.Lsld: ret
 
-/* io_print(rdi=s) */
+.globl io_write_all
+io_write_all:
+    push 1 ; pop r9 ; jmp .Lrw_go
+.globl io_read_all
+io_read_all:
+    xor r9d, r9d
+.Lrw_go:
+    mov r8, rdx
+.Lrw_l:
+    test rdx, rdx ; jz .Lrw_ok
+    mov eax, r9d ; syscall
+    test rax, rax ; jg .Lrw_a ; cmp rax, -4 ; je .Lrw_l
+    test rax, rax ; jnz .Lrw_r
+    test r9d, r9d ; jz .Lrw_ok ; mov rax, -5 ; ret
+.Lrw_a: add rsi, rax ; sub rdx, rax ; jmp .Lrw_l
+.Lrw_ok: xor eax, eax ; test r9d, r9d ; jnz .Lrw_r ; mov rax, r8 ; sub rax, rdx
+.Lrw_r: ret
+
 .globl io_print
-.type io_print, @function
-io_print:
-    push rbx
-    mov rbx, rdi
-    call io_strlen
-    mov rdx, rax
-    mov rsi, rbx
-    mov edi, 1
-    call io_write_all
-    pop rbx
-    ret
-.size io_print, .-io_print
-
-/* io_println(rdi=s) */
-.globl io_println
-.type io_println, @function
-io_println:
-    push rbx
-    mov rbx, rdi
-    call io_print
-    mov edi, 1
-    lea rsi, [rip + .Lnewline]
-    mov edx, 1
-    call io_write_all
-    pop rbx
-    ret
-.size io_println, .-io_println
-
-/* io_print_err(rdi=s) */
+io_print: mov ecx, 1 ; jmp .Lpr_fd
 .globl io_print_err
-.type io_print_err, @function
-io_print_err:
-    push rbx
-    mov rbx, rdi
-    call io_strlen
-    mov rdx, rax
-    mov rsi, rbx
-    mov edi, 2
-    call io_write_all
-    pop rbx
-    ret
-.size io_print_err, .-io_print_err
+io_print_err: mov ecx, 2
+.Lpr_fd: push rcx ; push rdi ; call io_strlen ; mov rdx, rax ; pop rsi ; pop rdi ; jmp io_write_all
 
-/* io_u32_to_dec(edi=val, rsi=buf) -> eax=len, NUL terminated */
-.globl io_u32_to_dec
-.type io_u32_to_dec, @function
-io_u32_to_dec:
-    push rbx
-    sub rsp, 40
-    mov eax, edi
-    lea r8, [rsp + 39]
-    mov BYTE PTR [r8], 0
-    xor ebx, ebx                /* digit count */
-    test eax, eax
-    jnz .Lud_loop
-    dec r8
-    mov BYTE PTR [r8], '0'
-    mov ebx, 1
-    jmp .Lud_copy
-.Lud_loop:
-    xor edx, edx
-    mov ecx, 10
-    div ecx                     /* eax=quot, edx=rem */
-    add dl, '0'
-    dec r8
-    mov BYTE PTR [r8], dl
-    inc ebx
-    test eax, eax
-    jnz .Lud_loop
-.Lud_copy:
-    xor ecx, ecx
-.Lud_copy_loop:
-    cmp ecx, ebx
-    jae .Lud_copy_done
-    mov al, BYTE PTR [r8 + rcx]
-    mov BYTE PTR [rsi + rcx], al
-    inc ecx
-    jmp .Lud_copy_loop
-.Lud_copy_done:
-    mov BYTE PTR [rsi + rbx], 0
-    mov eax, ebx
-    add rsp, 40
-    pop rbx
-    ret
-.size io_u32_to_dec, .-io_u32_to_dec
+/* Shared zero-padded u64->decimal: io_u64_pad(rdi=dst, rsi=val, edx=min_dig) -> rax=end_nul_ptr, r10d=len */
+.globl io_u64_pad
+io_u64_pad:
+    sub rsp, 32 ; mov rax, rsi ; mov r9d, edx ; lea r8, [rsp + 31] ; mov BYTE PTR [r8], 0 ; xor r10d, r10d ; mov ecx, 10
+.Lup1: xor edx, edx ; div rcx ; add dl, '0' ; dec r8 ; mov [r8], dl ; inc r10d ; test rax, rax ; jnz .Lup1
+.Lup2: cmp r10d, r9d ; jge .Lup3 ; dec r8 ; mov BYTE PTR [r8], '0' ; inc r10d ; jmp .Lup2
+.Lup3: mov rsi, r8 ; lea ecx, [r10 + 1] ; rep movsb ; lea rax, [rdi - 1] ; add rsp, 32 ; ret
 
-/* io_print_uint(edi=val) */
-.globl io_print_uint
-.type io_print_uint, @function
-io_print_uint:
-    sub rsp, 24                 /* aligned before calls */
-    mov rsi, rsp
-    call io_u32_to_dec
-    mov edx, eax
-    mov rsi, rsp
-    mov edi, 1
-    call io_write_all
-    add rsp, 24
-    ret
-.size io_print_uint, .-io_print_uint
+/* Shared sprintf: io_fmt(rdi=dst, rsi=fmt, rdx=args) -> rax=len (NUL-terminated) */
+.globl io_fmt
+io_fmt:
+    push rbx ; push r12 ; push r13 ; push rdi ; mov rbx, rsi ; mov r12, rdx ; mov r13, rdi
+.Lfm_l:
+    movzx eax, BYTE PTR [rbx] ; inc rbx ; test al, al ; jz .Lfm_d
+    cmp al, '%' ; jne .Lfm_ch ; movzx eax, BYTE PTR [rbx] ; inc rbx
+    cmp al, '%' ; je .Lfm_ch ; mov rsi, [r12] ; add r12, 8 ; cmp al, 's' ; je .Lfm_s
+    mov edx, 1 ; cmp al, '9' ; ja .Lfm_n ; lea edx, [rax - '0']
+.Lfm_n: mov rdi, r13 ; call io_u64_pad ; mov r13, rax ; jmp .Lfm_l
+.Lfm_s: mov al, [rsi] ; inc rsi ; test al, al ; jz .Lfm_l ; mov [r13], al ; inc r13 ; jmp .Lfm_s
+.Lfm_ch: mov [r13], al ; inc r13 ; jmp .Lfm_l
+.Lfm_d: mov BYTE PTR [r13], 0 ; pop rax ; sub r13, rax ; mov rax, r13 ; pop r13 ; pop r12 ; pop rbx ; ret
 
-/* io_atoi(rdi=s) -> eax signed 32-bit, -1 on error. Rejects trailing garbage. */
+/* Unified non-negative decimal parser: io_atoi (allow_dot=0) & io_parse_ms (allow_dot=1) */
 .globl io_atoi
-.type io_atoi, @function
-io_atoi:
-    xor r8d, r8d                /* accumulator */
-    mov r10, 2147483648         /* magnitude limit (negative min) */
-    xor r9d, r9d                /* negative flag */
-    xor r11d, r11d              /* digit seen */
-.Lai_skip:
-    movzx edx, BYTE PTR [rdi]
-    cmp dl, ' '
-    je .Lai_skip_one
-    cmp dl, 9
-    je .Lai_skip_one
-    jmp .Lai_sign
-.Lai_skip_one:
-    inc rdi
-    jmp .Lai_skip
-.Lai_sign:
-    cmp dl, '-'
-    jne .Lai_plus
-    mov r9d, 1
-    inc rdi
-    jmp .Lai_digits
-.Lai_plus:
-    cmp dl, '+'
-    jne .Lai_digits
-    inc rdi
-.Lai_digits:
-    movzx edx, BYTE PTR [rdi]
-    cmp dl, '0'
-    jb .Lai_end
-    cmp dl, '9'
-    ja .Lai_end
-    mov r11d, 1
-    imul r8, r8, 10
-    movzx ecx, dl
-    sub ecx, '0'
-    add r8, rcx
-    cmp r8, r10
-    ja .Lai_err
-    inc rdi
-    jmp .Lai_digits
-.Lai_end:
-    test r11d, r11d
-    jz .Lai_err
-    /* allow trailing spaces/tabs only */
-.Lai_trail:
-    movzx edx, BYTE PTR [rdi]
-    test dl, dl
-    jz .Lai_apply
-    cmp dl, ' '
-    je .Lai_trail_one
-    cmp dl, 9
-    je .Lai_trail_one
-    jmp .Lai_err
-.Lai_trail_one:
-    inc rdi
-    jmp .Lai_trail
-.Lai_apply:
-    test r9d, r9d
-    jz .Lai_pos
-    cmp r8, r10
-    ja .Lai_err
-    mov rax, r8
-    neg rax
-    movsxd rax, eax
-    ret
-.Lai_pos:
-    cmp r8, 2147483647
-    ja .Lai_err
-    mov eax, r8d
-    ret
-.Lai_err:
-    mov eax, -1
-    ret
-.size io_atoi, .-io_atoi
-
-/* io_parse_ms(rdi=s) -> eax milliseconds ("6.5" -> 6500), -1 error */
+io_atoi: xor r11d, r11d ; jmp .Lnum_go
 .globl io_parse_ms
-.type io_parse_ms, @function
-io_parse_ms:
-    xor r8d, r8d                /* seconds */
-    xor r9d, r9d                /* milliseconds fraction */
-    xor r10d, r10d              /* fraction digits taken (max 3) */
-    xor r11d, r11d              /* any digit seen */
-.Lpm_skip:
-    movzx edx, BYTE PTR [rdi]
-    cmp dl, ' '
-    je .Lpm_skip_one
-    cmp dl, 9
-    je .Lpm_skip_one
-    jmp .Lpm_int
-.Lpm_skip_one:
-    inc rdi
-    jmp .Lpm_skip
-.Lpm_int:
-    movzx edx, BYTE PTR [rdi]
-    cmp dl, '.'
-    je .Lpm_dot
-    cmp dl, '0'
-    jb .Lpm_after
-    cmp dl, '9'
-    ja .Lpm_after
-    mov r11d, 1
-    imul r8, r8, 10
-    movzx ecx, dl
-    sub ecx, '0'
-    add r8, rcx
-    cmp r8, 2000000             /* avoid overflow; callers cap at 60 s */
-    ja .Lpm_err
-    inc rdi
-    jmp .Lpm_int
-.Lpm_dot:
-    inc rdi
-.Lpm_frac:
-    movzx edx, BYTE PTR [rdi]
-    cmp dl, '0'
-    jb .Lpm_after
-    cmp dl, '9'
-    ja .Lpm_after
-    mov r11d, 1
-    cmp r10d, 3
-    jae .Lpm_frac_next
-    imul r9, r9, 10
-    movzx ecx, dl
-    sub ecx, '0'
-    add r9, rcx
-    inc r10d
-.Lpm_frac_next:
-    inc rdi
-    jmp .Lpm_frac
-.Lpm_after:
-    /* trailing spaces/tabs only */
-.Lpm_trail:
-    movzx edx, BYTE PTR [rdi]
-    test dl, dl
-    jz .Lpm_finish
-    cmp dl, ' '
-    je .Lpm_trail_one
-    cmp dl, 9
-    je .Lpm_trail_one
-    jmp .Lpm_err
-.Lpm_trail_one:
-    inc rdi
-    jmp .Lpm_trail
-.Lpm_finish:
-    test r11d, r11d
-    jz .Lpm_err
-.Lpm_pad:
-    cmp r10d, 3
-    jae .Lpm_total
-    imul r9, r9, 10
-    inc r10d
-    jmp .Lpm_pad
-.Lpm_total:
-    imul r8, r8, 1000
-    add r8, r9
-    cmp r8, 2147483647
-    ja .Lpm_err
-    mov eax, r8d
-    ret
-.Lpm_err:
-    mov eax, -1
-    ret
-.size io_parse_ms, .-io_parse_ms
+io_parse_ms: mov r11d, 1
+.Lnum_go:
+    xor r8d, r8d ; xor r9d, r9d ; xor ecx, ecx ; xor r10d, r10d
+.Ln_l:
+    movzx eax, BYTE PTR [rdi] ; test al, al ; jz .Ln_f
+    inc rdi ; cmp al, '.' ; jne .Ln_d
+    dec r11d ; jnz .Ln_e ; mov r11d, 2 ; jmp .Ln_l
+.Ln_d:
+    sub eax, '0' ; cmp eax, 9 ; ja .Ln_e ; inc r10d
+    cmp r11d, 2 ; je .Ln_fr
+    imul r8, r8, 10 ; add r8, rax ; cmp r8, 2147483647 ; ja .Ln_e ; jmp .Ln_l
+.Ln_fr:
+    cmp ecx, 3 ; jae .Ln_l ; imul r9, r9, 10 ; add r9, rax ; inc ecx ; jmp .Ln_l
+.Ln_f:
+    test r10d, r10d ; jz .Ln_e ; test r11d, r11d ; jz .Ln_ok
+.Ln_p: cmp ecx, 3 ; jae .Ln_m ; imul r9, r9, 10 ; inc ecx ; jmp .Ln_p
+.Ln_m: imul r8, r8, 1000 ; add r8, r9 ; cmp r8, 2147483647 ; ja .Ln_e
+.Ln_ok: mov eax, r8d ; ret
+.Ln_e:  mov eax, -1 ; ret
 
-/* io_sleep_ms(edi=ms) */
-.globl io_sleep_ms
-.type io_sleep_ms, @function
-io_sleep_ms:
-    test edi, edi
-    jle .Lsm_ret
-    mov r8d, edi
-    sub rsp, 24
-.Lsm_again:
-    mov eax, r8d
-    xor edx, edx
-    mov ecx, 1000
-    div ecx                     /* eax=sec, edx=rem ms */
-    mov QWORD PTR [rsp], rax
-    mov eax, edx
-    imul rax, rax, 1000000
-    mov QWORD PTR [rsp + 8], rax
-    mov eax, NR_nanosleep
-    mov rdi, rsp
-    xor esi, esi
-    syscall
-    cmp rax, -4                 /* EINTR: retry */
-    je .Lsm_again
-    add rsp, 24
-.Lsm_ret:
-    ret
-.size io_sleep_ms, .-io_sleep_ms
-
-/* io_clock_us() -> rax microseconds (CLOCK_MONOTONIC) */
 .globl io_clock_us
-.type io_clock_us, @function
 io_clock_us:
-    sub rsp, 24
-    mov eax, NR_clock_gettime
-    mov edi, CLOCK_MONOTONIC
-    mov rsi, rsp
-    syscall
-    test rax, rax
-    js .Lcu_zero
-    mov rax, QWORD PTR [rsp]    /* tv_sec */
-    imul rax, rax, 1000000
-    mov rcx, QWORD PTR [rsp + 8] /* tv_nsec */
-    mov r8, rcx
-    mov r9, rax
-    mov rax, r8
-    xor edx, edx
-    mov r10d, 1000
-    div r10
-    add rax, r9
-    add rsp, 24
-    ret
-.Lcu_zero:
-    xor eax, eax
-    add rsp, 24
-    ret
-.size io_clock_us, .-io_clock_us
+    sub rsp, 24 ; mov eax, NR_clock_gettime ; mov edi, CLOCK_MONOTONIC ; mov rsi, rsp ; syscall
+    mov rax, [rsp + 8] ; xor edx, edx ; mov ecx, 1000 ; div rcx
+    imul rcx, [rsp], 1000000 ; add rax, rcx ; add rsp, 24 ; ret
 
-/* io_getenv(rdi=name) -> rax=value ptr or 0 */
 .globl io_getenv
-.type io_getenv, @function
 io_getenv:
-    mov r8, QWORD PTR [rip + io_environ]
-    test r8, r8
-    jz .Lge_nf
-.Lge_entry:
-    mov rsi, QWORD PTR [r8]
-    test rsi, rsi
-    jz .Lge_nf
-    xor ecx, ecx
-.Lge_cmp:
-    mov al, BYTE PTR [rdi + rcx]
-    test al, al
-    jz .Lge_name_end
-    cmp al, BYTE PTR [rsi + rcx]
-    jne .Lge_next
-    inc rcx
-    jmp .Lge_cmp
-.Lge_name_end:
-    cmp BYTE PTR [rsi + rcx], '='
-    jne .Lge_next
-    lea rax, [rsi + rcx + 1]
-    ret
-.Lge_next:
-    add r8, 8
-    jmp .Lge_entry
-.Lge_nf:
-    xor eax, eax
-    ret
-.size io_getenv, .-io_getenv
+    mov r8, [rip + io_environ] ; test r8, r8 ; jz .Lge_0
+.Lge_e: mov rsi, [r8] ; test rsi, rsi ; jz .Lge_0 ; xor ecx, ecx
+.Lge_c: mov al, [rdi + rcx] ; test al, al ; jz .Lge_eq ; cmp al, [rsi + rcx] ; jne .Lge_n ; inc rcx ; jmp .Lge_c
+.Lge_eq: cmp BYTE PTR [rsi + rcx], '=' ; jne .Lge_n ; lea rax, [rsi + rcx + 1] ; ret
+.Lge_n: add r8, 8 ; jmp .Lge_e
+.Lge_0: xor eax, eax ; ret
 
 .section .note.GNU-stack,"",@progbits

@@ -1,141 +1,204 @@
 #!/usr/bin/env python3
-"""Asset compiler for CELLULOID 86.
+"""CELLULOID 86 v3 — Ultra-Compact Antialiased Vector/Stroke Typography Compiler.
 
-Downloads the open-licensed editorial typefaces (SIL OFL 1.1), rasterizes a
-compact 8-bit alpha glyph atlas for the pure x86-64 assembly UI, and emits
-src/font.s.  Fonts are build-time inputs only; src/font.s is committed, so a
-normal build needs no Python, Pillow, network or font files.
+Generates src/font.s (Chunk 1) containing a 97-glyph polyline vector font
+(ASCII 32..126 + em dash U+2014 + middle dot U+00B7) with italic shear support
+and smooth midpoint-subdivided curves — ~800 B raw (~550 B LZMA).
 
-Atlas format (all little-endian, non-PIE ET_EXEC):
-  font_desc: 5 x 16 bytes:
-      .long line_height, .long ascent, .quad glyph_records_ptr
-  glyph record: 16 bytes (102 records per font, glyph id 0..101):
-      .byte w, h, bearing_x (s8), bearing_y (s8), advance, 0, 0, 0
-      .quad alpha_bitmap_ptr
-  glyph ids: ASCII 32..126 -> 0..94
-      95 U+2014 em dash, 96 U+00B7 middle dot, 97 U+2022 bullet,
-      98 U+2190 left, 99 U+2191 up, 100 U+2192 right, 101 U+2193 down
-  Bitmaps are w*h bytes of 8-bit coverage, row-major, tightly cropped.
-  Drawing top-left = (pen_x + bearing_x, baseline_y + bearing_y).
+Coordinate grid per glyph:
+  x in 0..14 (top nibble 0x0..0xE), y in 0..15 (low nibble 0x0..0xF)
+  y=1: cap/ascender top, y=5: x-height, y=12: baseline, y=15: descender bottom.
+
+Bytecode per glyph (offset table built in .bss at ui_init by scanning 0xFF):
+  byte 0: advance width in grid units (u8)
+  then stream of commands:
+    0x00..0xEF: vertex (x<<4)|y  (first after start/MoveTo sets pen; others line_to)
+    0xFE:       MoveTo (pen up)
+    0xFF:       End of glyph
 """
+from __future__ import annotations
 import os
-import sys
-import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CACHE = "/tmp/celluloid_fonts"
-ASSETS = os.path.join(ROOT, "assets", "fonts")
 OUT = os.path.join(ROOT, "src", "font.s")
 
-BASE = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
-SOURCES = {
-    "Cormorant.ttf": BASE + "cormorantgaramond/CormorantGaramond%5Bwght%5D.ttf",
-    "Cormorant-Italic.ttf": BASE + "cormorantgaramond/CormorantGaramond-Italic%5Bwght%5D.ttf",
-    "Manrope.ttf": BASE + "manrope/Manrope%5Bwght%5D.ttf",
-    "OFL-CormorantGaramond.txt": BASE + "cormorantgaramond/OFL.txt",
-    "OFL-Manrope.txt": BASE + "manrope/OFL.txt",
+OP_MOVE = 0xFE
+OP_END  = 0xFF
+
+def P(x: int, y: int) -> int:
+    x = max(0, min(14, x))
+    y = max(0, min(15, y))
+    return (x << 4) | y
+
+def encode_glyph(adv: int, strokes: list) -> bytes:
+    """Encode strokes with automatic quadratic-Bezier midpoint subdivision."""
+    buf = bytearray([adv])
+    first = True
+    for st in strokes:
+        if not st:
+            continue
+        if not first:
+            buf.append(OP_MOVE)
+        first = False
+        px, py = 0, 0
+        for item in st:
+            if item[0] == 'Q':
+                _, qx, qy, ex, ey = item
+                # Evaluate midpoint t=0.5 of quadratic Bezier (px,py)-(qx,qy)-(ex,ey)
+                mx = round(0.25 * px + 0.5 * qx + 0.25 * ex)
+                my = round(0.25 * py + 0.5 * qy + 0.25 * ey)
+                if (mx, my) != (px, py) and (mx, my) != (ex, ey):
+                    buf.append(P(mx, my))
+                buf.append(P(ex, ey))
+                px, py = ex, ey
+            else:
+                x, y = item
+                buf.append(P(x, y))
+                px, py = x, y
+    buf.append(OP_END)
+    return bytes(buf)
+
+def oval(x0: int, y0: int, x1: int, y1: int):
+    mx = (x0 + x1) // 2
+    my = (y0 + y1) // 2
+    return [
+        (mx, y0),
+        ('Q', x1, y0, x1, my),
+        ('Q', x1, y1, mx, y1),
+        ('Q', x0, y1, x0, my),
+        ('Q', x0, y0, mx, y0),
+    ]
+
+# Used printable ASCII (74 chars) + 2 specials (em dash, middle dot).
+# Unused punctuation (!"#$()*:;=?@[]^_`{|}~) emits 2-byte empty stub to preserve direct ASCII indexing.
+G: dict[str, tuple[int, list]] = {
+    " ": (5, []),
+    "%": (11, [[(9,2),(2,11)], oval(1,2,4,5), oval(7,8,10,11)]),
+    "&": (10, [[(9,12),(2,5),('Q',1,3,2,2),('Q',4,1,6,2),('Q',7,3,5,5),('Q',1,7,1,10),('Q',1,12,4,12),('Q',7,12,9,8)]]),
+    "'": (4, [[(2,1),(2,4)]]),
+    "+": (9, [[(4,3),(4,10)], [(1,6),(8,6)]]),
+    ",": (4, [[(2,11),(1,14)]]),
+    "-": (7, [[(1,7),(6,7)]]),
+    ".": (4, [[(2,11),(2,12)]]),
+    "/": (7, [[(6,1),(1,12)]]),
+    "<": (8, [[(6,3),(1,7),(6,11)]]),
+    ">": (8, [[(2,3),(7,7),(2,11)]]),
+
+    # Digits 0..9
+    "0": (9, [oval(1,1,8,12)]),
+    "1": (7, [[(2,3),(4,1),(4,12)], [(2,12),(6,12)]]),
+    "2": (9, [[(1,3),('Q',2,1,5,1),('Q',8,1,8,4),('Q',8,6,1,12),(8,12)]]),
+    "3": (9, [[(1,2),('Q',3,1,5,1),('Q',8,1,8,3),('Q',8,6,4,6),('Q',8,6,8,9),('Q',8,12,4,12),('Q',2,12,1,11)]]),
+    "4": (9, [[(7,12),(7,1),(1,8),(8,8)]]),
+    "5": (9, [[(7,1),(2,1),(1,6),('Q',3,5,5,5),('Q',8,5,8,8),('Q',8,12,4,12),('Q',2,12,1,11)]]),
+    "6": (9, [[(7,2),('Q',5,1,3,2),('Q',1,4,1,8),('Q',1,12,5,12),('Q',8,12,8,9),('Q',8,6,5,6),('Q',2,6,1,8)]]),
+    "7": (9, [[(1,1),(8,1),(3,12)]]),
+    "8": (9, [oval(2,1,7,6), oval(1,6,8,12)]),
+    "9": (9, [[(2,11),('Q',4,12,6,11),('Q',8,9,8,5),('Q',8,1,4,1),('Q',1,1,1,4),('Q',1,7,4,7),('Q',7,7,8,5)]]),
+
+    # Uppercase A..Z
+    "A": (11, [[(1,12),(5,1),(9,12)], [(3,8),(7,8)]]),
+    "B": (10, [[(2,1),(2,12)], [(2,1),(6,1),('Q',8,1,8,3),('Q',8,6,5,6),(2,6)], [(5,6),('Q',9,6,9,9),('Q',9,12,5,12),(2,12)]]),
+    "C": (10, [[(9,3),('Q',8,1,5,1),('Q',1,1,1,6),('Q',1,12,5,12),('Q',8,12,9,10)]]),
+    "D": (10, [[(2,1),(2,12)], [(2,1),(5,1),('Q',9,1,9,6),('Q',9,12,5,12),(2,12)]]),
+    "E": (9,  [[(2,1),(2,12)], [(2,1),(8,1)], [(2,6),(7,6)], [(2,12),(8,12)]]),
+    "F": (9,  [[(2,1),(2,12)], [(2,1),(8,1)], [(2,6),(7,6)]]),
+    "G": (10, [[(9,3),('Q',8,1,5,1),('Q',1,1,1,6),('Q',1,12,5,12),('Q',9,12,9,8),(9,7),(5,7)]]),
+    "H": (10, [[(2,1),(2,12)], [(8,1),(8,12)], [(2,6),(8,6)]]),
+    "I": (5,  [[(2,1),(2,12)]]),
+    "J": (8,  [[(6,1),(6,9),('Q',6,12,3,12),('Q',1,12,1,10)]]),
+    "K": (10, [[(2,1),(2,12)], [(8,1),(2,7),(9,12)]]),
+    "L": (9,  [[(2,1),(2,12),(8,12)]]),
+    "M": (12, [[(2,12),(2,1),(6,10),(10,1),(10,12)]]),
+    "N": (10, [[(2,12),(2,1),(8,12),(8,1)]]),
+    "O": (11, [oval(1,1,10,12)]),
+    "P": (9,  [[(2,1),(2,12)], [(2,1),(5,1),('Q',8,1,8,4),('Q',8,7,5,7),(2,7)]]),
+    "Q": (11, [oval(1,1,10,12), [(6,9),(10,13)]]),
+    "R": (10, [[(2,1),(2,12)], [(2,1),(5,1),('Q',8,1,8,4),('Q',8,7,5,7),(2,7)], [(5,7),(9,12)]]),
+    "S": (9,  [[(8,3),('Q',7,1,4,1),('Q',1,1,1,4),('Q',1,6,5,6),('Q',8,7,8,9),('Q',8,12,4,12),('Q',2,12,1,10)]]),
+    "T": (10, [[(1,1),(9,1)], [(5,1),(5,12)]]),
+    "U": (10, [[(2,1),(2,8),('Q',2,12,5,12),('Q',8,12,8,8),(8,1)]]),
+    "V": (10, [[(1,1),(5,12),(9,1)]]),
+    "W": (13, [[(1,1),(3,12),(6,3),(9,12),(11,1)]]),
+    "X": (10, [[(1,1),(9,12)], [(9,1),(1,12)]]),
+    "Y": (10, [[(1,1),(5,7),(9,1)], [(5,7),(5,12)]]),
+    "Z": (9,  [[(1,1),(8,1),(1,12),(8,12)]]),
+
+    # Lowercase a..z
+    "a": (8,  [[(2,6),('Q',4,4,6,5),('Q',7,6,7,8),(7,12)], [(7,8),(4,8),('Q',1,8,1,10),('Q',1,12,4,12),('Q',6,12,7,10)]]),
+    "b": (9,  [[(2,1),(2,12)], [(2,7),('Q',3,5,5,5),('Q',8,5,8,8),('Q',8,12,5,12),('Q',3,12,2,10)]]),
+    "c": (8,  [[(7,6),('Q',6,5,4,5),('Q',1,5,1,8),('Q',1,12,4,12),('Q',6,12,7,11)]]),
+    "d": (9,  [[(7,1),(7,12)], [(7,7),('Q',6,5,4,5),('Q',1,5,1,8),('Q',1,12,4,12),('Q',6,12,7,10)]]),
+    "e": (8,  [[(1,8),(7,8),('Q',7,5,4,5),('Q',1,5,1,8),('Q',1,12,4,12),('Q',6,12,7,11)]]),
+    "f": (6,  [[(5,2),('Q',4,1,3,2),('Q',2,3,2,5),(2,12)], [(1,5),(5,5)]]),
+    "g": (8,  [[(7,5),(7,12),('Q',7,15,4,15),('Q',2,15,1,14)], [(7,7),('Q',6,5,4,5),('Q',1,5,1,8),('Q',1,11,4,11),('Q',6,11,7,9)]]),
+    "h": (9,  [[(2,1),(2,12)], [(2,7),('Q',3,5,5,5),('Q',7,5,7,7),(7,12)]]),
+    "i": (4,  [[(2,5),(2,12)], [(2,2),(2,3)]]),
+    "j": (5,  [[(3,5),(3,12),('Q',3,15,1,15)], [(3,2),(3,3)]]),
+    "k": (8,  [[(2,1),(2,12)], [(7,5),(2,9),(7,12)]]),
+    "l": (4,  [[(2,1),(2,12)]]),
+    "m": (12, [[(2,5),(2,12)], [(2,7),('Q',3,5,4,5),('Q',6,5,6,7),(6,12)], [(6,7),('Q',7,5,8,5),('Q',10,5,10,7),(10,12)]]),
+    "n": (9,  [[(2,5),(2,12)], [(2,7),('Q',3,5,5,5),('Q',7,5,7,7),(7,12)]]),
+    "o": (9,  [oval(1,5,8,12)]),
+    "p": (9,  [[(2,5),(2,15)], [(2,7),('Q',3,5,5,5),('Q',8,5,8,8),('Q',8,12,5,12),('Q',3,12,2,10)]]),
+    "q": (9,  [[(7,5),(7,15)], [(7,7),('Q',6,5,4,5),('Q',1,5,1,8),('Q',1,12,4,12),('Q',6,12,7,10)]]),
+    "r": (6,  [[(2,5),(2,12)], [(2,7),('Q',3,5,5,5)]]),
+    "s": (7,  [[(6,6),('Q',5,5,3,5),('Q',1,5,1,7),('Q',1,8,4,8),('Q',6,9,6,10),('Q',6,12,3,12),('Q',2,12,1,11)]]),
+    "t": (6,  [[(3,2),(3,10),('Q',3,12,5,12)], [(1,5),(5,5)]]),
+    "u": (9,  [[(2,5),(2,10),('Q',2,12,4,12),('Q',6,12,7,10)], [(7,5),(7,12)]]),
+    "v": (8,  [[(1,5),(4,12),(7,5)]]),
+    "w": (11, [[(1,5),(3,12),(5,6),(7,12),(9,5)]]),
+    "x": (8,  [[(1,5),(7,12)], [(7,5),(1,12)]]),
+    "y": (8,  [[(1,5),(4,12)], [(7,5),(4,12),('Q',3,15,1,15)]]),
+    "z": (8,  [[(1,5),(7,5),(1,12),(7,12)]]),
+
+    # 2 Specials (95: em dash, 96: middle dot)
+    "\u2014": (12, [[(1,7),(11,7)]]),
+    "\u00B7": (5,  [[(2,7),(2,8)]]),
 }
 
-# (font file, weight axis, pixel size, human name)
-FONTS = [
-    ("Cormorant.ttf",        500, 52, "Cormorant Garamond Medium 52 (Display)"),
-    ("Cormorant-Italic.ttf", 500, 21, "Cormorant Garamond Medium Italic 21 (Scene)"),
-    ("Manrope.ttf",          500, 13, "Manrope Medium 13 (UI / Texture)"),
-    ("Manrope.ttf",          650, 11, "Manrope SemiBold 11 (Labels / Telemetry)"),
-    ("Manrope.ttf",          650, 14, "Manrope SemiBold 14 (Cue names / Buttons)"),
-    ("Cormorant.ttf",        600, 42, "Cormorant Garamond SemiBold 42 (Brand)"),
-    ("Manrope.ttf",          700, 12, "Manrope Bold 12 (Values / Pills)"),
+CHARS = [chr(c) for c in range(32, 127)] + ["\u2014", "\u00B7"]
+assert len(CHARS) == 97
+
+# 7 compact font styles (5 bytes each = 35 B total):
+# (scale_x16, rad_x16, trk_x8 | italic<<7, line_h, ascent)
+STYLES = [
+    (58, 21, 4,       56, 45),  # 0: FONT_DISPLAY (52px)
+    (21, 10, 1 | 128, 22, 17),  # 1: FONT_ITALIC  (19px Italic)
+    (15, 10, 2,       16, 12),  # 2: FONT_UI      (13px)
+    (13,  9, 4,       14, 10),  # 3: FONT_LABEL   (11px tracked)
+    (17, 11, 2,       17, 13),  # 4: FONT_CUE     (14px semibold)
+    (43, 18, 2,       44, 35),  # 5: FONT_BRAND   (38px)
+    (14, 10, 2,       15, 11),  # 6: FONT_VAL     (12px bold)
 ]
 
-SPECIALS = [(0x2014, "em dash"), (0x00B7, "middle dot"), (0x2022, "bullet"),
-            (0x2190, "left arrow"), (0x2191, "up arrow"),
-            (0x2192, "right arrow"), (0x2193, "down arrow")]
-CHARS = [chr(c) for c in range(32, 127)] + [chr(c) for c, _ in SPECIALS]
-
-
-def fetch():
-    os.makedirs(CACHE, exist_ok=True)
-    os.makedirs(ASSETS, exist_ok=True)
-    for name, url in SOURCES.items():
-        path = os.path.join(CACHE, name)
-        if not os.path.exists(path) or os.path.getsize(path) < 1000:
-            req = urllib.request.Request(url, headers={"User-Agent": "celluloid86-asset-builder"})
-            with urllib.request.urlopen(req, timeout=60) as r, open(path, "wb") as f:
-                f.write(r.read())
-        if name.startswith("OFL-"):
-            with open(path, "rb") as s, open(os.path.join(ASSETS, name), "wb") as d:
-                d.write(s.read())
-    return {name: os.path.join(CACHE, name) for name in SOURCES}
-
-
-def rasterize(font, ch):
-    """Return (w, h, bx, by, advance, bytes) for one glyph."""
-    adv = int(round(font.getlength(ch)))
-    if ch == " ":
-        return (0, 0, 0, 0, max(adv, 4), b"")
-    bbox = font.getbbox(ch, anchor="ls")
-    left, top, right, bottom = bbox
-    w = max(0, right - left)
-    h = max(0, bottom - top)
-    if w == 0 or h == 0:
-        return (0, 0, 0, 0, max(adv, 1), b"")
-    import PIL.Image
-    import PIL.ImageDraw
-    pad = 2
-    img = PIL.Image.new("L", (w + pad * 2, h + pad * 2), 0)
-    PIL.ImageDraw.Draw(img).text((pad - left, pad - top), ch, font=font, fill=255, anchor="ls")
-    img = img.crop((pad, pad, pad + w, pad + h))
-    return (w, h, left, top, adv, img.tobytes())
-
-
 def main():
-    paths = fetch()
-    from PIL import ImageFont
-    out = []
-    out.append("/* CELLULOID 86 — generated bitmap font atlas. Do not edit by hand.\n"
-               " * Regenerate with: python3 tools/gen_fonts.py\n"
-               " * Typefaces: Cormorant Garamond (Christian Thalmann), Manrope (Mikhail Sharanda).\n"
-               " * Both under SIL Open Font License 1.1; license texts in assets/fonts/.\n"
-               " */\n")
-    out.append(".section .rodata\n.balign 16\n.globl font_desc\nfont_desc:\n")
-    font_blocks = []
-    desc_lines = []
-    total_bytes = 0
-    for fi, (fname, weight, size, label) in enumerate(FONTS):
-        font = ImageFont.truetype(paths[fname], size, layout_engine=ImageFont.Layout.BASIC)
-        try:
-            font.set_variation_by_axes([weight])
-        except Exception:
-            pass
-        ascent, descent = font.getmetrics()
-        desc_lines.append("    /* %d: %s */\n    .long %d, %d\n    .quad .Lfnt_%d_rec\n"
-                          % (fi, label, ascent + descent, ascent, fi))
-        recs = []
-        blocks = []
-        for gi, ch in enumerate(CHARS):
-            w, h, bx, by, adv, data = rasterize(font, ch)
-            total_bytes += len(data)
-            if data:
-                blk = [".Lfnt_%d_g%d:" % (fi, gi)]
-                for i in range(0, len(data), 16):
-                    blk.append("    .byte " + ",".join(str(b) for b in data[i:i + 16]))
-                blocks.append("\n".join(blk))
-                ptr = ".Lfnt_%d_g%d" % (fi, gi)
-            else:
-                ptr = "0"
-            recs.append("    .byte %d,%d,%d,%d,%d,0,0,0\n    .quad %s"
-                        % (w, h, bx & 0xFF, by & 0xFF, adv, ptr))
-        font_blocks.append(".balign 16\n.Lfnt_%d_rec:\n%s\n" % (fi, "\n".join(recs)))
-        font_blocks.append("\n".join(blocks) + "\n")
-        print("font %d %-52s glyphs=%d data=%d bytes" % (fi, label, len(CHARS), sum(len(rasterize(font, c)[5]) for c in CHARS)))
-    out.append("".join(desc_lines))
-    out.append("\n")
-    out.append("".join(font_blocks))
-    out.append(".section .note.GNU-stack,\"\",@progbits\n")
-    with open(OUT, "w") as f:
-        f.write("".join(out))
-    print("wrote %s (%d bytes, %d bitmap bytes)" % (OUT, os.path.getsize(OUT), total_bytes))
+    blob = bytearray()
+    for ch in CHARS:
+        adv, strokes = G.get(ch, (5, []))
+        blob += encode_glyph(adv, strokes)
 
+    out = []
+    A = out.append
+    A("/* CELLULOID 86 v3 - Ultra-Compact Antialiased Vector Typography (Chunk 1). */")
+    A(".intel_syntax noprefix")
+    A("")
+    A(".section .rodata")
+    A(".globl font_styles")
+    A("font_styles:")
+    for sc, rad, tf, lh, asc in STYLES:
+        A(f"  .byte {sc}, {rad}, {tf}, {lh}, {asc}")
+    A("")
+    A(".globl font_strokes")
+    A("font_strokes:")
+    for i in range(0, len(blob), 20):
+        A("  .byte " + ", ".join(f"0x{b:02X}" for b in blob[i:i+20]))
+    A("")
+    A('.section .note.GNU-stack,"",@progbits')
+    A("")
+    with open(OUT, "w", encoding="ascii") as f:
+        f.write("\n".join(out))
+    print(f"font.s: 97 glyphs, {len(blob)} stroke B + {len(STYLES)*5} style B = {len(blob)+len(STYLES)*5} B raw")
 
 if __name__ == "__main__":
     main()
