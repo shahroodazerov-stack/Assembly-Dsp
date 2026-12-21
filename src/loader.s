@@ -125,10 +125,10 @@ loader_load_chunk:
     push 1 ; pop rsi ; call .Lsys_mp ; test rax, rax ; jz .Llc_ret
 
 .Llc_go:
-    /* Allocate zeroed work arena (r15) and map fixed 64 KB RW target chunk (r12) */
+    /* Allocate zeroed work arena (r15) and map fixed 768 KB RW target chunk (r12; untouched pages cost 0 RSS) */
     xor edi, edi ; mov esi, W_TOTAL ; push MAP_PRIVATE | MAP_ANONYMOUS ; pop r10 ; call .Lsys_mmap
     mov r15, rax
-    mov rdi, r12 ; mov esi, 0x10000 ; push MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED ; pop r10 ; call .Lsys_mmap
+    mov rdi, r12 ; mov esi, 0xC0000 ; push MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED ; pop r10 ; call .Lsys_mmap
 
     /* Init x87 bit-exact stretch[4096] & squash[4096] tables */
     lea rdi, [r15 + W_ST_TAB] ; xor ecx, ecx

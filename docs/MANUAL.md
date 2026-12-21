@@ -3,23 +3,22 @@
 ## 1. Build
 
 ```bash
-make            # produces build/celluloid86
+make            # produces build/celluloid86 (packed) and build/celluloid86.raw (unpacked)
+make raw        # produces only build/celluloid86.raw (instant startup)
 make clean      # removes build/
-make check      # QA harness (see docs/TESTING.md)
+make check      # full QA harness (see docs/TESTING.md)
 make render     # 8 s preview -> build/preview.wav (preset 173, C4)
+make demo-reel  # regenerate docs/audio/*.wav
 ```
 
-Build requirements: GNU `as`, GNU `ld`, `make`, and Linux x86-64. The default
-Makefile recipe is simply:
+Build requirements: GNU `as`, GNU `ld`, `gcc` (build-time Stage-1 PAQ compressor
+`tools/pack_cm.c` only), `make`, and Python 3 (standard library only, build-time
+ELF packer `tools/pack.py`).
 
-```bash
-as --64 -Iinclude -o build/<name>.o src/<name>.s     # for 10 modules
-ld -z noexecstack --build-id=none -s -o build/celluloid86 build/*.o
-```
-
-No C compiler, libc headers, Python, fonts, or network access are needed.
-`build/celluloid86` is a 444,064-byte static stripped ELF with no dynamic
-section.
+**Runtime dependencies: none.** `build/celluloid86` (**`27,509` bytes**, 26.9 KiB
+packed) and `build/celluloid86.raw` (**`70,960` bytes**, 69.3 KiB unpacked) are
+self-contained static stripped x86-64 ELF executables with no libc and no dynamic
+section. Requires a Linux x86-64 CPU with **AVX2 + FMA + F16C**.
 
 To install manually:
 
@@ -59,7 +58,7 @@ The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16) |
 | <kbd>[</kbd> / <kbd>]</kbd> | Cycle cue-library texture filter (`ALL TEXTURES` or any of the 16 archetypes) |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
-| <kbd>Z</kbd> / <kbd>X</kbd> | Octave down / up (2..6); repeats the current key on the new octave if held |
+| <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); repeats the current key on the new octave if held |
 | <kbd>V</kbd> | Cycle chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
@@ -68,9 +67,9 @@ The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
 | Mouse click | Feel rows, texture filter arrows, cue cards, `RANDOM`, `EXPORT WAV`, `RESET`, prev/next, Play button, octave −/+, voicing pills, piano keys |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Quit; stops audio and closes the display |
 
-Live Timbre DNA macro tweaks apply immediately without cutting active voices
-or reverb tails, and persist across cue browsing until cleared with <kbd>R</kbd>,
-double-click, or the `RESET` button.
+Live Timbre DNA macro tweaks slew smoothly (`tau = 20 ms`, zero zipper clicks)
+without cutting active voices or reverb tails, and persist across cue browsing
+until cleared with <kbd>R</kbd>, double-click, or the `RESET` button.
 
 The keyboard's C labels reflect the selected octave (for example C4/C5 at
 octave 4, C5/C6 at octave 5). Note numbers are MIDI: `note = (octave+1)*12 +
@@ -135,13 +134,13 @@ numbers print an error to stderr and exit with status **2**.
 | `--category C` | 0..15 | – | Selects a feel; with `--track`, sets cue `C*256 + T` |
 | `--track T` | 0..255 | – | Requires `--category`; overrides `--preset` |
 | `--note N` | 0..127 | 60 (C4) | MIDI note for render/bench/shot; default bench note is 60 |
-| `--notes LIST` | 1..16 notes, each 0..127 | – | Comma-separated chord notes for `--render`; overrides `--note`; pitches must be distinct |
+| `--notes LIST` | 1..16 notes, each 0..127 | – | Comma-separated chord notes for `--render`; overrides `--note`; pitches must be distinct; >16 notes exit with status 2 |
 | `--voicing V` | 0..3 | 0 | Chord voicing: `0` single, `1` 5th, `2` triad (feel-matched major/minor), `3` open chord (expanded from `--note` when `--notes` is omitted) |
-| `--macros LIST` | 8 ints, −100..100 | 0..0 | Comma-separated signed offsets for Warmth, Air, Grit, Width, Motion, Tension, Space, Bloom |
-| `--strum-ms MS` | 0..1000 | 0 | Delay between note onsets in ms; requires `--notes`; each note releases `gate-ms` after its own onset, and the final onset + gate must finish inside `--duration` |
+| `--macros LIST` | 8 ints, −100..100 | 0..0 | Comma-separated signed offsets for Warmth, Air, Grit, Width, Motion, Tension, Space, Bloom (snapped before frame 0 in CLI renders) |
+| `--strum-ms MS` | 0..1000 | 0 | Delay between note onsets in ms; requires `--notes` or `--voicing`; each note releases `gate-ms` after its own onset, and the final onset + gate must finish inside `--duration` |
 | `--velocity V` | 1..127 | 110 | Render velocity |
 | `--duration SEC` | 0.05..60 s | 6.0 | Render length; decimals accepted (`8`, `8.5`, `0.250`) |
-| `--gate-ms MS` | 1..duration | 70 % of duration | Note-off time within the render |
+| `--gate-ms MS` | 0..duration | 70 % of duration | Note-off time within the render (`gate == 0 && strum == 0` orders note-on before note-off) |
 | `--octave O` | 2..6 | 4 | Shot keyboard base octave |
 | `--tick N` | 0..1,000,000 | 0 | Shot visualizer animation phase |
 | `--seconds S` | 1..60 | 5 | Benchmark duration |
@@ -150,7 +149,7 @@ numbers print an error to stderr and exit with status **2**.
 ### `--list`
 
 ```bash
-./build/celluloid86 --list                 # header + 4096 lines
+./build/celluloid86 --list                 # 4096 lines
 ./build/celluloid86 --list --category 2    # 256 lines for GRIEF
 ./build/celluloid86 --list --limit 8       # first 8 cues
 ```
@@ -161,35 +160,28 @@ Line format:
 INDEX | FEEL | NAME | SCENE — SONIC TEXTURE.
 ```
 
-`--list` is fast (~20 ms for all 4,096 lines) and is the input consumed by
-`tools/verify_presets.py`.
+`--list` is the input consumed by `tools/verify_presets.py`.
 
 ### `--show N`
 
-Prints name, feel + subtitle, full description, the eight macro values, engine
-and oscillator settings, filter (including filter-envelope, velocity and pitch
-envelope bytes), envelope/LFO, glide, and FX sends. Example:
+Prints cue index, name, feel + subtitle, and full scene/texture description:
 
 ```
-Preset 1413
-Name:    Secret Echo
-Feel:    HOPE - resolve, first light, repair
-Scene:   Planting saplings along the street that burned last summer — brass swell lifting the whole horizon.
-...
+Cue 0000: Amber Aperture
+Feel: AWE - scale, wonder, the sublime
+Scene: First sunrise spilling over a frozen mountain ridge — wide felt piano with slow-rising upper harmonics.
 ```
 
 ### `--render FILE.wav`
 
-Renders a note or chord through the full synth engine to a 48 kHz, stereo,
-16-bit PCM WAV with a standard 44-byte RIFF/WAVE header. The note is held until
-`gate_ms` (default 70 % of duration) and then released into the FX tail.
-`--notes LIST` takes 1–16 comma-separated MIDI notes (0..127) and renders them
-as a chord, overriding `--note`. `--strum-ms MS` delays each note onset by
-`index × MS`; every note still releases `gate_ms` after its own onset, and the
-total WAV length stays `duration`. Pitches must be distinct (note-off is matched
-by MIDI note), `--strum-ms` requires `--notes`, and the final onset plus
-`--gate-ms` must finish inside `--duration`; otherwise the CLI prints an error
-and exits with status 2, so notes are never dropped or hard-cut.
+Renders a note or chord through the full synthesis, float32 spatial FX, and
+mastering pipeline to a 48 kHz, stereo, 16-bit PCM WAV with a standard 44-byte
+RIFF/WAVE header. Notes hold until `gate_ms` (default 70 % of duration), then
+release into the 48 kHz FDN reverb tail; the end of the file applies a smooth
+anti-click EOF fade-out so `last_sample` reaches `0`. `--notes LIST` takes 1–16
+comma-separated distinct MIDI notes (0..127) and renders them as a chord,
+overriding `--note`. `--strum-ms MS` delays each note onset by `index × MS`
+(sub-block aligned in multiples of 8 frames).
 
 ```bash
 # AWE felt piano in C4 for 8 seconds
@@ -210,10 +202,11 @@ and exits with status 2, so notes are never dropped or hard-cut.
   --notes 60,64,67 --strum-ms 90
 ```
 
-A confirmation line with frames and path is printed to stdout. The renderer
-streams 2048-frame blocks, so file size does not affect RAM use. Output is
-limited, soft-knee clipped and TPDF-dithered deterministically before 16-bit
-conversion.
+A confirmation line with frames and path is printed to stdout. Output passes
+through Cytomic TPT-SVF mastering EQ + M/S imaging (LR4 @ 165 Hz), transformer
+saturation, glue compression, a 32-sample Kaiser true-peak lookahead limiter
+(C2 ceiling at −1.21 dBFS), and deterministic AVX2 TPDF dither before unbiased
+round-to-nearest-even 16-bit conversion.
 
 ### `--shot FILE.bmp`
 
@@ -236,29 +229,30 @@ the middle of the 8-row cue shelf.
 ### `--bench`
 
 ```bash
-./build/celluloid86 --bench --preset 173 --seconds 5
+./build/celluloid86 --bench --preset 173 --seconds 4
 ```
 
-Output example:
+Measured output (`build/celluloid86`, 27,509 B):
 
 ```
-CELLULOID 86 benchmark
 preset: 173
-frames: 240000 (5 s at 48 kHz)
-wall:   52.651 ms
-speed:  94.96x realtime
-maxrss: 384 kB
+frames: 192000
+wall: 136.644 ms
+speed: 29.27x RT
+maxrss: 19968 kB
 ```
 
 `maxrss` is the process's `VmHWM` peak resident set from `/proc/self/status`
-(falling back to `getrusage` where `/proc` is unavailable). See
-`docs/TESTING.md` for 16-voice and full-library measurements.
+(falling back to `getrusage` where `/proc` is unavailable). On the packed
+binary, `19,968 kB` reflects the transient Stage-1 PAQ scratch arena that is
+`munmap`'d before entering `main` (steady-state `VmRSS` is **`476 kB`** packed,
+**`480 kB`** on `build/celluloid86.raw`). See `docs/TESTING.md` for full
+benchmark and audio measurements.
 
 ### `--version` and `--help`
 
-`--version` prints `CELLULOID 86 2.0.0 - feel-first film score synthesizer |
-4096 presets | pure x86-64 assembly` and the preset count. `--help` prints the
-complete usage summary shown in section 3.
+`--version` prints `CELLULOID 86 v3`. `--help` prints the complete usage
+summary shown in section 3.
 
 ## 4. Output formats
 
@@ -276,11 +270,12 @@ complete usage summary shown in section 3.
 | Data size | `frames × 4` |
 | Total frames | `duration_ms × 48` |
 
-The generated WAV always has exact sizes. The master bus runs a stereo limiter,
-soft-knee clipper and deterministic TPDF dither (seeded from the preset name
-id) before signed 16-bit conversion. `tools/verify_wav.py` checks the RIFF
-chunk lengths, format, peak, RMS, DC, stereo correlation, clipping, silence,
-centroid, and tail decay.
+The generated WAV always has exact sizes. The master bus runs a 32-sample
+Kaiser true-peak lookahead limiter, C2 soft-ceiling (−1.21 dBFS), and
+deterministic AVX2 TPDF dither before unbiased signed 16-bit conversion.
+`tools/verify_wav.py` checks RIFF chunk lengths, format, peak, 4× true peak
+(dBTP), RMS, DC, stereo and `<150 Hz` correlation, clipping, silence, centroid,
+and tail decay.
 
 ### BMP
 
@@ -305,7 +300,7 @@ centroid, and tail decay.
 | Code | Meaning |
 |---:|---|
 | 0 | Success / normal UI exit |
-| 2 | Usage error, out-of-range option, or file I/O failure |
+| 2 | Usage error, out-of-range option, >16 notes, or file I/O failure |
 | non-zero | Fatal X11 connection/setup failure (reported on stderr) |
 
 ## 7. Quick recipes
@@ -314,9 +309,9 @@ centroid, and tail decay.
 # Find every FURY cue mentioning "organ"
 ./build/celluloid86 --list --category 11 | grep -i organ
 
-# Render one cue per feel for a quick personal tour
+# Render one cue per feel for a quick personal tour (use .raw for instant batch startup)
 for c in $(seq 0 15); do
-  ./build/celluloid86 --render "feel_${c}.wav" --category "$c" --track 0 --duration 5
+  ./build/celluloid86.raw --render "feel_${c}.wav" --category "$c" --track 0 --duration 5
 done
 
 # Check that the 16-feel tour differs in content

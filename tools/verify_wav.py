@@ -18,8 +18,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from wav_common import (EXPECTED_SAMPLE_RATE, db, decode_pcm16, read_raw_chunks,
-                        read_wave_frames, wav_format_issues)
+from wav_common import (EXPECTED_SAMPLE_RATE, db, decode_pcm16,
+                        low_band_correlation, read_raw_chunks,
+                        read_wave_frames, true_peak_dbtp, wav_format_issues)
 
 
 def fft_power(samples, n=4096):
@@ -74,6 +75,10 @@ def main(argv=None):
     ap.add_argument("--min-rms-db", type=float, default=-50.0, help="minimum RMS level in dBFS")
     ap.add_argument("--tail-fail-db", type=float, default=-24.0,
                     help="fail when RMS of the last 50 ms exceeds this level (default -24 dBFS)")
+    ap.add_argument("--max-true-peak-db", type=float, default=None,
+                    help="optional maximum 4x oversampled true peak in dBTP")
+    ap.add_argument("--min-low-corr", type=float, default=None,
+                    help="optional minimum <150 Hz L/R correlation for bass mono safety")
     ap.add_argument("--allow-loud-tail", action="store_true", help="downgrade loud-tail failure to a warning")
     ap.add_argument("--json", action="store_true", help="emit JSON instead of text")
     args = ap.parse_args(argv)
@@ -118,9 +123,13 @@ def main(argv=None):
     sum_l2 = 0.0
     sum_r2 = 0.0
     sum_lr = 0.0
+    sum_m2 = 0.0
+    sum_s2 = 0.0
+    max_delta = 0
+    prev_l = left[0] if nframes else 0
+    prev_r = right[0] if nframes else 0
     zc = 0
     prev = 0
-    last_mono = []
     for i in range(nframes):
         l = left[i]
         r = right[i]
@@ -139,6 +148,20 @@ def main(argv=None):
         sum_l2 += float(l) * l
         sum_r2 += float(r) * r
         sum_lr += float(l) * r
+        mf = 0.5 * (l + r)
+        sf = 0.5 * (l - r)
+        sum_m2 += mf * mf
+        sum_s2 += sf * sf
+        if i:
+            dl = l - prev_l
+            dr = r - prev_r
+            adl = -dl if dl < 0 else dl
+            adr = -dr if dr < 0 else dr
+            ad = adl if adl > adr else adr
+            if ad > max_delta:
+                max_delta = ad
+        prev_l = l
+        prev_r = r
         m = (l + r) >> 1
         if i and ((m >= 0) != (prev >= 0)):
             zc += 1
@@ -152,6 +175,7 @@ def main(argv=None):
             mono_for_fft.append((left[i] + right[i]) * 0.5 / 32768.0)
 
     peak_db = db(peak / 32768.0)
+    tp_db = true_peak_dbtp(left, right, peak)
     rms_l = math.sqrt(sum_l2 / nframes) / 32768.0 if nframes else 0.0
     rms_r = math.sqrt(sum_r2 / nframes) / 32768.0 if nframes else 0.0
     rms = math.sqrt((sum_l2 + sum_r2) / (2.0 * nframes)) / 32768.0 if nframes else 0.0
@@ -161,6 +185,9 @@ def main(argv=None):
     denom = math.sqrt(sum_l2 * sum_r2)
     correlation = (sum_lr / denom) if denom > 0 else 0.0
     width = max(0.0, 1.0 - correlation)  # 0 = mono, 1 = wide/decorrelated
+    low_corr = low_band_correlation(left, right, EXPECTED_SAMPLE_RATE, 150.0) if nframes else 1.0
+    side_mid_db = 10.0 * math.log10((sum_s2 / sum_m2) + 1e-18) if sum_m2 > 0 else -999.0
+    max_step_db = db(max_delta / max(1, peak)) if peak > 0 else -999.0
     silence_ratio = silence_count / nframes if nframes else 1.0
     zcr_hz = (zc / 2.0) / duration if duration > 0 else 0.0
 
@@ -229,6 +256,14 @@ def main(argv=None):
             failures.append(msg + " (possible truncated decay/click; use --allow-loud-tail or longer render)")
     if spectral_energy <= 0.0:
         failures.append("no spectral energy found")
+    if args.max_true_peak_db is not None and tp_db > args.max_true_peak_db:
+        failures.append(f"true peak {tp_db:.3f} dBTP exceeds {args.max_true_peak_db:.3f} dBTP")
+    elif tp_db > -0.05:
+        warnings.append(f"intersample true peak {tp_db:.2f} dBTP exceeds -0.05 dBTP")
+    if args.min_low_corr is not None and low_corr < args.min_low_corr:
+        failures.append(f"low-end (<150 Hz) correlation {low_corr:+.3f} < {args.min_low_corr:+.3f}")
+    elif low_corr < 0.5:
+        warnings.append(f"low-end (<150 Hz) correlation is weak ({low_corr:+.3f})")
     if correlation > 0.9999:
         warnings.append("channels are perfectly correlated (mono)")
 
@@ -240,14 +275,19 @@ def main(argv=None):
         "duration_s": round(duration, 4),
         "frames": nframes,
         "peak_dbfs": round(peak_db, 3),
+        "true_peak_dbtp": round(tp_db, 3),
         "rms_dbfs": round(rms_db, 3),
         "rms_l_dbfs": round(db(rms_l), 3),
         "rms_r_dbfs": round(db(rms_r), 3),
         "dc_l": round(dc_l, 6),
         "dc_r": round(dc_r, 6),
         "correlation": round(correlation, 4),
+        "low_corr_150hz": round(low_corr, 4),
+        "side_mid_db": round(side_mid_db, 2),
         "width": round(width, 4),
         "clip_samples": clip_count,
+        "max_delta": int(max_delta),
+        "max_step_db": round(max_step_db, 2),
         "silence_ratio": round(silence_ratio, 4),
         "zcr_hz": round(zcr_hz, 1),
         "spectral_centroid_hz": round(centroid_hz, 1),
@@ -264,10 +304,11 @@ def main(argv=None):
     else:
         status = "PASS" if not failures else "FAIL"
         print(f"{status}  {os.path.basename(path)}  {duration:.3f}s  {nframes} frames  "
-              f"peak {peak_db:.2f} dBFS  rms {rms_db:.2f} dBFS")
-        print(f"      width corr {correlation:+.3f} ({(1 - correlation) * 100:.0f}% decorrelated)  "
+              f"peak {peak_db:.2f} dBFS ({tp_db:.2f} dBTP)  rms {rms_db:.2f} dBFS")
+        print(f"      width corr {correlation:+.3f} lo<150 {low_corr:+.3f} S/M {side_mid_db:+.1f} dB "
+              f"({(1 - correlation) * 100:.0f}% decorrelated)  "
               f"DC L {dc_l:+.5f} R {dc_r:+.5f}  clip {clip_count}  silence {silence_ratio * 100:.1f}%")
-        print(f"      centroid ~{centroid_hz:.0f} Hz  zcr ~{zcr_hz:.0f} Hz  "
+        print(f"      centroid ~{centroid_hz:.0f} Hz  zcr ~{zcr_hz:.0f} Hz  max_step {max_step_db:.1f} dB  "
               f"tail(50ms) {tail_rms_db:.1f} dBFS  last |x| {last_abs}  end jump {end_jump}")
         for w in warnings:
             print(f"      WARN  {w}")

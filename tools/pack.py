@@ -6,7 +6,7 @@ Zero external dependencies (Python 3 stdlib + GNU as/ld/objcopy/nm + build/pack_
 Builds a strictly W^X-clean, NX-stack, 1-stage self-unpacking ELF64 executable:
   0x400000: 176 B ELF64 header (PT_LOAD R E + PT_GNU_STACK RW)
   0x4000B0: Pure-asm StateMap-PAQ lazy chunk loader + payload (C0, C1 warmed on C0, C2)
-  0x500000: Chunk 0 (core DSP, FX, presets, CLI, audio, io; _start at 0x500000, .bss <= 33,436 B)
+  0x500000: Chunk 0 (core DSP, FX, presets, CLI, audio, io; _start at 0x500000, window 768 KB)
   0x600000: Chunk 1 (lazy GUI/X11/vector font; unpacked only for --ui/--shot)
   0x700000: Chunk 2 (lazy verbatim preset text; unpacked only for text/UI)
 """
@@ -241,8 +241,8 @@ def main():
     z1 = open(os.path.join(PACK_DIR, "c1.z"), "rb").read()
     z2 = open(os.path.join(PACK_DIR, "c2.z"), "rb").read()
 
-    # Assert all chunks fit within fixed 64 KB mmap window (demand-paged, 0 RSS for unused pages)
-    assert c0_pg * 4096 <= 0x10000, f"C0 pages {c0_pg} > 16"
+    # Assert all chunks fit within fixed mmap windows (C0=768 KB, C1/C2=64 KB; demand-paged, 0 RSS for unused pages)
+    assert c0_pg * 4096 <= 0xC0000, f"C0 pages {c0_pg} > 192"
     assert c1_pg * 4096 <= 0x10000, f"C1 pages {c1_pg} > 16"
     assert c2_n <= 0x10000, f"C2 raw {c2_n} > 65536"
 

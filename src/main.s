@@ -75,6 +75,8 @@
 .Lwav_tpl:
     .ascii "RIFF" ; .long 0 ; .ascii "WAVEfmt " ; .long 16
     .word 1, 2 ; .long 48000, 192000 ; .word 4, 16 ; .ascii "data" ; .long 0
+.Lfade_c:
+    .float 3.0, 2.0
 .Lvc_tbl:
     .byte 1, 0, 0, 0, 0
     .byte 2, 0, 7, 0, 0
@@ -119,6 +121,7 @@ main_opts:      .space 19 * 4
     push rbx ; xor ecx, ecx
 .Lcs_n:
     mov ebx, 1 ; movzx eax, BYTE PTR [rsi] ; test al, al ; jz .Lcs_ok
+    cmp ecx, r8d ; jae .Lcs_er
     cmp al, '-' ; jne .Lcs_d0 ; mov ebx, -1 ; inc rsi
 .Lcs_d0: xor edx, edx
 .Lcs_dl:
@@ -139,27 +142,45 @@ main_opts:      .space 19 * 4
     lea rsi, [rip + .Lwav_tpl] ; lea rdi, [rsp + 24] ; mov ecx, 44 ; rep movsb
     mov eax, [rsp] ; shl eax, 2 ; mov [rsp + 64], eax ; add eax, 36 ; mov [rsp + 28], eax
     mov edi, r14d ; lea rsi, [rsp + 24] ; mov edx, 44 ; call io_write_all ; test rax, rax ; js .Lrw_cf
+    /* Reuse header scratch [rsp+24..31] for C1 smoothstep EOF fade-out: min(2880=60ms, total>>3) */
+    mov eax, [rsp] ; mov ecx, eax ; shr ecx, 3 ; cmp ecx, 2880 ; jbe .Lrw_fl ; mov ecx, 2880
+.Lrw_fl:
+    sub eax, ecx ; mov [rsp + 24], eax ; mov [rsp + 28], ecx
     mov edi, ebp ; call preset_get ; mov rdi, rax ; call dsp_init
     lea rdi, [rip + main_macros] ; call dsp_set_macros
     lea rbp, [rip + main_blk] ; xor r12d, r12d ; xor r13d, r13d ; xor r15d, r15d
 .Lrw_lp:
     cmp r12d, [rsp] ; jae .Lrw_ok
-.Lrw_rl:
-    cmp r15d, [rsp + 20] ; jae .Lrw_on ; cmp [rsp + 4], r12d ; ja .Lrw_on
-    lea rdx, [rip + main_notes] ; movzx edi, BYTE PTR [rdx + r15] ; call dsp_note_off
-    mov eax, [rsp + 8] ; add [rsp + 4], eax ; inc r15d ; jmp .Lrw_rl
 .Lrw_on:
-    cmp r13d, [rsp + 20] ; jae .Lrw_st ; cmp [rsp + 16], r12d ; ja .Lrw_st
+    cmp r13d, [rsp + 20] ; jae .Lrw_rl ; cmp [rsp + 16], r12d ; ja .Lrw_rl
     lea rdx, [rip + main_notes] ; movzx esi, BYTE PTR [rdx + r13] ; mov edx, [rsp + 12] ; call dsp_note_on
     mov eax, [rsp + 8] ; add [rsp + 16], eax ; inc r13d ; jmp .Lrw_on
+.Lrw_rl:
+    cmp r15d, [rsp + 20] ; jae .Lrw_st ; cmp r15d, r13d ; jae .Lrw_st ; cmp [rsp + 4], r12d ; ja .Lrw_st
+    lea rdx, [rip + main_notes] ; movzx edi, BYTE PTR [rdx + r15] ; call dsp_note_off
+    mov eax, [rsp + 8] ; add [rsp + 4], eax ; inc r15d ; jmp .Lrw_rl
 .Lrw_st:
     mov ebx, [rsp] ; sub ebx, r12d ; cmp ebx, MAIN_BLK_FR ; jbe .Lrw_c1 ; mov ebx, MAIN_BLK_FR
 .Lrw_c1:
     cmp r13d, [rsp + 20] ; jae .Lrw_c2 ; mov edx, [rsp + 16] ; sub edx, r12d ; cmp edx, ebx ; cmovb ebx, edx
 .Lrw_c2:
-    cmp r15d, [rsp + 20] ; jae .Lrw_go ; mov edx, [rsp + 4] ; sub edx, r12d ; cmp edx, ebx ; cmovb ebx, edx
+    cmp r15d, [rsp + 20] ; jae .Lrw_go ; cmp r15d, r13d ; jae .Lrw_go ; mov edx, [rsp + 4] ; sub edx, r12d ; cmp edx, ebx ; cmovb ebx, edx
 .Lrw_go:
     mov rdi, rbp ; mov esi, ebx ; call dsp_render_block
+    mov edx, [rsp + 28] ; test edx, edx ; jz .Lrw_wr
+    lea eax, [r12 + rbx] ; cmp eax, [rsp + 24] ; jbe .Lrw_wr
+    cvtsi2ss xmm3, edx ; movss xmm4, [rip + .Lfade_c] ; movss xmm5, [rip + .Lfade_c + 4]
+    mov r8d, [rsp] ; dec r8d ; mov r9d, [rsp + 24] ; xor ecx, ecx
+.Lrw_fd:
+    lea eax, [r12 + rcx] ; cmp eax, r9d ; jb .Lrw_fn
+    mov edx, r8d ; sub edx, eax ; cvtsi2ss xmm0, edx ; divss xmm0, xmm3
+    movaps xmm1, xmm4 ; movaps xmm2, xmm0 ; mulss xmm2, xmm5 ; subss xmm1, xmm2
+    mulss xmm0, xmm0 ; mulss xmm0, xmm1
+    movsx eax, WORD PTR [rbp + rcx*4] ; cvtsi2ss xmm1, eax ; mulss xmm1, xmm0 ; cvtss2si eax, xmm1 ; mov [rbp + rcx*4], ax
+    movsx eax, WORD PTR [rbp + rcx*4 + 2] ; cvtsi2ss xmm1, eax ; mulss xmm1, xmm0 ; cvtss2si eax, xmm1 ; mov [rbp + rcx*4 + 2], ax
+.Lrw_fn:
+    inc ecx ; cmp ecx, ebx ; jb .Lrw_fd
+.Lrw_wr:
     mov edi, r14d ; mov rsi, rbp ; lea edx, [rbx*4] ; call io_write_all ; test rax, rax ; js .Lrw_cf
     add r12d, ebx ; jmp .Lrw_lp
 .Lrw_ok: mov ebx, 1 ; jmp .Lrw_cl
@@ -199,7 +220,8 @@ _start:
 .Lo_shw: mov ebx, O_SHOW ; jmp .Lo_int
 .Lo_val:
     cmp edx, 4 ; je .Lo_int ; cmp edx, 5 ; je .Lo_ms
-    mov rsi, rdi ; lea rdi, [rip + main_notes] ; cmp edx, 6 ; je .Lo_csv ; lea rdi, [rip + main_macros]
+    mov rsi, rdi ; lea rdi, [rip + main_notes] ; mov r8d, 16 ; cmp edx, 6 ; je .Lo_csv
+    lea rdi, [rip + main_macros] ; mov r8d, 8
 .Lo_csv: call .Lcsv ; jmp .Lo_st
 .Lo_int: call io_atoi ; jmp .Lo_st
 .Lo_ms:  call io_parse_ms
@@ -270,7 +292,7 @@ _start:
 .Lrg_c: mov r14d, eax ; mov r8d, [rbp + O_STRUM*4]
     cmp DWORD PTR [rbp + O_NCNT*4], 0 ; jnz .Lrg_go
     mov edi, [rbp + O_NOTE*4] ; mov esi, [rbp + O_VOICE*4] ; mov edx, ebx ; shr edx, 8
-    lea rcx, [rip + main_notes] ; call dsp_voicing_notes ; mov [rbp + O_NCNT*4], eax ; xor r8d, r8d
+    lea rcx, [rip + main_notes] ; call dsp_voicing_notes ; mov [rbp + O_NCNT*4], eax
 .Lrg_go:
     imul edx, r13d, 48 ; imul ecx, r14d, 48 ; imul r8d, r8d, 48 ; mov r9d, [rbp + O_VEL*4] ; mov [rsp], rdx
     mov eax, [rbp + O_NCNT*4] ; push rax ; push rax

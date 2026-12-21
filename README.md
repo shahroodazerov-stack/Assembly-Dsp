@@ -6,7 +6,7 @@
 **4,096 cues in 16 feelings. Every line of runtime code is pure x86-64 assembly.**
 
 ![x86-64](https://img.shields.io/badge/x86--64-pure%20assembly-e7b567?style=flat-square&labelColor=11151b)
-![binary](https://img.shields.io/badge/binary-21.6%20KiB-e7b567?style=flat-square&labelColor=11151b)
+![binary](https://img.shields.io/badge/binary-26.9%20KiB-e7b567?style=flat-square&labelColor=11151b)
 ![presets](https://img.shields.io/badge/presets-4%2C096-e7b567?style=flat-square&labelColor=11151b)
 ![feels](https://img.shields.io/badge/feels-16-e7b567?style=flat-square&labelColor=11151b)
 ![dependencies](https://img.shields.io/badge/runtime%20deps-none-e7b567?style=flat-square&labelColor=11151b)
@@ -17,13 +17,13 @@
 </div>
 
 CELLULOID 86 v3 is a complete software film-score synthesizer that fits in a single
-**21.6 KiB** static Linux ELF binary (**`22,120` bytes** — **20.08× smaller** than v2.0's
+**26.9 KiB** static Linux ELF binary (**`27,509` bytes** — **16.14× smaller** than v2.0's
 `444,064` bytes). There is no libc, no framework, no dynamic linker, no VST host, no
-Electron shell, and no C in the runtime. The AVX2+FMA DSP engine, the procedural
-4,096-cue preset library, the verbatim 672-string scene/texture corpus, the software UI
-renderer, the vector stroke typography, the X11 protocol client, the WAV/BMP writers,
-the CLI, and the W^X-clean two-stage lazy self-unpacker are all written in GNU x86-64
-assembly.
+Electron shell, and no C in the runtime. The 2× oversampled AVX2+FMA DSP engine, the
+float32 scoring-stage spatial FX & mastering chain, the procedural 4,096-cue preset
+library, the verbatim 672-string scene/texture corpus, the software UI renderer, the
+vector stroke typography, the X11 protocol client, the WAV/BMP writers, the CLI, and
+the W^X-clean two-stage lazy self-unpacker are all written in GNU x86-64 assembly.
 
 It is organized the way a film composer thinks: **by the feeling of the scene**,
 not by oscillator type. Choose a feel, read the scene, pick the cue, hit
@@ -34,44 +34,49 @@ specific texture, a tuned synth patch, and eight live timbre-DNA macros.
 
 ## Hear it
 
-The **16 Feels Reel** is 87 seconds — one cue from each feel, voiced as a chord
-with a short strum (`--notes` + `--strum-ms`), equal-power crossfaded, and
-safety-trimmed to −1 dBFS. Every sound is rendered by the v3 assembly engine from
-the shipped presets.
+The **16 Feels Reel** is 98.25 seconds — one cue from each feel, voiced as a
+mood-matched chord with a short strum (`--notes` + `--strum-ms`), stitched with
+attack-preserving tail-overlapped cosine fades, active-RMS leveled, 4× true-peak
+checked (`−1.0 dBTP` ceiling), and TPDF-dithered. Every sound is rendered directly
+by the signed-off v3 assembly engine (`build/celluloid86`, `27,509 B`) from the
+shipped presets.
 
 | Demo | Length | What it is |
 |---|---|---|
-| [**celluloid86-16-feels-reel.wav**](docs/audio/celluloid86-16-feels-reel.wav) | 86.75 s | The full tour: AWE → TRIUMPH, one chord-voiced cue per feel |
-| [01-amber-aperture.wav](docs/audio/01-amber-aperture.wav) | 8.00 s | AWE / 0000 Amber Aperture — raw single-note render |
-| [02-winter-requiem.wav](docs/audio/02-winter-requiem.wav) | 8.50 s | GRIEF / 0741 Winter Requiem — raw single-note render |
-| [03-gilded-symphony.wav](docs/audio/03-gilded-symphony.wav) | 9.00 s | TRIUMPH / 4095 Burnished Nocturne — raw single-note render |
+| [**celluloid86-16-feels-reel.wav**](docs/audio/celluloid86-16-feels-reel.wav) | 98.25 s | The full tour: AWE → TRIUMPH, one chord-voiced cue per feel |
+| [01-amber-aperture.wav](docs/audio/01-amber-aperture.wav) | 8.50 s | AWE / 0000 Amber Aperture — raw single-note render (C4) |
+| [02-winter-requiem.wav](docs/audio/02-winter-requiem.wav) | 9.00 s | GRIEF / 0741 Winter Requiem — raw single-note render (G3) |
+| [03-gilded-symphony.wav](docs/audio/03-gilded-symphony.wav) | 10.00 s | TRIUMPH / 4095 Burnished Nocturne — raw single-note render (C4) |
 
-All files are 48 kHz stereo 16-bit PCM WAV. The reel peaks at −6.00 dBFS, averages
-−20.90 dBFS RMS, has stereo correlation +0.766, harmonicity 0.9984, and zero clipped
-samples (final 50 ms at −101.6 dBFS digital silence). The three feature cues are raw
-single-note `--render` output with no post-processing.
+All files are 48 kHz stereo 16-bit PCM WAV passing `tools/verify_wav.py` with
+**0 failures, 0 warnings, and 0 clipped samples**. The reel peaks at **−3.86 dBFS**
+(**−3.80 dBTP** 4× true peak), averages **−20.21 dBFS RMS**, measures stereo
+correlation **+0.801** (**+0.944** below 150 Hz!), DC `0.0`, and decays into
+**−95.77 dBFS** TPDF-dithered silence on the final 50 ms. The three feature cues
+are raw single-note `--render` output with no post-processing (peaks −11.37 /
+−11.07 / −6.70 dBFS, tails −60.94 / −71.43 / −70.87 dBFS, `last_abs = 0`).
 
 <details>
 <summary><b>Reel timeline (16 feels)</b></summary>
 
-| Start | Feel | Cue | ID |
-|---:|---|---|---:|
-| 00:00.00 | AWE | Amber Aperture | 0000 |
-| 00:05.95 | DREAD | Hidden Horizon | 0373 |
-| 00:10.90 | GRIEF | Winter Requiem | 0741 |
-| 00:16.35 | TENDERNESS | Gentle Bloom | 0768 |
-| 00:21.30 | NOSTALGIA | Long Prism | 1066 |
-| 00:26.25 | HOPE | Gilded Pulse | 1315 |
-| 00:32.20 | HEROISM | First Passage | 1578 |
-| 00:37.65 | SUSPENSE | Restless Current | 2027 |
-| 00:42.10 | ROMANCE | Velvet Fragment | 2133 |
-| 00:47.05 | MYSTERY | Iron Lullaby | 2389 |
-| 00:52.00 | SOLITUDE | Gentle Aperture | 2560 |
-| 00:57.45 | FURY | Broken Pulse | 2937 |
-| 01:02.90 | REVERIE | Glass Archive | 3301 |
-| 01:08.35 | MIRTH | Sacred Bloom | 3328 |
-| 01:12.80 | REVERENCE | Velvet Keeper | 3669 |
-| 01:18.75 | TRIUMPH | Burnished Nocturne | 4095 |
+| Start | Feel | Cue | ID | Voicing |
+|---:|---|---|---:|---|
+| 00:00.00 | AWE | Amber Aperture | 0000 | C3 G3 C4 E4 G4 C5 (40 ms) |
+| 00:06.55 | DREAD | Hidden Horizon | 0373 | G2 C♯3 G3 A♯3 (30 ms) |
+| 00:12.10 | GRIEF | Winter Requiem | 0741 | E2 B2 E3 G3 B3 (35 ms) |
+| 00:18.25 | TENDERNESS | Gentle Bloom | 0768 | E3 G♯3 B3 E4 G♯4 (45 ms) |
+| 00:23.80 | NOSTALGIA | Long Prism | 1066 | A2 E3 A3 C♯4 E4 (30 ms) |
+| 00:29.35 | HOPE | Gilded Pulse | 1315 | C4 E4 G4 C5 E5 G5 (75 ms) |
+| 00:35.90 | HEROISM | First Passage | 1578 | E2 B2 E3 B3 E4 (35 ms) |
+| 00:42.05 | SUSPENSE | Restless Current | 2027 | G2 G3 C♯4 (25 ms) |
+| 00:47.20 | ROMANCE | Velvet Fragment | 2133 | A2 E3 A3 C♯4 E4 A4 (40 ms) |
+| 00:52.95 | MYSTERY | Iron Lullaby | 2389 | G2 D3 F♯3 A♯3 D4 (35 ms) |
+| 00:58.70 | SOLITUDE | Gentle Aperture | 2560 | C3 G3 C4 D4 (200 ms) |
+| 01:04.85 | FURY | Broken Pulse | 2937 | E2 A2 E3 A3 C4 E4 (15 ms) |
+| 01:11.00 | REVERIE | Glass Archive | 3301 | C3 G3 C4 E4 G4 D5 (55 ms) |
+| 01:17.15 | MIRTH | Sacred Bloom | 3328 | G3 C4 E4 G4 B4 E5 (70 ms) |
+| 01:22.10 | REVERENCE | Velvet Keeper | 3669 | C2 G2 C3 E3 G3 C4 (45 ms) |
+| 01:29.25 | TRIUMPH | Burnished Nocturne | 4095 | C2 C3 G3 C4 E4 G4 C5 (12 ms) |
 
 </details>
 
@@ -112,89 +117,92 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
   - *The last brick placed on a house built by the whole street — hybrid hit with brass and bells ringing into a long tail.*
 - Names are built from **64 adjectives × 64 nouns** (4,096 combinations), mapped
   bijectively across the library with preset `0000` locked to `"Amber Aperture"`.
-- Cue parameters are synthesized deterministically on demand (`src/presets.s`) from
-  compact archetype/feel tables rather than storing 160 KiB of redundant flat records:
-  each of the 16 texture archetypes (felt piano, string ensemble, glass bells, FM bells,
-  sub pulse, brass swell, choir pad, plucked harp, breathy flute, cathedral organ,
-  supersaw, noise texture, arp pulse, warm bass, drone, hybrid hit) is shaped by
-  feel-level mood shifts and coherent scene axes.
+- Cue parameters are synthesized deterministically on demand (`src/presets.s`) with
+  verified byte-exact `163,840 / 163,840` ASM↔Python parity (`tools/gen_presets.py --check`),
+  shaping all 16 texture archetypes across distinct feel moods and recentered DNA macros.
 
-### A real AVX2 + FMA synthesizer, not a sample player
+### A hyperreal 2× oversampled AVX2 + FMA synthesizer
 
-- **16-voice polyphonic AVX2 + FMA engine** with quietest-voice stealing, 96-sample
-  (500 Hz) control rate, 8-wide SIMD oscillators, 1st-order ADAA soft saturation, and
-  −100 dB minimax sine approximation.
-- Per voice (`192`-byte L1-cache-resident voice record):
-  - Two 8-wide PolyBLEP oscillators with **symmetric detune** centred on the note,
-    sub oscillator, stereo noise/transient generator, and **8 wave shapes** (sine,
-    triangle, saw, square, 25 % pulse, **stereo 7-saw supersaw**, hollow, pulse).
-  - **8 engine flavours** (Analog Poly, String Ensemble, FM Glass/Bell, Choir/Pad,
-    Pluck/Keys, Sub Bass, Organ/Drone, Hybrid Texture) with archetype-specific
-    synthesis: stereo detuned companion pairs, moving stereo vowel formants,
-    two-stage pluck/bell decay, felt/breath transients, coherent zero-phase FM with
-    velocity-shaped modulation-index envelopes, adaptive organ drawbars, and
-    chord-safe Arp Pulse gating.
-  - Unified 2-lane stereo **TPT state-variable filter** (`LP24` cascaded, `LP12`,
-    `BP`, `HP`, `Notch`), per-voice ADAA drive, smooth ADSR, resonant filter
-    envelope, tempo-free 5-shape LFO (vibrato + filter modulation), and per-engine
-    loudness trims.
-- Global stereo effects (`src/fx.s`, compact 16-bit fixed-point delay/reverb/shimmer
-  rings inside a `23.7 KB` `.bss` footprint):
-  - Stereo **ensemble chorus**, damped **ping-pong delay**, 4-allpass + 8-line
-    modulated Walsh-Hadamard **FDN reverb** with pre-delay, **air shelf** and stereo
-    **octave-up granular shimmer**, low-end mono fold, DC blocker, peak limiter,
-    soft-knee clip, and deterministic **TPDF dither**.
-- Output: 48 kHz stereo 16-bit PCM. Deterministic offline WAV renderer and live
-  output through `aplay` when it is installed.
+- **16-voice polyphonic AVX2 + FMA engine** (`384`-byte L1-resident voice records)
+  with click-free voice stealing (`1.5 ms` exponential tail), mult-of-8 sub-blocks
+  (`<= 96` frames), Remez degree-5 `dsp_exp2` (`<= 0.0005 c` tuning error across
+  MIDI 12..108), and Remez degree-9 `dsp_sin8` (`-136.1 dB` max error).
+- **Physical & acoustic oscillators:** branchless cubic B-spline `PolyBLEP4` /
+  `PolyBLAMP4` waves (including centered stereo 7-saw supersaw and `0.5*(saw+sq)`
+  Wave 7), decoupled pure-sine FM with Carson AA index cap & stereo detuned
+  carriers, Choir **Rosenberg glottal pulse** (`OQ=0.62`) feeding a pre-SVF
+  3-formant (`+F1 − F2 + F3`) vowel-morph filter bank, phase-aligned **Brass**
+  `saw + lip-buzz PM` horn core, **Bowed String** Helmholtz slip-stick + BP rosin
+  noise, **Piano/Harp** wire stiffness `B` + LP wool hammer, 50 ms **Flute** breath
+  chiff, 16' organ drawbars, phase-locked warm sub bass, 3-pole pink noise textures,
+  and `[2.756, 5.404, 1.4142]` **Hybrid Hit** metallic partials.
+- **2× `HIIR-4c` oversampled nonlinear filter & saturation:** equiripple polyphase
+  halfband wraps a **ZDF 4-pole nonlinear OTA ladder** (`LP24`) or **Cytomic TPT SVF**
+  (`LP12/BP/HP/Notch`) modulated in Hz with per-sample 96 kHz ramping, followed by an
+  asymmetric tube/tape `tanh_p54` waveshaper, 11.5 Hz DC blocker, and 2-band
+  per-voice **acoustic body/soundboard TPT peaking EQ**.
+- **Organic expression:** exact `r32` exponential key-tracked decays/releases
+  (with harmonic release damper and `-90 dBFS` ramp-to-0 tail), RC & smoothstep
+  S-curve attacks, delayed-onset vibrato with rate jitter, 2-pole orthogonal
+  Brownian micro-drift (`PR_GLIDE`), wired `PR_VEL_SENS`/`PR_PENV`, zero-zipper
+  live macro slew (`tau = 20 ms`), and `9.0 s` FX tail tracking (`dsp_tail = 432,000`).
+- **Float32 scoring-stage spatial FX & Hollywood mastering bus (`src/fx.s`, `398,048 B` `.bss`):**
+  - 24 kHz float32 bus (19-tap Blackman halfband FIR 48k↔24k): **6-tap Solina
+    ensemble chorus**, **1.0 s true stereo ping-pong tape delay** (Hermite4,
+    wow/flutter, Padé sat, ducking), and **grain-free octave shimmer** (4-pole AA,
+    85.3 ms dual-grain Hann OLA, 90° L/R stagger, `±3 c` detune).
+  - 48 kHz float32 **scoring-stage reverb**: 16-tap Abbey-Road/AIR early reflections,
+    12–38 ms pre-delay, 110 Hz HPF, 4-stage Schroeder allpass diffuser, and an
+    interleaved **8-line mutually-prime FDN** (`[1409..3803]`, Hermite4, Jot
+    per-line T60 + HF damping, 15 Hz DC block, orthogonal sign-flipped rotated
+    Hadamard `Q`).
+  - 48 kHz float32 **mastering bus**: NaN/Inf guard, Cytomic TPT-SVFs (`25 Hz` sub HP,
+    M/S **LR4 @ 165 Hz** + air widener, `350 Hz` mud dip, `3.8 kHz` silk, **`+2.8 dB`
+    @ `8.5 kHz` air shelf**), transformer/tape saturation + DC servo, `19 kHz`
+    ultrasonic LP, dual-stage log2 glue compressor (`-14 dBFS`, 2:1), **32-sample
+    Kaiser true-peak lookahead limiter** + C2 ceiling (`-1.21 dBFS`), and
+    **deterministic AVX2 TPDF dither** → unbiased S16LE.
 
-### An instrument you can look at
+### Hyperrealism upgrades (BEFORE → AFTER3 measured)
 
-- 1280×800 obsidian-and-brass studio console with crisp small-caps vector stroke
-  typography (`src/font.s`, 408 bytes), category accent colors (3-byte RGB palette),
-  live oscilloscope (`fx_scope_l`) and L/R peak meters, mini ADSR/FLT meters, eight
-  live **Timbre DNA** vertical macro faders, a scrollable cue shelf, and a clickable
-  two-octave keyboard.
-- Full mouse support for feels, cues, prev/next, Play, RESET, EXPORT, octave, voicing
-  pills, macro faders, and piano keys.
-- Keyboard-first workflow: arrows browse, Space auditions, A–K play notes, Z/X
-  transpose, V cycles voicings, R resets macros, P exports WAV, Esc/Q quits.
-
-### 20× optimization across every axis (v2.0 → v3)
-
-| Metric | v2.0 | v3 | Improvement |
+| Metric | v3.0 Baseline (`22,120 B`) | v3.x Hyperreal (`27,509 B`) | Improvement |
 |---|---:|---:|---:|
-| Stripped static ELF on disk (`build/celluloid86`) | `444,064 B` (434 KiB) | **`22,120 B`** (21.6 KiB) | **20.08× smaller** |
-| Unpacked static ELF (`build/celluloid86.raw`) | `444,064 B` | **`54,952 B`** (53.7 KiB) | **8.08× smaller** |
-| Core audio static `.bss` (Chunk 0) | `668,728 B` | **`30,645 B`** | **21.82× less static RAM** |
-| Steady-state `VmRSS` during `--bench` (`/proc`) | `548–616 KB` | **`92 KB`** packed (`96 KB` raw) | **~6× lower live RSS** |
-| Single-voice render speed (`--bench --seconds 10`) | `30–34× RT` | **`665–805× RT`** (`804.89×` on #173) | **>22× faster** |
-| 4-voice chord render (`10 s`, incl. WAV I/O, `.raw`) | — | **`314.8× RT`** (`31.8 ms`) | — |
-| ELF security & dependencies | W^X, zero libc | **W^X clean** (`LOAD R E` + `GNU_STACK RW`), **zero libc** | Preserved |
+| High-note aliasing (22 tests, mean / worst) | `−114.88` / `−14.36 dBc` | **`−133.43` / `−49.11 dBc`** | **−18.6 dB mean / −34.8 dB worst** |
+| Max chord 4× true peak (16 feels, `verifier-audio`) | `+0.24 dBTP` | **`−1.42 dBTP`** (`0` clips) | **Zero intersample overs** |
+| Low-band `<150 Hz` corr (16 chords mean) | `+0.84` (min `+0.53` QA) | **`+0.97`** (`0.92..0.99`) | **Rock-solid cinema bass** |
+| Pure reverb IR (`decay_mono` / `p2m` / `RT60`) | `0.750` / `21.35 dB` / `15.5 s` flat | **`0.983` / `17.15 dB` / `4.34–5.58–5.38–3.94 s`** | **Smooth Abbey-Road decay** |
+| Tail cepstral metallic-ring z (QA median, single/low) | `23.09` / `19.82` | **`13.09` / `6.03`** | **−43 % / −70 % ringing** |
+| 16-texture loudness spread (`verifier-audio`) | `11.32 LU` | **`6.35 LU`** (`std 1.50 LU`) | **−4.97 LU tighter** |
+| Note-off `d2` click level (mean) | `−20.74 dBFS` | **`−36.62 dBFS`** | **−15.9 dB cleaner** |
+| Tuning error `\|cents_fft\|` (mean) | `3.55 c` | **`1.64 c`** (`U_sub ±0.17 c`) | **2.2× tighter** |
+| Stripped static ELF (`build/celluloid86`) | `22,120 B` (v2.0: `444,064 B`) | **`27,509 B`** (26.9 KiB) | **16.14× vs v2.0** |
+| Unpacked ELF (`build/celluloid86.raw`) | `54,952 B` | **`70,960 B`** (69.3 KiB) | **6.26× vs v2.0** |
+| Single-voice speed (`--bench --seconds 4`) | `693× RT` (12 kHz int16) | **`22.0–39.2× RT`** (`15.2×` 4-voice) | **~3–4.5 % of 1 core live** |
+| Steady-state `VmRSS` (`/proc`) | `92 KB` | **`476 KB`** packed / **`480 KB`** raw | **Fits inside L2 cache** |
+| ELF security & deps | W^X, zero libc | **W^X clean** (`R E` + `GNU_STACK RW`), **zero libc** | Preserved |
 
-- **Binary breakdown (`22,120 B` total):** `ELF headers = 176 B`, `Stage-0 NRV-S5 + E8 = 178 B`,
-  `Stage-1 StateMap-PAQ v5-256 lazy unpacker = 2,494 B` (raw `2,955 B`), `Chunk 0 (Core DSP/FX/CLI) = 7,901 B`
-  (raw `16,492 B`), `Chunk 1 (UI/Font/X11) = 3,610 B` (raw `7,544 B`), `Chunk 2 (Verbatim 672-string text corpus) = 7,761 B`
+- **Binary breakdown (`27,509 B` total):** `ELF headers = 176 B`, `Stage-0 NRV-S5 + E8 = 178 B`,
+  `Stage-1 StateMap-PAQ v5-256 = 2,494 B` (raw `2,955 B`), `Chunk 0 (Core DSP/FX/CLI) = 13,292 B`
+  (raw `30,948 B`), `Chunk 1 (UI/Font/X11) = 3,608 B` (raw `7,544 B`), `Chunk 2 (Verbatim 672-string corpus) = 7,761 B`
   (raw `26,366 B`).
-- **RAM note:** The packed binary temporarily maps a `23 MB` anonymous scratch arena during
+- **RAM note:** The packed binary temporarily maps a `23.6 MiB` scratch arena during
   one-time Stage-1 PAQ decoding (`VmHWM = 19,968 KB`) and immediately `munmap`s it before
-  entering `main`, leaving **`92 KB` steady-state `VmRSS`** (`44 KB VmData`, `30,645 B` Chunk 0 `.bss`).
-  The unpacked `build/celluloid86.raw` (`54,952 B`) runs with **`96 KB` peak `VmHWM`** and instant startup.
+  `main`, leaving **`476 KB` steady-state `VmRSS`** (`408,213 B` Chunk 0 `.bss`, dominated
+  by the `398,048 B` float32 FX pool). The unpacked `build/celluloid86.raw` (`70,960 B`)
+  starts instantly with **`480 KB` live `VmRSS`**.
 
 ### Verification at a glance
 
-- `make check` (`tests/run_checks.sh`): **45/45 checks pass** on `build/celluloid86` (`22,120 B`),
-  including CLI basics, `verify_presets.py` (4,096/4,096 unique names/descriptions/em-dashes
-  across 16 feels × 256), `--bench` (`783–805× RT`), 17 WAV renders across all 16 feels,
-  `tools/quality_lab.py` (selftest 14/14, byte-identical determinism on preset 741, pitch/tuning
-  guards C4 **`+0.76 c`** & A4 **`+1.41 c`**, 17/17 batch quality), 3 BMP screenshots, and the
-  13-step live **Xvfb + xdotool** X11 smoke test (window geometry, keys, mouse click, mock
-  `aplay` PCM pipe, clean Escape exit).
-- 31-cue quality sweep (`tools/quality_lab.py --bin ./build/celluloid86 --sweep`, all 16 feels):
-  **31/31 pass (0 failures)**; peak −14.82 to −1.28 dBFS (median −9.97 dBFS, zero clipping),
-  RMS −26.48 to −14.31 dBFS (median −22.14 dBFS), stereo correlation +0.63 to +0.99 (median +0.85),
-  median inharmonicity −23.83 dB, gate-delta ratio 0.47–1.23 (median 0.91).
+- `make check` (`tests/run_checks.sh`): **45/45 checks pass** on `build/celluloid86` (`27,509 B`),
+  including CLI basics, `verify_presets.py` (4,096/4,096 unique names/descriptions/em-dashes),
+  `gen_presets.py --check` (`163,840 / 163,840` byte parity), `quality_lab.py` (selftest 20/20,
+  batch 17/17, determinism 3/3), 3 distinct BMP screenshots, and the 13-step **Xvfb + xdotool**
+  X11 smoke test (`mock aplay` PCM streaming + clean `Escape` exit).
+- Fuzz battery: **176/176 pass** across all 16 feels, 16 textures ×2, 8 engines × MIDI 12..120,
+  chords, strums, ±100 macros, combined extremes, and 12 s tails (`0` clips, `0` NaN/Inf,
+  `last=0`, tails `−79.9..−98.7 dBFS`).
 
-See [docs/TESTING.md](docs/TESTING.md) for exact commands and verification harness details.
+See [docs/TESTING.md](docs/TESTING.md) for the complete verification matrix and delta tables.
 
 ---
 
@@ -219,12 +227,12 @@ make
 ./build/celluloid86
 ```
 
-`make` builds both the 21.6 KiB packed binary (`build/celluloid86`) and the 53.7 KiB
+`make` builds both the 26.9 KiB packed binary (`build/celluloid86`) and the 69.3 KiB
 unpacked binary (`build/celluloid86.raw`).
 
 ```bash
 make check        # full QA harness (45 checks: CLI, audio, presets, UI, X11 smoke)
-make raw          # build only the unpacked 53.7 KiB static ELF (instant startup)
+make raw          # build only the unpacked 69.3 KiB static ELF (instant startup)
 make render       # render an 8 s preview cue to build/preview.wav
 make docs-assets  # regenerate docs screenshots + demo audio (optional)
 ```
@@ -245,8 +253,7 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | Mouse | Click feels, cue cards, `EXPORT`, `RESET`, prev/next, Play, octave −/+, voicing pills, or any piano key |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Quit (audio backend is stopped and reaped) |
 
-The status pill in the top bar reads **LIVE** when `aplay` is connected and **IDLE**
-when it is not. See [docs/MANUAL.md](docs/MANUAL.md) for display and audio troubleshooting.
+See [docs/MANUAL.md](docs/MANUAL.md) for display and audio troubleshooting.
 
 ### CLI in ten seconds
 
@@ -259,7 +266,7 @@ when it is not. See [docs/MANUAL.md](docs/MANUAL.md) for display and audio troub
 ./build/celluloid86 --render chord.wav --preset 4095 --notes 48,55,60,64 --duration 8
 ./build/celluloid86 --render strum.wav --preset 0 --notes 60,64,67 --strum-ms 90
 ./build/celluloid86 --shot cover.bmp --preset 2937 --playing --audio-live --voicing 2 --note 57 --octave 3
-./build/celluloid86 --bench --preset 173 --seconds 10
+./build/celluloid86 --bench --preset 173 --seconds 4
 ```
 
 ---
@@ -296,8 +303,8 @@ src/stage0.s       178 B Stage-0 NRV-S5 + inverse E8 call-target unpacker (0x400
 src/loader.s       Stage-1 StateMap-PAQ v5-256 W^X lazy chunk unpacker (0x480000)
 src/main.s         CLI, WAV + BMP writers, voicings, export, lazy chunk dispatch (Chunk 0)
 src/io.s           raw-syscall I/O, formatting, parsing, env, clock (Chunk 0)
-src/dsp.s          16-voice AVX2 + FMA synthesis engine + 8-wide ADAA (Chunk 0)
-src/fx.s           stereo FX bus: chorus, ping-pong delay, FDN reverb, shimmer, 16-bit rings (Chunk 0)
+src/dsp.s          16-voice AVX2+FMA engine: PolyBLEP4/BLAMP4, 2x HIIR OS, ZDF ladder (Chunk 0)
+src/fx.s           24/48 kHz f32 FX: Solina, tape delay, shimmer, FDN reverb, master bus (Chunk 0)
 src/presets.s      procedural 4,096-cue synthesizer + bijective name mapper (Chunk 0)
 src/audio.s        live PCM pipe backend (aplay) with CLOEXEC handshake (Chunk 0)
 src/ui.s           1280×800 studio console renderer + input dispatcher (Chunk 1, lazy)
@@ -310,8 +317,7 @@ include/celluloid.inc  the single shared ABI contract
 - **Strictly W^X clean, zero libc, zero dynamic loader.** `build/celluloid86` contains
   only `PT_LOAD R E` and `PT_GNU_STACK RW`. Every runtime chunk is decoded into an
   anonymous `PROT_READ|PROT_WRITE` mapping, inverse-BCJ filtered if executable, and
-  flipped to `PROT_READ|PROT_EXEC` (Chunks 0/1) or `PROT_READ` (Chunk 2) before use —
-  no page is ever simultaneously writable and executable.
+  flipped to `PROT_READ|PROT_EXEC` (Chunks 0/1) or `PROT_READ` (Chunk 2) before use.
 - **3-Chunk Lazy Architecture.** Audio-only CLI commands (`--bench`, `--render`) unpack
   only Chunk 0 (`0x500000`) and never touch UI/X11 (Chunk 1, `0x600000`) or the text
   corpus (Chunk 2, `0x700000`).
@@ -323,7 +329,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ### How "pure assembly" is kept honest
 
 - All runtime code and data live in 12 `.s` files and `include/celluloid.inc`
-  (**4,640 lines total**). Every byte that executes inside `build/celluloid86` (including
+  (**6,706 lines total**). Every byte that executes inside `build/celluloid86` (including
   Stage-0 and Stage-1 unpackers) is hand-written GNU x86-64 assembly.
 - `tools/pack_cm.c` and `tools/pack.py` are **build-time** compressor/packer utilities
   only; neither is linked into or executed by `build/celluloid86`.
@@ -339,9 +345,9 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Document | What it covers |
 |---|---|
 | [docs/MANUAL.md](docs/MANUAL.md) | Build, controls, CLI reference, output formats, live-audio and display troubleshooting |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 2-stage W^X lazy unpacker, AVX2+FMA DSP signal chain, 16-bit FX rings, procedural presets, X11 client, memory budget |
-| [docs/PRESETS.md](docs/PRESETS.md) | The 16 feels, 256 scenes × 256 textures, 40-byte record format, archetypes |
-| [docs/TESTING.md](docs/TESTING.md) | QA harness, WAV analyzer, preset validator, Xvfb smoke test, measurements |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 2-stage W^X lazy unpacker, 2× HIIR + ZDF DSP chain, float32 FX/FDN/master bus, memory budget |
+| [docs/PRESETS.md](docs/PRESETS.md) | The 16 feels, 256 scenes × 256 textures, procedural 40-byte record, archetypes |
+| [docs/TESTING.md](docs/TESTING.md) | QA harness, WAV analyzer, fuzz/X11 verification, BEFORE → AFTER3 delta tables |
 | [LICENSE](LICENSE) | MIT for code and rendered audio |
 
 ---
@@ -350,10 +356,10 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - CELLULOID 86 v3 is a **Linux x86-64 (AVX2 + FMA + F16C)** instrument. It is not a
   macOS/Windows binary, a VST/AU plug-in, or a sample library.
-- The packed `build/celluloid86` (`22,120 B`) performs a one-time `~0.88 s` Stage-1
-  StateMap-PAQ decode of Chunk 0 on startup (using a `23 MB` temporary scratch arena
-  that is immediately `munmap`'d before `main`). For zero-latency CLI batching or
-  minimal peak `VmHWM` (`96 KB`), use `build/celluloid86.raw` (`54,952 B`).
+- The packed `build/celluloid86` (`27,509 B`) performs a one-time Stage-1
+  StateMap-PAQ decode of Chunk 0 on startup (using a `23.6 MiB` temporary scratch arena
+  that is immediately `munmap`'d before `main`). For zero-latency CLI batching, use
+  `build/celluloid86.raw` (`70,960 B`, `480 KB` live `VmRSS`).
 - The X11 client supports **local unix-socket displays** (`:N`, `unix:N`) with no
   Xauthority cookie exchange.
 - Live speaker output relies on **`aplay`** (or `CELLULOID_APLAY`).
@@ -361,5 +367,5 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ---
 
 <div align="center">
-<sub>CELLULOID 86 v3 — 4,096 ways to score a scene, in 21.6 KiB of pure x86-64 assembly.</sub>
+<sub>CELLULOID 86 v3 — 4,096 ways to score a scene, in 26.9 KiB of pure x86-64 assembly.</sub>
 </div>

@@ -38,7 +38,8 @@ import wave
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from wav_common import EXPECTED_SAMPLE_RATE, db, load_wav
+from wav_common import (EXPECTED_SAMPLE_RATE, db, load_wav,
+                        low_band_correlation, true_peak_dbtp)
 
 FS = EXPECTED_SAMPLE_RATE
 EPS = 1e-12
@@ -147,13 +148,16 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
     sum_r2 = 0.0
     sum_lr = 0.0
     sum_mono2 = 0.0
+    sum_side2 = 0.0
 
     # envelope hop windows (10 ms)
     hop = max(1, int(round(0.010 * sr)))
     env_sq = []
     env_max = []
+    env_d2_max = []
     acc_sq = 0.0
     acc_max = 0
+    acc_d2_max = 0
     acc_n = 0
 
     # discontinuity trackers
@@ -177,7 +181,6 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
     gate_delta_max = 0
     gate_delta_max_abs = 0
 
-    last_l = None
     for i in range(n):
         l = left[i]
         r = right[i]
@@ -199,19 +202,15 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
         sum_r2 += r2
         sum_lr += float(l) * r
         m = (l + r) * 0.5
+        sd = (l - r) * 0.5
         sum_mono2 += m * m
+        sum_side2 += sd * sd
         acc_sq += (l2 + r2) * 0.5
         if al > acc_max:
             acc_max = al
         if ar > acc_max:
             acc_max = ar
         acc_n += 1
-        if acc_n >= hop:
-            env_sq.append(acc_sq / acc_n)
-            env_max.append(acc_max)
-            acc_sq = 0.0
-            acc_max = 0
-            acc_n = 0
 
         # deltas (max over L/R)
         if i:
@@ -239,28 +238,42 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
                 a2 = abs(d2l) if abs(d2l) > abs(d2r) else abs(d2r)
                 if a2 > max_d2:
                     max_d2 = a2
+                if a2 > acc_d2_max:
+                    acc_d2_max = a2
                 sum_d2_2 += float(d2l) * d2l + float(d2r) * d2r
                 d2_count += 2
             prev_dl = dl
             prev_dr = dr
         prev_l = l
         prev_r = r
+        if acc_n >= hop:
+            env_sq.append(acc_sq / acc_n)
+            env_max.append(acc_max)
+            env_d2_max.append(acc_d2_max)
+            acc_sq = 0.0
+            acc_max = 0
+            acc_d2_max = 0
+            acc_n = 0
     if acc_n > 0:
         env_sq.append(acc_sq / acc_n)
         env_max.append(acc_max)
+        env_d2_max.append(acc_d2_max)
 
     peak_lin = peak_abs / 32768.0
     peak_dbfs = db(peak_lin)
+    tp_dbtp = true_peak_dbtp(left, right, peak_abs)
     rms_l = math.sqrt(sum_l2 / n) / 32768.0
     rms_r = math.sqrt(sum_r2 / n) / 32768.0
     rms = math.sqrt((sum_l2 + sum_r2) / (2.0 * n)) / 32768.0
     rms_dbfs = db(rms)
     mono_rms = math.sqrt(sum_mono2 / n) / 32768.0
+    side_mid_db = 10.0 * math.log10((sum_side2 / sum_mono2) + 1e-18) if sum_mono2 > 0 else -999.0
     dc_l = (sum_l / n) / 32768.0
     dc_r = (sum_r / n) / 32768.0
     denom = math.sqrt(sum_l2 * sum_r2)
     corr = (sum_lr / denom) if denom > 0 else 0.0
     corr = max(-1.0, min(1.0, corr))
+    low_corr = low_band_correlation(left, right, sr, 150.0)
     width = max(0.0, 1.0 - corr)
     mono_fold_db = db(mono_rms / rms) if rms > 0 else 0.0
     crest_db = peak_dbfs - rms_dbfs
@@ -387,6 +400,19 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
         med_d2 = d2_rms if d2_rms > 0 else 1.0
         gate_d2_ratio = gate_delta_max / max(1.0, med_d2)
 
+    # Isolated click/zipper detector: 10 ms sustain windows (excluding attack & gate)
+    # whose max |d2| spikes well above the sustain median max |d2|.
+    s_lo = min(len(env_d2_max), max(3, int(round(0.050 / 0.010))))
+    s_hi = max(s_lo, min(len(env_d2_max), int(round((gate_s - 0.020) / 0.010))))
+    zipper_spike_count = 0
+    if s_hi - s_lo >= 6:
+        sus_d2 = env_d2_max[s_lo:s_hi]
+        med_d2_win = statistics.median(sus_d2)
+        thresh_d2 = max(400.0, 4.0 * med_d2_win)
+        for v in sus_d2:
+            if v > thresh_d2:
+                zipper_spike_count += 1
+
     # ---- spectral analysis + pitch on an 8192-point sustain segment ----
     N = 8192
     seg_start = int(0.15 * n)
@@ -414,7 +440,11 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
     band_edges = [(0, 60, "sub"), (60, 250, "low"), (250, 500, "lowmid"),
                   (500, 2000, "mid"), (2000, 6000, "highmid"),
                   (6000, 12000, "high"), (12000, 24000, "air")]
+    pct_edges = [(0, 60, "sub"), (60, 200, "bass"), (200, 500, "lowmid"),
+                 (500, 2000, "mid"), (2000, 6000, "highmid"), (6000, 20000, "air")]
     band_power = {name: 0.0 for _, _, name in band_edges}
+    pct_power = {name: 0.0 for _, _, name in pct_edges}
+    pct_total_p = 0.0
     total_p = 0.0
     num = 0.0
     den = 0.0
@@ -428,9 +458,51 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
             if lo <= f < hi:
                 band_power[name] += p
                 break
+        if f < 20000.0:
+            pct_total_p += p
+            for lo, hi, name in pct_edges:
+                if lo <= f < hi:
+                    pct_power[name] += p
+                    break
     centroid_hz = (num / den) if den > 0 else 0.0
     band_db = {name: (10.0 * math.log10(v / total_p + EPS) if total_p > 0 else -999.0)
                for name, v in band_power.items()}
+    bands_pct = {name: (100.0 * v / pct_total_p if pct_total_p > 0 else 0.0)
+                 for name, v in pct_power.items()}
+
+    # spectral rolloff (85% / 95% power below 20 kHz)
+    rolloff_85_hz = 0.0
+    rolloff_95_hz = 0.0
+    cum_p = 0.0
+    got85 = got95 = False
+    for k in range(1, N // 2 + 1):
+        f = k * bin_hz
+        if f >= 20000.0:
+            break
+        cum_p += power[k]
+        if not got85 and pct_total_p > 0 and cum_p >= 0.85 * pct_total_p:
+            rolloff_85_hz = f
+            got85 = True
+        if not got95 and pct_total_p > 0 and cum_p >= 0.95 * pct_total_p:
+            rolloff_95_hz = f
+            got95 = True
+
+    # spectral tilt / warmth (dB/octave slope, 100 Hz..12 kHz)
+    tilt_db_oct = None
+    tilt_pts = []
+    for k in range(1, N // 2 + 1):
+        f = k * bin_hz
+        if 100.0 <= f <= 12000.0 and total_p > 0 and power[k] > total_p * 1e-10:
+            tilt_pts.append((math.log2(f / 1000.0), 10.0 * math.log10(power[k] + EPS)))
+    if len(tilt_pts) >= 10:
+        tx = [pt[0] for pt in tilt_pts]
+        ty = [pt[1] for pt in tilt_pts]
+        tmx = sum(tx) / len(tx)
+        tmy = sum(ty) / len(ty)
+        tsxx = sum((x - tmx) ** 2 for x in tx)
+        tsxy = sum((x - tmx) * (y - tmy) for x, y in zip(tx, ty))
+        if tsxx > 0:
+            tilt_db_oct = tsxy / tsxx
 
     # spectral flatness (power, 60 Hz..16 kHz)
     fl_bins = []
@@ -584,9 +656,11 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
         if pitch_hz:
             pitch_info["cents_error"] = round(hz_to_cents(pitch_hz, exp), 2)
 
-    # harmonic vs inharmonic energy (using pitch when confident)
+    # harmonic vs inharmonic energy + Nyquist-folded aliasing proxy
     inharmonic_db = None
     harmonic_ratio = None
+    hnr_db = None
+    alias_foldback_dbc = None
     if pitch_hz and pitch_info["confident"] and total_p > 0:
         f0 = pitch_hz
         harm_p = 0.0
@@ -608,6 +682,133 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
         other_p = max(0.0, tonal_p - harm_p)
         harmonic_ratio = harm_p / tonal_p if tonal_p > 0 else 0.0
         inharmonic_db = 10.0 * math.log10((other_p + EPS) / (harm_p + EPS))
+        hnr_db = -inharmonic_db
+
+        # Predicted foldback bins for harmonics k*f0 > fs/2 (excluding true harmonics).
+        k40 = max(1, int(40.0 / bin_hz))
+        alias_mask = [False] * (N // 2 + 1)
+        for k in range(max_k + 1, min(max_k + 50, 120)):
+            fh = k * f0
+            folded = abs(fh - round(fh / sr) * sr)
+            if 40.0 <= folded <= sr * 0.5 - 20.0:
+                klo = max(k40, int(math.floor((folded - 2.5 * bin_hz) / bin_hz)))
+                khi = min(N // 2, int(math.ceil((folded + 2.5 * bin_hz) / bin_hz)))
+                for b in range(klo, khi + 1):
+                    if not mask[b]:
+                        alias_mask[b] = True
+        if harm_p > 0 and any(alias_mask):
+            alias_p = sum(power[b] for b in range(k40, N // 2 + 1) if alias_mask[b])
+            alias_foldback_dbc = 10.0 * math.log10((alias_p + EPS) / (harm_p + EPS))
+
+    # ---- reverb tail analysis: RT60, decay smoothness, metallic/comb index ----
+    tail_start_idx = int(round((gate_s + 0.15) * sr))
+    rt60_s = None
+    decay_mono = None
+    decay_r2 = None
+    max_bump_db = None
+    tail_ac_peak = None
+    tail_spec_p99_med_db = None
+    tail_ceps_z = None
+    if n - tail_start_idx >= int(0.40 * sr):
+        thop = int(0.020 * sr)
+        t_env = []
+        for i in range(tail_start_idx, n - thop + 1, thop):
+            s2 = 0.0
+            for j in range(i, i + thop):
+                m = 0.5 * (left[j] + right[j]) / 32768.0
+                s2 += m * m
+            t_env.append(s2 / thop)
+        if len(t_env) >= 8 and max(t_env) > 1e-10:
+            edc = [0.0] * len(t_env)
+            acc_e = 0.0
+            for i in range(len(t_env) - 1, -1, -1):
+                acc_e += t_env[i]
+                edc[i] = acc_e
+            e0 = edc[0]
+            edc_db = [10.0 * math.log10(v / e0 + EPS) for v in edc]
+            pts = [(i * 0.020, d) for i, d in enumerate(edc_db) if -25.0 <= d <= -5.0]
+            if len(pts) < 4:
+                pts = [(i * 0.020, d) for i, d in enumerate(edc_db) if -18.0 <= d <= -3.0]
+            if len(pts) >= 4:
+                xs = [pt[0] for pt in pts]
+                ys = [pt[1] for pt in pts]
+                mx = sum(xs) / len(xs)
+                my = sum(ys) / len(ys)
+                sxx = sum((x - mx) ** 2 for x in xs)
+                sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+                if sxx > 0 and sxy < 0:
+                    rt60_s = -60.0 / (sxy / sxx)
+
+            raw_db = [10.0 * math.log10(v + EPS) for v in t_env]
+            floor = max(-82.0, raw_db[0] - 50.0)
+            active_db = []
+            for i in range(len(raw_db)):
+                lo = max(0, i - 1)
+                hi = min(len(raw_db), i + 2)
+                smv = sum(raw_db[lo:hi]) / (hi - lo)
+                if smv >= floor:
+                    active_db.append(smv)
+                elif len(active_db) >= 6:
+                    break
+            if len(active_db) >= 6:
+                drops = 0
+                bumps = []
+                for i in range(1, len(active_db)):
+                    diff = active_db[i] - active_db[i - 1]
+                    if diff <= 0.3:
+                        drops += 1
+                    bumps.append(diff)
+                decay_mono = drops / (len(active_db) - 1)
+                max_bump_db = max(bumps)
+                xs = [i * 0.020 for i in range(len(active_db))]
+                ys = active_db
+                mx = sum(xs) / len(xs)
+                my = sum(ys) / len(ys)
+                sxx = sum((x - mx) ** 2 for x in xs)
+                sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+                sst = sum((y - my) ** 2 for y in ys)
+                if sxx > 0 and sst > 0:
+                    sl = sxy / sxx
+                    ic = my - sl * mx
+                    ssr = sum((y - (ic + sl * x)) ** 2 for x, y in zip(xs, ys))
+                    decay_r2 = 1.0 - ssr / sst
+
+        Nt = 8192
+        lat_st = min(n - Nt, max(tail_start_idx, int(round((gate_s + 0.35) * sr))))
+        if lat_st >= tail_start_idx and lat_st + Nt <= n:
+            tseg = [((left[lat_st + k] + right[lat_st + k]) * 0.5 / 32768.0) for k in range(Nt)]
+            t_rms = math.sqrt(sum(x * x for x in tseg) / Nt)
+            if t_rms < 10.0 ** (-70.0 / 20.0):
+                lat_st = max(0, min(n - Nt, tail_start_idx))
+                tseg = [((left[lat_st + k] + right[lat_st + k]) * 0.5 / 32768.0) for k in range(Nt)]
+                t_rms = math.sqrt(sum(x * x for x in tseg) / Nt)
+            if t_rms > 10.0 ** (-82.0 / 20.0):
+                tm = sum(tseg) / Nt
+                hwt = hann(Nt)
+                tsp = [complex((tseg[k] - tm) * hwt[k], 0.0) for k in range(Nt)]
+                fft(tsp)
+                tpow = [c.real * c.real + c.imag * c.imag for c in tsp]
+                tbin = sr / float(Nt)
+                m_band = [math.sqrt(tpow[k]) for k in range(1, Nt // 2 + 1)
+                          if 200.0 <= k * tbin <= 8000.0]
+                if len(m_band) >= 20:
+                    sb = sorted(m_band)
+                    med_m = sb[len(sb) // 2] + 1e-18
+                    p99_m = sb[int(0.99 * (len(sb) - 1))]
+                    tail_spec_p99_med_db = 20.0 * math.log10((p99_m + 1e-18) / med_m)
+                ac_sp = [complex(p, 0.0) for p in tpow]
+                fft(ac_sp, invert=True)
+                r0_t = ac_sp[0].real
+                lag_lo = int(0.002 * sr)
+                lag_hi = min(Nt // 2 - 1, int(0.060 * sr))
+                if r0_t > 1e-18:
+                    tail_ac_peak = max(abs(ac_sp[l].real) / r0_t for l in range(lag_lo, lag_hi + 1))
+                log_sp = [complex(0.5 * math.log(p + 1e-18), 0.0) for p in tpow]
+                fft(log_sp, invert=True)
+                qvals = [abs(log_sp[l].real) for l in range(lag_lo, lag_hi + 1)]
+                if qvals:
+                    qrms = math.sqrt(sum(v * v for v in qvals) / len(qvals))
+                    tail_ceps_z = (max(qvals) / qrms) if qrms > 1e-18 else 0.0
 
     # ---- failures (hard defects) ----
     failures = []
@@ -627,6 +828,7 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
         "duration_s": round(duration, 4),
         "sample_rate": sr,
         "peak_dbfs": round(peak_dbfs, 3),
+        "true_peak_dbtp": round(tp_dbtp, 3),
         "rms_dbfs": round(rms_dbfs, 3),
         "rms_l_dbfs": round(db(rms_l), 3),
         "rms_r_dbfs": round(db(rms_r), 3),
@@ -637,6 +839,8 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
         "dc_l": round(dc_l, 6),
         "dc_r": round(dc_r, 6),
         "correlation": round(corr, 4),
+        "low_corr_150hz": round(low_corr, 4),
+        "side_mid_db": round(side_mid_db, 2),
         "width": round(width, 4),
         "mono_fold_db": round(mono_fold_db, 2),
         "short_term_rms": {
@@ -656,6 +860,15 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
             "release_r2": round(release_r2, 3) if release_r2 is not None else None,
             "time_to_minus40db_ms": round(t40, 1) if t40 is not None else None,
         },
+        "reverb_tail": {
+            "rt60_s": round(rt60_s, 2) if rt60_s is not None else None,
+            "decay_monotonicity": round(decay_mono, 3) if decay_mono is not None else None,
+            "decay_r2": round(decay_r2, 3) if decay_r2 is not None else None,
+            "max_bump_db": round(max_bump_db, 2) if max_bump_db is not None else None,
+            "tail_ac_peak": round(tail_ac_peak, 3) if tail_ac_peak is not None else None,
+            "tail_spec_p99_med_db": round(tail_spec_p99_med_db, 2) if tail_spec_p99_med_db is not None else None,
+            "tail_ceps_z": round(tail_ceps_z, 2) if tail_ceps_z is not None else None,
+        },
         "clicks": {
             "max_sample_delta": int(max_delta),
             "max_step_db": round(max_step_db, 2),
@@ -663,13 +876,20 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
             "gate_delta_ratio": round(gate_delta_ratio, 3) if gate_delta_ratio is not None else None,
             "gate_step_db": round(gate_step_db, 2) if gate_step_db is not None else None,
             "gate_d2_ratio": round(gate_d2_ratio, 2) if gate_d2_ratio is not None else None,
+            "zipper_spike_count": int(zipper_spike_count),
         },
         "spectrum": {
             "centroid_hz": round(centroid_hz, 1),
+            "rolloff_85_hz": round(rolloff_85_hz, 1),
+            "rolloff_95_hz": round(rolloff_95_hz, 1),
+            "tilt_db_oct": round(tilt_db_oct, 2) if tilt_db_oct is not None else None,
             "flatness": round(spectral_flatness, 4),
             "bands_db": {k: round(v, 2) for k, v in band_db.items()},
+            "bands_pct": {k: round(v, 2) for k, v in bands_pct.items()},
             "harmonic_ratio": round(harmonic_ratio, 4) if harmonic_ratio is not None else None,
             "inharmonic_db": round(inharmonic_db, 2) if inharmonic_db is not None else None,
+            "hnr_db": round(hnr_db, 2) if hnr_db is not None else None,
+            "alias_foldback_dbc": round(alias_foldback_dbc, 2) if alias_foldback_dbc is not None else None,
         },
         "pitch": pitch_info,
         "failures": failures,
@@ -702,12 +922,14 @@ def format_report(r: dict) -> str:
     c = r["clicks"]
     s = r["spectrum"]
     p = r["pitch"]
+    rt = r.get("reverb_tail", {})
     lines = []
     status = "PASS" if not r["failures"] else "FAIL"
     lines.append(f"{status}  {os.path.basename(r['file'])}  {r['duration_s']:.2f}s  "
-                 f"peak {r['peak_dbfs']:.2f} dBFS  rms {r['rms_dbfs']:.2f} dBFS  "
-                 f"crest {r['crest_db']:.1f} dB")
-    lines.append(f"  stereo: corr {r['correlation']:+.3f} width {r['width']:.2f} "
+                 f"peak {r['peak_dbfs']:.2f} dBFS ({r.get('true_peak_dbtp', r['peak_dbfs']):.2f} dBTP)  "
+                 f"rms {r['rms_dbfs']:.2f} dBFS  crest {r['crest_db']:.1f} dB")
+    lines.append(f"  stereo: corr {r['correlation']:+.3f} lo<150 {r.get('low_corr_150hz', 0):+.3f} "
+                 f"S/M {r.get('side_mid_db', 0):+.1f} dB width {r['width']:.2f} "
                  f"mono-fold {r['mono_fold_db']:+.1f} dB  DC L {r['dc_l']:+.5f} R {r['dc_r']:+.5f}")
     lines.append(f"  dynamics: short-term p95/med/p5 "
                  f"{r['short_term_rms']['p95_dbfs']:.1f}/{r['short_term_rms']['median_dbfs']:.1f}/"
@@ -718,18 +940,26 @@ def format_report(r: dict) -> str:
         pitch_txt = f"{p['hz']:.2f} Hz ({p.get('nearest_note', '?')} {p.get('cents_from_nearest', 0):+.1f} c), conf {p['confidence']:.2f}"
         if "cents_error" in p:
             pitch_txt += f", error {p['cents_error']:+.2f} c vs note {p['expected_note']}"
-    lines.append(f"  spectrum: centroid {s['centroid_hz']:.0f} Hz  flatness {s['flatness']:.3f}  "
+    lines.append(f"  spectrum: centroid {s['centroid_hz']:.0f} Hz  r95 {s.get('rolloff_95_hz', 0):.0f} Hz  "
+                 f"tilt {s['tilt_db_oct'] if s.get('tilt_db_oct') is not None else '-'} dB/oct  "
+                 f"flatness {s['flatness']:.3f}  "
                  f"harmonic {s['harmonic_ratio'] if s['harmonic_ratio'] is not None else '-'}  "
-                 f"inharmonic {s['inharmonic_db'] if s['inharmonic_db'] is not None else '-'} dB")
+                 f"inharmonic {s['inharmonic_db'] if s['inharmonic_db'] is not None else '-'} dB  "
+                 f"alias {s['alias_foldback_dbc'] if s.get('alias_foldback_dbc') is not None else '-'} dBc")
     lines.append(f"  bands dB: " + " ".join(f"{k} {v:.0f}" for k, v in s["bands_db"].items()))
     lines.append(f"  pitch: {pitch_txt}")
     lines.append(f"  envelope: attack10-90 {e['attack_ms_10_90']:.0f} ms  peak {e['time_to_peak_ms']:.0f} ms  "
                  f"release {e['release_slope_db_per_s'] if e['release_slope_db_per_s'] is not None else '-'} dB/s  "
                  f"R2 {e['release_r2'] if e['release_r2'] is not None else '-'}  "
                  f"t-40dB {e['time_to_minus40db_ms'] if e['time_to_minus40db_ms'] is not None else '-'} ms")
+    lines.append(f"  reverb: rt60 {rt.get('rt60_s') if rt.get('rt60_s') is not None else '-'} s  "
+                 f"mono {rt.get('decay_monotonicity') if rt.get('decay_monotonicity') is not None else '-'}  "
+                 f"ac {rt.get('tail_ac_peak') if rt.get('tail_ac_peak') is not None else '-'}  "
+                 f"p99/med {rt.get('tail_spec_p99_med_db') if rt.get('tail_spec_p99_med_db') is not None else '-'} dB  "
+                 f"cepsZ {rt.get('tail_ceps_z') if rt.get('tail_ceps_z') is not None else '-'}")
     lines.append(f"  clicks: gate_delta_ratio {c['gate_delta_ratio']}  gate_step {c['gate_step_db']} dB  "
                  f"max_step {c['max_step_db']} dB  max_d2_ratio {c['max_d2_ratio']}  "
-                 f"tail50ms {r['tail_last50ms_dbfs']:.1f} dBFS")
+                 f"zipper {c.get('zipper_spike_count', 0)}  tail50ms {r['tail_last50ms_dbfs']:.1f} dBFS")
     for f in r["failures"]:
         lines.append(f"  FAIL  {f}")
     return "\n".join(lines)
@@ -886,6 +1116,93 @@ def selftest() -> int:
         r = analyze_file(p)
         check("silent file detected", r["silent"] and any("silent" in f for f in r["failures"]))
 
+        # 9. intersample true peak (+3.01 dBTP above sample peak on fs/4 @ pi/4)
+        Ltp = [0.70 * 32767.0 * math.sin(2.0 * math.pi * (FS / 4.0) * i / FS + math.pi / 4.0)
+               for i in range(n)]
+        p = str(td / "isp.wav")
+        write_test_wav(p, Ltp, Ltp)
+        r = analyze_file(p)
+        tp_gain = r["true_peak_dbtp"] - r["peak_dbfs"]
+        check("4x true peak detects intersample overshoot", tp_gain > 2.5,
+              f"peak {r['peak_dbfs']:.2f} dBFS, tp {r['true_peak_dbtp']:.2f} dBTP (+{tp_gain:.2f} dB)")
+
+        # 10. inverted bass (<150 Hz out of phase)
+        Llo = [0.4 * 32767.0 * math.sin(2.0 * math.pi * 80.0 * i / FS) for i in range(n)]
+        Rlo = [-x for x in Llo]
+        p = str(td / "bass_phase.wav")
+        write_test_wav(p, Llo, Rlo)
+        r = analyze_file(p)
+        check("out-of-phase bass detected by low_corr_150hz", r["low_corr_150hz"] < -0.9,
+              f"lo<150 {r['low_corr_150hz']:+.3f}")
+
+        # 11. mid-sustain zipper/click glitch
+        Lzip = [0.4 * 32767.0 * math.sin(2.0 * math.pi * 440.0 * i / FS) for i in range(n)]
+        Lzip[int(0.35 * n)] += 0.35 * 32767.0
+        p = str(td / "zipper.wav")
+        write_test_wav(p, Lzip, Lzip)
+        r = analyze_file(p)
+        check("mid-sustain zipper/click detected", r["clicks"]["zipper_spike_count"] >= 1,
+              f"zipper {r['clicks']['zipper_spike_count']}")
+
+        # 12. high-note naive saw vs bandlimited additive saw aliasing proxy (MIDI 96 = 2093 Hz)
+        f96 = midi_to_hz(96)
+        L_naive = [0.35 * 32767.0 * (2.0 * ((f96 * i / FS) % 1.0) - 1.0) for i in range(n)]
+        max_h = int((FS * 0.5 - 50.0) / f96)
+        L_bl = [0.0] * n
+        for i in range(n):
+            ph = 2.0 * math.pi * f96 * i / FS
+            acc = 0.0
+            for h in range(1, max_h + 1):
+                acc += math.sin(h * ph) / h
+            L_bl[i] = 0.35 * 32767.0 * (2.0 / math.pi) * acc
+        p1 = str(td / "saw96_naive.wav")
+        p2 = str(td / "saw96_bl.wav")
+        write_test_wav(p1, L_naive, L_naive)
+        write_test_wav(p2, L_bl, L_bl)
+        r_nv = analyze_file(p1, expected_note=96)
+        r_bl = analyze_file(p2, expected_note=96)
+        a_nv = r_nv["spectrum"]["alias_foldback_dbc"]
+        a_bl = r_bl["spectrum"]["alias_foldback_dbc"]
+        check("naive high saw aliases worse than bandlimited saw",
+              a_nv is not None and a_bl is not None and a_nv > a_bl + 20.0,
+              f"naive {a_nv} dBc vs bl {a_bl} dBc")
+
+        # 13. metallic 11 ms comb tail vs diffuse exponential noise tail
+        n_tail = int(2.5 * FS)
+        gate_t = int(0.5 * FS)
+        comb_d = int(0.011 * FS)
+        L_comb = [0.0] * n_tail
+        L_diff = [0.0] * n_tail
+        seed = 424242
+        for i in range(n_tail):
+            seed = (seed * 1664525 + 1013904223) & 0xFFFFFFFF
+            noise = (seed >> 16) / 32767.5 - 1.0
+            if i < gate_t:
+                L_comb[i] = 0.35 * 32767.0 * math.sin(2.0 * math.pi * 440.0 * i / FS)
+                L_diff[i] = L_comb[i]
+            else:
+                dt = (i - gate_t) / float(FS)
+                env_t = math.exp(-dt / 0.65)
+                if i < gate_t + comb_d:
+                    L_comb[i] = 0.3 * 32767.0 * noise
+                else:
+                    L_comb[i] = 0.96 * L_comb[i - comb_d]
+                L_diff[i] = 0.3 * 32767.0 * env_t * noise
+        pc = str(td / "comb_tail.wav")
+        pd = str(td / "diff_tail.wav")
+        write_test_wav(pc, L_comb, L_comb)
+        write_test_wav(pd, L_diff, L_diff)
+        rc = analyze_file(pc, gate_ms=500.0)
+        rd = analyze_file(pd, gate_ms=500.0)
+        ac_c = rc["reverb_tail"]["tail_ac_peak"] or 0.0
+        ac_d = rd["reverb_tail"]["tail_ac_peak"] or 1.0
+        check("metallic comb tail flagged vs diffuse tail",
+              ac_c > 0.7 and ac_c > ac_d + 0.4,
+              f"comb ac {ac_c:.3f} vs diff ac {ac_d:.3f}")
+        mono_d = rd["reverb_tail"]["decay_monotonicity"] or 0.0
+        check("smooth decaying tail has high monotonicity", mono_d >= 0.85,
+              f"mono {mono_d:.3f}")
+
     print(f"\nSELFTEST  PASS={passed}  FAIL={fails}")
     return 0 if fails == 0 else 1
 
@@ -973,17 +1290,25 @@ def sweep(args) -> int:
 
     metrics = {
         "peak_dbfs": (["peak_dbfs"], "dBFS"),
+        "true_peak_dbtp": (["true_peak_dbtp"], "dBTP"),
         "rms_dbfs": (["rms_dbfs"], "dBFS"),
         "crest_db": (["crest_db"], "dB"),
         "centroid_hz": (["spectrum", "centroid_hz"], "Hz"),
+        "rolloff_95_hz": (["spectrum", "rolloff_95_hz"], "Hz"),
+        "tilt_db_oct": (["spectrum", "tilt_db_oct"], "dB/oct"),
         "width": (["width"], ""),
         "correlation": (["correlation"], ""),
+        "low_corr_150hz": (["low_corr_150hz"], ""),
         "gate_delta_ratio": (["clicks", "gate_delta_ratio"], ""),
+        "zipper_spike_count": (["clicks", "zipper_spike_count"], ""),
         "release_slope_db_per_s": (["envelope", "release_slope_db_per_s"], "dB/s"),
         "inharmonic_db": (["spectrum", "inharmonic_db"], "dB"),
+        "tail_ac_peak": (["reverb_tail", "tail_ac_peak"], ""),
+        "decay_monotonicity": (["reverb_tail", "decay_monotonicity"], ""),
     }
     if args.check_pitch:
         metrics["pitch_cents_error"] = (["pitch", "cents_error"], "c")
+        metrics["alias_foldback_dbc"] = (["spectrum", "alias_foldback_dbc"], "dBc")
     aggregate = {}
     for name, (path, unit) in metrics.items():
         vals = col(path, valid)
@@ -1010,6 +1335,24 @@ def sweep(args) -> int:
             fails.append(f"RMS {r['rms_dbfs']:.2f} < {args.min_rms:.2f} dBFS")
         if args.max_centroid is not None and "spectrum" in r and r["spectrum"]["centroid_hz"] > args.max_centroid:
             fails.append(f"centroid {r['spectrum']['centroid_hz']:.0f} Hz > {args.max_centroid:.0f} Hz")
+        if args.max_true_peak is not None and r.get("true_peak_dbtp") is not None and r["true_peak_dbtp"] > args.max_true_peak:
+            fails.append(f"true peak {r['true_peak_dbtp']:.2f} dBTP > {args.max_true_peak:.2f}")
+        if args.min_low_corr is not None and r.get("low_corr_150hz") is not None and r["low_corr_150hz"] < args.min_low_corr:
+            fails.append(f"low<150 corr {r['low_corr_150hz']:+.3f} < {args.min_low_corr:+.3f}")
+        if args.max_alias_dbc is not None and (r.get("spectrum", {}) or {}).get("alias_foldback_dbc") is not None:
+            ad = r["spectrum"]["alias_foldback_dbc"]
+            if ad > args.max_alias_dbc:
+                fails.append(f"aliasing {ad:.1f} dBc > {args.max_alias_dbc:.1f}")
+        if args.max_tail_ac is not None and (r.get("reverb_tail", {}) or {}).get("tail_ac_peak") is not None:
+            tac = r["reverb_tail"]["tail_ac_peak"]
+            if tac > args.max_tail_ac:
+                fails.append(f"tail_ac {tac:.3f} > {args.max_tail_ac:.3f}")
+        if args.min_decay_mono is not None and (r.get("reverb_tail", {}) or {}).get("decay_monotonicity") is not None:
+            dm = r["reverb_tail"]["decay_monotonicity"]
+            if dm < args.min_decay_mono:
+                fails.append(f"decay_mono {dm:.3f} < {args.min_decay_mono:.3f}")
+        if args.max_zipper_clicks is not None and (r.get("clicks", {}) or {}).get("zipper_spike_count", 0) > args.max_zipper_clicks:
+            fails.append(f"zipper spikes {r['clicks']['zipper_spike_count']} > {args.max_zipper_clicks}")
         r["failures"] = list(dict.fromkeys(fails))
         if r["failures"]:
             summary["failures"].append({"preset": r.get("preset"), "failures": r["failures"]})
@@ -1086,6 +1429,28 @@ def apply_checks(res: dict, args) -> list[str]:
             failures.append("harmonic ratio unavailable (pitch not detected)")
         elif hr < args.min_harmonic_ratio:
             failures.append(f"harmonic ratio {hr:.3f} < {args.min_harmonic_ratio:.3f} (inharmonic/aliased content)")
+    if args.max_true_peak is not None and res.get("true_peak_dbtp") is not None:
+        if res["true_peak_dbtp"] > args.max_true_peak:
+            failures.append(f"true peak {res['true_peak_dbtp']:.3f} dBTP exceeds {args.max_true_peak:.3f} dBTP")
+    if args.min_low_corr is not None and res.get("low_corr_150hz") is not None:
+        if res["low_corr_150hz"] < args.min_low_corr:
+            failures.append(f"low-end (<150 Hz) corr {res['low_corr_150hz']:+.3f} < {args.min_low_corr:+.3f}")
+    if args.max_alias_dbc is not None:
+        ad = res.get("spectrum", {}).get("alias_foldback_dbc")
+        if ad is not None and ad > args.max_alias_dbc:
+            failures.append(f"aliasing foldback {ad:.1f} dBc > {args.max_alias_dbc:.1f} dBc")
+    if args.max_tail_ac is not None:
+        tac = res.get("reverb_tail", {}).get("tail_ac_peak")
+        if tac is not None and tac > args.max_tail_ac:
+            failures.append(f"reverb tail periodicity (AC peak) {tac:.3f} > {args.max_tail_ac:.3f}")
+    if args.min_decay_mono is not None:
+        dm = res.get("reverb_tail", {}).get("decay_monotonicity")
+        if dm is not None and dm < args.min_decay_mono:
+            failures.append(f"reverb tail decay monotonicity {dm:.3f} < {args.min_decay_mono:.3f}")
+    if args.max_zipper_clicks is not None:
+        zc = res.get("clicks", {}).get("zipper_spike_count", 0)
+        if zc > args.max_zipper_clicks:
+            failures.append(f"zipper/click spikes {zc} > {args.max_zipper_clicks}")
     return list(dict.fromkeys(failures))
 
 
@@ -1164,6 +1529,18 @@ def main(argv=None) -> int:
     ap.add_argument("--min-harmonic-ratio", type=float, default=None,
                     help="minimum harmonic_ratio (optional tonal-purity guard)")
     ap.add_argument("--max-peak", type=float, default=-0.05, help="max peak dBFS (default -0.05)")
+    ap.add_argument("--max-true-peak", type=float, default=None,
+                    help="max 4x oversampled true peak dBTP (optional)")
+    ap.add_argument("--max-alias-dbc", type=float, default=None,
+                    help="max Nyquist-folded aliasing proxy dBc (optional)")
+    ap.add_argument("--max-tail-ac", type=float, default=None,
+                    help="max late-tail 2-60 ms autocorrelation peak (optional metallic guard)")
+    ap.add_argument("--min-low-corr", type=float, default=None,
+                    help="min <150 Hz L/R correlation (optional bass mono guard)")
+    ap.add_argument("--min-decay-mono", type=float, default=None,
+                    help="min tail decay monotonicity 0..1 (optional)")
+    ap.add_argument("--max-zipper-clicks", type=int, default=None,
+                    help="max isolated mid-sustain zipper/click windows (optional)")
     ap.add_argument("--max-clip-samples", type=int, default=240,
                     help="max full-scale sample frames (default 240)")
     ap.add_argument("--max-dc", type=float, default=0.01, help="max |DC| (default 0.01)")

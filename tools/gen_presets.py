@@ -754,106 +754,106 @@ def b_penv(semitones: float, ms: float) -> int:
     return (st << 4) | n
 
 # Physical definitions (seconds, Hz, 0..1 levels) kept readable, converted below.
-# Each archetype is tuned for a natural, musical balance: the envelope times
-# follow acoustic behaviour (piano/harp/bells ring for seconds, pads breathe
-# slowly, basses stay tight) and loudness sits within a few dB across textures.
+# Tuned for v3.1 upgraded DSP (PR_DRIVE 0=pure wire..1.90, fixed DC_45 decay=4.5,
+# 20.5 kHz ZDF/TPT cutoff, Rosenberg choir, inharmonic FM bells, 2x HIIR-4c)
+# and 24/48 kHz FX (Solina 6-tap chorus, ping-pong tape delay, concert-hall FDN).
 ARCHETYPES = [
-    # 0 — Felt Piano (warm wool-felt transient, natural decay, intimate body)
-    dict(engine=4, wave1=[1, 1, 0, 6], wave2=[0, 0, 1, 6], detune_c=4, mix=.48, sub=.24,
-         noise=.04, cutoff_hz=2850, q=0.85, ftype=[0, 1, 1, 0], drive=.08, attack_s=.005,
-         decay_s=4.80, sustain=.36, release_s=1.90, lfo_hz=.55, lfo_depth=.07,
-         lfo_shape=[0, 1, 0, 2], glide=.008, reverb=.58, delay=.18, chorus=.24, shimmer=.16,
-         fenv_oct=1.35, fenv_s=.44, vel_oct=1.25, penv_st=0, penv_ms=20),
-    # 1 — String Ensemble (delayed orchestral vibrato, wide companion saws)
-    dict(engine=1, wave1=[2, 5, 2, 2], wave2=[2, 0, 1, 2], detune_c=24, mix=.14, sub=.06,
-         noise=.03, cutoff_hz=3200, q=1.15, ftype=[0, 1, 0, 1], drive=.08, attack_s=.68,
-         decay_s=3.00, sustain=.76, release_s=2.30, lfo_hz=3.60, lfo_depth=.14,
-         lfo_shape=[0, 1, 0, 2], glide=.022, reverb=.64, delay=.18, chorus=.50, shimmer=.28,
-         fenv_oct=.52, fenv_s=1.05, vel_oct=.60, penv_st=0, penv_ms=20),
-    # 2 — Glass Bells (pure crystalline shimmer, long ringing tail)
-    dict(engine=2, wave1=[0, 0, 0, 6], wave2=[0, 1, 6, 5], detune_c=5, mix=.78, sub=.18,
-         noise=.05, cutoff_hz=11500, q=0.85, ftype=[1, 0, 1, 0], drive=.14, attack_s=.002,
-         decay_s=5.80, sustain=.38, release_s=4.40, lfo_hz=.75, lfo_depth=.10,
-         lfo_shape=[0, 1, 0, 2], glide=.0, reverb=.90, delay=.46, chorus=.44, shimmer=.72,
-         fenv_oct=.45, fenv_s=.55, vel_oct=1.10, penv_st=0, penv_ms=20),
-    # 3 — FM Bells (harmonic/inharmonic strike, expressive index decay)
-    dict(engine=2, wave1=[0, 6, 0, 0], wave2=[1, 2, 6, 7], detune_c=9, mix=.94, sub=.20,
-         noise=.04, cutoff_hz=10200, q=1.05, ftype=[0, 1, 0, 1], drive=.18, attack_s=.002,
-         decay_s=5.40, sustain=.36, release_s=3.60, lfo_hz=.95, lfo_depth=.14,
-         lfo_shape=[0, 1, 2, 0], glide=.0, reverb=.86, delay=.54, chorus=.46, shimmer=.56,
-         fenv_oct=.62, fenv_s=.64, vel_oct=1.15, penv_st=0, penv_ms=20),
-    # 4 — Sub Pulse (deep mono-centered foundation, tight punch)
-    dict(engine=5, wave1=[0, 0, 1, 0], wave2=[0, 1, 0, 2], detune_c=2, mix=.24, sub=.64,
-         noise=.01, cutoff_hz=440, q=1.05, ftype=[0, 1, 0, 0], drive=.18, attack_s=.035,
-         decay_s=1.50, sustain=.68, release_s=.65, lfo_hz=2.10, lfo_depth=.20,
-         lfo_shape=[0, 3, 1, 0], glide=.008, reverb=.18, delay=.04, chorus=.04, shimmer=.01,
-         fenv_oct=.55, fenv_s=.24, vel_oct=.65, penv_st=2, penv_ms=26),
-    # 5 — Brass Swell (lip-bloom swell attack, warm harmonic drive, delayed vibrato)
-    dict(engine=0, wave1=[2, 2, 2, 1], wave2=[2, 3, 2, 2], detune_c=11, mix=.54, sub=.22,
-         noise=.06, cutoff_hz=3600, q=1.75, ftype=[0, 1, 0, 1], drive=.34, attack_s=.42,
-         decay_s=2.40, sustain=.86, release_s=1.40, lfo_hz=3.80, lfo_depth=.12,
-         lfo_shape=[0, 1, 2, 0], glide=.016, reverb=.62, delay=.16, chorus=.42, shimmer=.20,
-         fenv_oct=1.05, fenv_s=.62, vel_oct=1.05, penv_st=0, penv_ms=30),
-    # 6 — Choir Pad (moving stereo vowel formants, airy cathedral breath)
-    dict(engine=3, wave1=[6, 6, 1, 5], wave2=[6, 0, 6, 1], detune_c=19, mix=.46, sub=.16,
-         noise=.18, cutoff_hz=4400, q=1.55, ftype=[1, 0, 1, 0], drive=.08, attack_s=1.15,
-         decay_s=3.40, sustain=.90, release_s=3.20, lfo_hz=.36, lfo_depth=.30,
-         lfo_shape=[0, 1, 0, 2], glide=.020, reverb=.88, delay=.26, chorus=.76, shimmer=.44,
-         fenv_oct=.40, fenv_s=1.30, vel_oct=.45, penv_st=0, penv_ms=20),
-    # 7 — Plucked Harp (bright agile string pluck, airy sparkle)
-    dict(engine=4, wave1=[1, 1, 0, 1], wave2=[1, 2, 1, 0], detune_c=5, mix=.62, sub=.20,
-         noise=.04, cutoff_hz=6800, q=1.00, ftype=[1, 0, 1, 0], drive=.12, attack_s=.002,
-         decay_s=4.60, sustain=.32, release_s=2.40, lfo_hz=.60, lfo_depth=.08,
-         lfo_shape=[0, 1, 0, 2], glide=.0, reverb=.74, delay=.38, chorus=.36, shimmer=.46,
-         fenv_oct=1.10, fenv_s=.26, vel_oct=1.20, penv_st=0, penv_ms=20),
-    # 8 — Breathy Flute (band-pass breath-jet chiff, expressive delayed vibrato)
-    dict(engine=0, wave1=[0, 0, 6, 0], wave2=[6, 1, 0, 1], detune_c=3, mix=.24, sub=.08,
-         noise=.24, cutoff_hz=4300, q=2.00, ftype=[1, 0, 1, 0], drive=.06, attack_s=.18,
-         decay_s=1.90, sustain=.86, release_s=1.25, lfo_hz=4.50, lfo_depth=.22,
-         lfo_shape=[0, 1, 0, 0], glide=.028, reverb=.70, delay=.30, chorus=.42, shimmer=.38,
-         fenv_oct=.42, fenv_s=.60, vel_oct=.90, penv_st=0, penv_ms=20),
-    # 9 — Cathedral Organ (adaptive drawbars per feel/drive, grand sustain)
-    dict(engine=6, wave1=[6, 6, 0, 3], wave2=[3, 2, 6, 1], detune_c=4, mix=.20, sub=.08,
-         noise=.02, cutoff_hz=3900, q=1.00, ftype=[0, 1, 0, 0], drive=.12, attack_s=.040,
-         decay_s=1.40, sustain=.82, release_s=1.60, lfo_hz=.65, lfo_depth=.14,
-         lfo_shape=[0, 1, 2, 0], glide=.004, reverb=.76, delay=.14, chorus=.64, shimmer=.36,
-         fenv_oct=.12, fenv_s=.30, vel_oct=.22, penv_st=0, penv_ms=20),
-    # 10 — Supersaw (wide cinematic 14-osc stereo stack)
-    dict(engine=1, wave1=[5, 5, 2, 5], wave2=[2, 1, 2, 2], detune_c=30, mix=.12, sub=.14,
-         noise=.05, cutoff_hz=3700, q=1.35, ftype=[0, 1, 0, 1], drive=.12, attack_s=.24,
-         decay_s=2.40, sustain=.72, release_s=2.00, lfo_hz=.62, lfo_depth=.22,
-         lfo_shape=[0, 1, 2, 4], glide=.014, reverb=.54, delay=.28, chorus=.58, shimmer=.50,
-         fenv_oct=.92, fenv_s=.78, vel_oct=.80, penv_st=0, penv_ms=20),
-    # 11 — Noise Texture (rich stereo atmospheric bed, zero whistle)
-    dict(engine=7, wave1=[5, 6, 2, 7], wave2=[2, 6, 0, 2], detune_c=18, mix=.42, sub=.22,
-         noise=.58, cutoff_hz=3100, q=3.20, ftype=[2, 3, 4, 0], drive=.36, attack_s=.42,
-         decay_s=2.80, sustain=.64, release_s=2.30, lfo_hz=.34, lfo_depth=.48,
-         lfo_shape=[0, 1, 4, 2], glide=.010, reverb=.78, delay=.34, chorus=.54, shimmer=.52,
-         fenv_oct=.32, fenv_s=1.15, vel_oct=.60, penv_st=0, penv_ms=20),
-    # 12 — Arp Pulse (chord-safe synced pulse + alternating octave ping)
-    dict(engine=4, wave1=[4, 3, 4, 2], wave2=[3, 4, 3, 2], detune_c=8, mix=.56, sub=.22,
-         noise=.03, cutoff_hz=4200, q=2.80, ftype=[0, 1, 0, 1], drive=.26, attack_s=.003,
-         decay_s=1.60, sustain=.56, release_s=.48, lfo_hz=3.80, lfo_depth=.26,
-         lfo_shape=[0, 1, 2, 3], glide=.0, reverb=.48, delay=.58, chorus=.32, shimmer=.26,
-         fenv_oct=1.30, fenv_s=.20, vel_oct=1.05, penv_st=1, penv_ms=15),
-    # 13 — Warm Bass (silky low foundation, subtle 2nd/3rd harmonics)
-    dict(engine=5, wave1=[1, 2, 0, 1], wave2=[0, 1, 0, 2], detune_c=4, mix=.26, sub=.48,
-         noise=.01, cutoff_hz=1020, q=1.55, ftype=[0, 1, 0, 1], drive=.18, attack_s=.048,
-         decay_s=1.60, sustain=.70, release_s=.65, lfo_hz=.55, lfo_depth=.10,
-         lfo_shape=[0, 1, 0, 2], glide=.012, reverb=.24, delay=.04, chorus=.14, shimmer=.04,
-         fenv_oct=.82, fenv_s=.30, vel_oct=.90, penv_st=1, penv_ms=20),
-    # 14 — Drone (slow-breathing evolving monolith, vast depth)
-    dict(engine=6, wave1=[6, 5, 0, 5], wave2=[0, 2, 6, 6], detune_c=16, mix=.36, sub=.30,
-         noise=.14, cutoff_hz=2100, q=1.95, ftype=[0, 4, 1, 0], drive=.12, attack_s=.95,
-         decay_s=4.20, sustain=.94, release_s=4.50, lfo_hz=.18, lfo_depth=.44,
-         lfo_shape=[0, 1, 4, 2], glide=.024, reverb=.88, delay=.24, chorus=.66, shimmer=.56,
-         fenv_oct=.28, fenv_s=1.90, vel_oct=.38, penv_st=0, penv_ms=20),
-    # 15 — Hybrid Hit (cinematic sub slam + metallic bloom + massive tail)
-    dict(engine=7, wave1=[2, 5, 7, 5], wave2=[3, 2, 3, 2], detune_c=15, mix=.68, sub=.52,
-         noise=.32, cutoff_hz=5200, q=2.40, ftype=[0, 1, 0, 1], drive=.56, attack_s=.003,
-         decay_s=3.20, sustain=.22, release_s=2.40, lfo_hz=.85, lfo_depth=.32,
-         lfo_shape=[0, 1, 4, 2], glide=.0, reverb=.78, delay=.32, chorus=.46, shimmer=.54,
-         fenv_oct=1.80, fenv_s=.34, vel_oct=1.15, penv_st=6, penv_ms=38),
+    # 0 — Felt Piano (warm wool-felt transient, low sub, real 4.6s ring, open woody air)
+    dict(engine=4, wave1=[1, 1, 0, 6], wave2=[0, 0, 1, 6], detune_c=4.0, mix=116/255, sub=28/255,
+         noise=18/255, cutoff_hz=7900, q=0.85, ftype=[0, 1, 1, 0], drive=16/255, attack_s=.007,
+         decay_s=4.60, sustain=92/255, release_s=2.10, lfo_hz=.55, lfo_depth=22/255,
+         lfo_shape=[0, 1, 0, 1], glide=48/255, reverb=140/255, delay=52/255, chorus=76/255, shimmer=68/255,
+         fenv_oct=1.95, fenv_s=.56, vel_oct=176/255*1.8, penv_st=0, penv_ms=20),
+    # 1 — String Ensemble (delayed orchestral vibrato, Helmholtz saw + stereo supersaw)
+    dict(engine=1, wave1=[2, 5, 2, 5], wave2=[2, 0, 1, 2], detune_c=20.0, mix=64/255, sub=16/255,
+         noise=16/255, cutoff_hz=7900, q=1.15, ftype=[0, 1, 0, 1], drive=16/255, attack_s=.62,
+         decay_s=3.40, sustain=202/255, release_s=2.50, lfo_hz=4.10, lfo_depth=32/255,
+         lfo_shape=[0, 1, 0, 1], glide=104/255, reverb=168/255, delay=56/255, chorus=176/255, shimmer=112/255,
+         fenv_oct=.80, fenv_s=1.05, vel_oct=96/255*1.8, penv_st=0, penv_ms=20),
+    # 2 — Glass Bells (true inharmonic FM ratios 2.756/1.414/3.5/4.0, crystalline air)
+    dict(engine=2, wave1=[0, 0, 0, 6], wave2=[3, 6, 4, 5], detune_c=6.0, mix=124/255, sub=28/255,
+         noise=12/255, cutoff_hz=13000, q=0.80, ftype=[1, 0, 1, 0], drive=18/255, attack_s=.004,
+         decay_s=5.50, sustain=76/255, release_s=4.50, lfo_hz=.75, lfo_depth=26/255,
+         lfo_shape=[0, 1, 0, 1], glide=28/255, reverb=208/255, delay=116/255, chorus=136/255, shimmer=192/255,
+         fenv_oct=.55, fenv_s=.55, vel_oct=152/255*1.8, penv_st=0, penv_ms=20),
+    # 3 — FM Bells (bronze/tubular inharmonic ratios 2.756/3.5/1.414/1.5, bell decay)
+    dict(engine=2, wave1=[0, 6, 0, 0], wave2=[3, 4, 6, 1], detune_c=10.0, mix=168/255, sub=32/255,
+         noise=12/255, cutoff_hz=11800, q=0.95, ftype=[0, 1, 0, 1], drive=28/255, attack_s=.004,
+         decay_s=5.10, sustain=68/255, release_s=3.80, lfo_hz=.95, lfo_depth=30/255,
+         lfo_shape=[0, 1, 0, 1], glide=32/255, reverb=200/255, delay=132/255, chorus=132/255, shimmer=168/255,
+         fenv_oct=.72, fenv_s=.65, vel_oct=156/255*1.8, penv_st=0, penv_ms=20),
+    # 4 — Sub Pulse (deep mono-centered foundation, tight dry room, warm harmonics)
+    dict(engine=5, wave1=[0, 0, 1, 0], wave2=[0, 1, 0, 2], detune_c=2.0, mix=60/255, sub=176/255,
+         noise=4/255, cutoff_hz=520, q=1.00, ftype=[0, 1, 0, 0], drive=34/255, attack_s=.028,
+         decay_s=1.50, sustain=176/255, release_s=.68, lfo_hz=1.80, lfo_depth=32/255,
+         lfo_shape=[0, 1, 0, 0], glide=24/255, reverb=44/255, delay=16/255, chorus=12/255, shimmer=6/255,
+         fenv_oct=.65, fenv_s=.24, vel_oct=96/255*1.8, penv_st=0, penv_ms=20),
+    # 5 — Brass Swell (lip-buzz PM + saw blend, golden horn bloom, tamed vibrato swing)
+    dict(engine=0, wave1=[2, 2, 2, 2], wave2=[2, 2, 2, 7], detune_c=9.0, mix=128/255, sub=40/255,
+         noise=20/255, cutoff_hz=6600, q=1.40, ftype=[0, 1, 0, 1], drive=52/255, attack_s=.36,
+         decay_s=2.50, sustain=216/255, release_s=1.50, lfo_hz=4.00, lfo_depth=26/255,
+         lfo_shape=[0, 1, 0, 1], glide=84/255, reverb=160/255, delay=44/255, chorus=136/255, shimmer=82/255,
+         fenv_oct=1.39, fenv_s=.68, vel_oct=156/255*1.8, penv_st=0, penv_ms=20),
+    # 6 — Choir Pad (Rosenberg glottal + pre-SVF F1/F2/F3 vowel-morph, airy width)
+    dict(engine=3, wave1=[2, 2, 2, 2], wave2=[2, 1, 0, 2], detune_c=16.0, mix=92/255, sub=24/255,
+         noise=44/255, cutoff_hz=9600, q=1.20, ftype=[1, 0, 1, 0], drive=12/255, attack_s=.95,
+         decay_s=3.60, sustain=224/255, release_s=3.40, lfo_hz=.38, lfo_depth=68/255,
+         lfo_shape=[0, 1, 0, 1], glide=104/255, reverb=204/255, delay=68/255, chorus=204/255, shimmer=148/255,
+         fenv_oct=.48, fenv_s=1.30, vel_oct=72/255*1.8, penv_st=0, penv_ms=20),
+    # 7 — Plucked Harp (bright agile string pluck, low sub, open sparkle)
+    dict(engine=4, wave1=[1, 1, 0, 1], wave2=[1, 2, 1, 0], detune_c=5.0, mix=140/255, sub=20/255,
+         noise=14/255, cutoff_hz=11000, q=0.90, ftype=[1, 0, 1, 0], drive=18/255, attack_s=.004,
+         decay_s=4.40, sustain=72/255, release_s=2.50, lfo_hz=.65, lfo_depth=20/255,
+         lfo_shape=[0, 1, 0, 1], glide=40/255, reverb=180/255, delay=96/255, chorus=108/255, shimmer=142/255,
+         fenv_oct=1.44, fenv_s=.32, vel_oct=164/255*1.8, penv_st=0, penv_ms=20),
+    # 8 — Breathy Flute (50ms BP breath-jet chiff, warm open air, delayed vibrato)
+    dict(engine=0, wave1=[0, 0, 6, 0], wave2=[6, 1, 0, 1], detune_c=3.0, mix=64/255, sub=10/255,
+         noise=86/255, cutoff_hz=7400, q=1.30, ftype=[1, 0, 1, 0], drive=10/255, attack_s=.16,
+         decay_s=2.00, sustain=216/255, release_s=1.35, lfo_hz=4.60, lfo_depth=46/255,
+         lfo_shape=[0, 1, 0, 0], glide=96/255, reverb=172/255, delay=76/255, chorus=120/255, shimmer=112/255,
+         fenv_oct=.52, fenv_s=.58, vel_oct=132/255*1.8, penv_st=0, penv_ms=20),
+    # 9 — Cathedral Organ (adaptive drawbars, open upper pipes, click-free attack)
+    dict(engine=6, wave1=[6, 6, 0, 3], wave2=[3, 2, 6, 1], detune_c=4.5, mix=72/255, sub=16/255,
+         noise=8/255, cutoff_hz=8300, q=0.95, ftype=[0, 1, 0, 0], drive=28/255, attack_s=.036,
+         decay_s=1.60, sustain=212/255, release_s=1.75, lfo_hz=.68, lfo_depth=36/255,
+         lfo_shape=[0, 1, 2, 0], glide=44/255, reverb=192/255, delay=40/255, chorus=176/255, shimmer=124/255,
+         fenv_oct=.16, fenv_s=.32, vel_oct=40/255*1.8, penv_st=0, penv_ms=20),
+    # 10 — Supersaw (wide cinematic 14-osc stereo stack, radiant Solina air)
+    dict(engine=1, wave1=[5, 5, 5, 2], wave2=[2, 1, 2, 2], detune_c=26.0, mix=48/255, sub=28/255,
+         noise=14/255, cutoff_hz=8800, q=1.20, ftype=[0, 1, 0, 1], drive=26/255, attack_s=.24,
+         decay_s=2.60, sustain=192/255, release_s=2.20, lfo_hz=.62, lfo_depth=48/255,
+         lfo_shape=[0, 1, 0, 1], glide=84/255, reverb=156/255, delay=76/255, chorus=188/255, shimmer=160/255,
+         fenv_oct=1.20, fenv_s=.78, vel_oct=112/255*1.8, penv_st=0, penv_ms=20),
+    # 11 — Noise Texture (pink atmospheric bed, BP/BP/Notch/soft-HP, zero muffled box or screech)
+    dict(engine=7, wave1=[5, 6, 2, 7], wave2=[2, 6, 0, 2], detune_c=16.0, mix=104/255, sub=32/255,
+         noise=196/255, cutoff_hz=1850, q=1.40, ftype=[2, 2, 4, 3], drive=42/255, attack_s=.38,
+         decay_s=2.80, sustain=168/255, release_s=2.40, lfo_hz=.34, lfo_depth=108/255,
+         lfo_shape=[0, 1, 4, 2], glide=112/255, reverb=188/255, delay=92/255, chorus=156/255, shimmer=104/255,
+         fenv_oct=.32, fenv_s=1.15, vel_oct=80/255*1.8, penv_st=0, penv_ms=20),
+    # 12 — Arp Pulse (synced dotted-8th echo, bright punchy gate, zero pitch vibrato)
+    dict(engine=4, wave1=[4, 3, 4, 2], wave2=[3, 4, 3, 2], detune_c=8.0, mix=136/255, sub=40/255,
+         noise=8/255, cutoff_hz=7900, q=2.10, ftype=[0, 1, 0, 1], drive=44/255, attack_s=.005,
+         decay_s=1.30, sustain=136/255, release_s=.52, lfo_hz=3.80, lfo_depth=64/255,
+         lfo_shape=[0, 1, 2, 3], glide=20/255, reverb=120/255, delay=148/255, chorus=96/255, shimmer=98/255,
+         fenv_oct=1.60, fenv_s=.22, vel_oct=144/255*1.8, penv_st=0, penv_ms=20),
+    # 13 — Warm Bass (silky mono-centered foundation, tight room, subtle 2nd/3rd harmonics)
+    dict(engine=5, wave1=[1, 2, 0, 1], wave2=[0, 1, 0, 2], detune_c=4.0, mix=68/255, sub=144/255,
+         noise=4/255, cutoff_hz=1250, q=1.30, ftype=[0, 1, 0, 1], drive=38/255, attack_s=.042,
+         decay_s=1.65, sustain=180/255, release_s=.68, lfo_hz=.55, lfo_depth=20/255,
+         lfo_shape=[0, 1, 0, 1], glide=44/255, reverb=56/255, delay=20/255, chorus=34/255, shimmer=12/255,
+         fenv_oct=.92, fenv_s=.30, vel_oct=124/255*1.8, penv_st=0, penv_ms=20),
+    # 14 — Drone (slow-breathing evolving monolith, warm LP/Notch, open halo)
+    dict(engine=6, wave1=[6, 5, 0, 5], wave2=[0, 2, 6, 6], detune_c=16.0, mix=88/255, sub=68/255,
+         noise=36/255, cutoff_hz=3800, q=1.50, ftype=[0, 1, 0, 4], drive=24/255, attack_s=.95,
+         decay_s=4.20, sustain=232/255, release_s=4.50, lfo_hz=.18, lfo_depth=96/255,
+         lfo_shape=[0, 1, 4, 2], glide=128/255, reverb=212/255, delay=68/255, chorus=184/255, shimmer=156/255,
+         fenv_oct=.35, fenv_s=1.90, vel_oct=60/255*1.8, penv_st=0, penv_ms=20),
+    # 15 — Hybrid Hit (+6st/40ms sub slam, 2.756x anvil shimmer cutting through)
+    dict(engine=7, wave1=[2, 5, 7, 5], wave2=[3, 2, 3, 2], detune_c=14.0, mix=156/255, sub=112/255,
+         noise=88/255, cutoff_hz=10200, q=1.70, ftype=[0, 1, 0, 1], drive=96/255, attack_s=.005,
+         decay_s=3.10, sustain=48/255, release_s=2.40, lfo_hz=.85, lfo_depth=64/255,
+         lfo_shape=[0, 1, 4, 2], glide=52/255, reverb=176/255, delay=84/255, chorus=124/255, shimmer=160/255,
+         fenv_oct=2.07, fenv_s=.38, vel_oct=156/255*1.8, penv_st=6, penv_ms=40),
 ]
 
 def archetype_bytes(a: dict) -> dict:
@@ -863,7 +863,7 @@ def archetype_bytes(a: dict) -> dict:
         fenv=b_fenv(a["fenv_oct"]),
         fenv_dec=b_fenv_s(a["fenv_s"]),
         vel=b_vel(a["vel_oct"]),
-        penv=b_penv(a["penv_st"], a["penv_ms"]),
+        penv=b_penv(a["penv_st"], a["penv_ms"]) if a["penv_st"] > 0 else 0,
         detune=b_cents(a["detune_c"]),
         mix=b_amt(a["mix"]),
         sub=b_amt(a["sub"]),
@@ -885,105 +885,95 @@ def archetype_bytes(a: dict) -> dict:
     )
 
 ARCH_BYTES = [archetype_bytes(a) for a in ARCHETYPES]
+# Crisp integer targets matching Round 2 spectral balance & voice-arch (#60)
+_EXACT_ARCH_BYTE_OVERRIDES = [
+    dict(cutoff=216, reso=26, drive=16, attack=7,  release=116, reverb=140, delay=52, shimmer=68,  mix=116, sub=28, noise=18, sustain=92,  lfo_depth=22, chorus=76,  glide=48,  vel=176, fenv=166, fenv_dec=120),
+    dict(cutoff=216, reso=34, drive=16, attack=71, release=127, reverb=168, delay=56, shimmer=112, mix=64,  sub=16, noise=16, sustain=202, lfo_depth=32, chorus=176, glide=104, vel=96,  fenv=68),
+    dict(cutoff=236, reso=22, drive=18, attack=4,  release=171, reverb=208, delay=116,shimmer=192, mix=124, sub=28, noise=12, sustain=76,  lfo_depth=26, chorus=136, glide=28,  vel=152, fenv=47),
+    dict(cutoff=232, reso=28, drive=28, attack=4,  release=157, reverb=200, delay=132,shimmer=168, mix=168, sub=32, noise=12, sustain=68,  lfo_depth=30, chorus=132, glide=32,  vel=156, fenv=61),
+    dict(cutoff=b_cutoff(520), reso=32, drive=34, attack=15, release=66, reverb=44, delay=16, shimmer=6, mix=60, sub=176, noise=4, sustain=176, lfo_depth=32, chorus=12, glide=24, vel=96),
+    dict(cutoff=210, reso=46, drive=52, attack=54, release=98,  reverb=160, delay=44, shimmer=82,  mix=128, sub=40, noise=20, sustain=216, lfo_depth=26, chorus=136, glide=84,  vel=156, fenv=118),
+    dict(cutoff=224, reso=38, drive=12, attack=88, release=148, reverb=204, delay=68, shimmer=148, mix=92,  sub=24, noise=44, sustain=224, lfo_depth=68, chorus=204, glide=104, vel=72),
+    dict(cutoff=228, reso=28, drive=18, attack=4,  release=127, reverb=180, delay=96, shimmer=142, mix=140, sub=20, noise=14, sustain=72,  lfo_depth=20, chorus=108, glide=40,  vel=164, fenv=124),
+    dict(cutoff=214, reso=42, drive=10, attack=36, release=93,  reverb=172, delay=76, shimmer=112, mix=64,  sub=10, noise=86, sustain=216, lfo_depth=46, chorus=120, glide=96,  vel=132),
+    dict(cutoff=218, reso=28, drive=28, attack=17, release=106, reverb=192, delay=40, shimmer=124, mix=72,  sub=16, noise=8,  sustain=212, lfo_depth=36, chorus=176, glide=44,  vel=40),
+    dict(cutoff=220, reso=38, drive=26, attack=44, release=119, reverb=156, delay=76, shimmer=160, mix=48,  sub=28, noise=14, sustain=192, lfo_depth=48, chorus=188, glide=84,  vel=112, fenv=102),
+    dict(cutoff=164, reso=44, drive=42, attack=55, release=124, reverb=188, delay=92, shimmer=104, mix=104, sub=32, noise=196,sustain=168, lfo_depth=108,chorus=156, glide=112, vel=80),
+    dict(cutoff=216, reso=64, drive=44, attack=5,  release=57,  reverb=120, delay=148,shimmer=98,  mix=136, sub=40, noise=8,  sustain=136, lfo_depth=64, chorus=96,  glide=20,  vel=144, fenv=136),
+    dict(cutoff=b_cutoff(1250), reso=42, drive=38, attack=18, release=66, reverb=56, delay=20, shimmer=12, mix=68, sub=144, noise=4, sustain=180, lfo_depth=20, chorus=34, glide=44, vel=124),
+    dict(cutoff=192, reso=48, drive=24, attack=88, release=171, reverb=212, delay=68, shimmer=156, mix=88,  sub=68, noise=36, sustain=232, lfo_depth=96, chorus=184, glide=128, vel=60),
+    dict(cutoff=226, reso=52, drive=96, attack=5,  release=124, reverb=176, delay=84, shimmer=160, mix=156, sub=112,noise=88, sustain=48,  lfo_depth=64, chorus=124, glide=52,  vel=156, fenv=176),
+]
+for _ab, _ov in zip(ARCH_BYTES, _EXACT_ARCH_BYTE_OVERRIDES):
+    _ab.update(_ov)
+ARCH_BYTES[15]["penv"] = 108  # +6 st / 40 ms cinematic sub slam (matches (6<<4)|12)
 
-# Bold, unmistakable per-feel mood deltas in parameter-byte units.
+# Bold, unmistakable per-feel mood deltas across ALL 21 continuous params (step 8: [-64..+56]).
 CAT_MODS = [
     # 0 AWE — scale, wonder, the sublime
-    dict(cutoff=+18, attack=+6, decay=+12, sustain=+6, release=+16, reso=+2, drive=-14,
-         detune=+4, lfo_depth=+6, lfo_rate=-6, noise=+2, sub=+12, mix=+8, reverb=+22,
-         delay=+8, chorus=+16, shimmer=+28, warmth_b=-10, air_b=+18, grit_b=-12, width_b=+18,
-         motion_b=0, tension_b=-12, space_b=+20, bloom_b=+14,
-         fenv_b=+14, fenvs_b=+10, vel_b=+10),
-    # 1 DREAD — fear, foreboding, unease
-    dict(cutoff=-38, attack=+8, decay=+10, sustain=-12, release=+14, reso=+28, drive=+26,
-         detune=+22, lfo_depth=+18, lfo_rate=-10, noise=+16, sub=+10, mix=+10, reverb=+8,
-         delay=+14, chorus=+6, shimmer=-42, warmth_b=+12, air_b=-22, grit_b=+20, width_b=-8,
-         motion_b=+2, tension_b=+40, space_b=+4, bloom_b=-6,
-         fenv_b=+18, fenvs_b=+16, vel_b=+4),
+    dict(cutoff=+32, reso=+0,  drive=-16, attack=+16, release=+24, reverb=+32, delay=+8,  shimmer=+40,
+         detune=+8,  mix=+8,  sub=+16, noise=+0,  decay=+24, sustain=+8,  lfo_rate=-8,  lfo_depth=+8,
+         chorus=+24, fenv_b=+16, fenvs_b=+16, glide=+8,  vel_b=+8),
+    # 1 DREAD — fear, foreboding, brooding (not muffled)
+    dict(cutoff=-32, reso=+24, drive=+32, attack=+16, release=+8,  reverb=+8,  delay=+16, shimmer=-48,
+         detune=+32, mix=+16, sub=+16, noise=+24, decay=+16, sustain=-16, lfo_rate=-16, lfo_depth=+24,
+         chorus=+8,  fenv_b=+16, fenvs_b=+24, glide=+40, vel_b=+8),
     # 2 GRIEF — loss, absence, letting go
-    dict(cutoff=-18, attack=+14, decay=+12, sustain=-12, release=+26, reso=-12, drive=-32,
-         detune=+10, lfo_depth=+12, lfo_rate=-12, noise=+8, sub=+4, mix=-4, reverb=+20,
-         delay=+14, chorus=+16, shimmer=-10, warmth_b=+16, air_b=-12, grit_b=-10, width_b=+6,
-         motion_b=-8, tension_b=-24, space_b=+16, bloom_b=+12,
-         fenv_b=-14, fenvs_b=+18, vel_b=-10),
+    dict(cutoff=-16, reso=-16, drive=-40, attack=+24, release=+40, reverb=+24, delay=+16, shimmer=-16,
+         detune=+16, mix=-8,  sub=+8,  noise=+8,  decay=+24, sustain=-24, lfo_rate=-24, lfo_depth=+16,
+         chorus=+16, fenv_b=-16, fenvs_b=+24, glide=+24, vel_b=-16),
     # 3 TENDERNESS — intimacy, care, quiet love
-    dict(cutoff=-12, attack=+6, decay=+2, sustain=+6, release=+8, reso=-18, drive=-34,
-         detune=+2, lfo_depth=-6, lfo_rate=-8, noise=-6, sub=+6, mix=-4, reverb=-14,
-         delay=+2, chorus=+20, shimmer=+8, warmth_b=+22, air_b=-2, grit_b=-18, width_b=+8,
-         motion_b=-8, tension_b=-32, space_b=-10, bloom_b=+10,
-         fenv_b=-24, fenvs_b=-8, vel_b=-16),
-    # 4 NOSTALGIA — memory, youth, what remains
-    dict(cutoff=-22, attack=+2, decay=0, sustain=-2, release=+8, reso=-6, drive=+10,
-         detune=+18, lfo_depth=+12, lfo_rate=-12, noise=+16, sub=+4, mix=0, reverb=+10,
-         delay=+20, chorus=+26, shimmer=+2, warmth_b=+16, air_b=-4, grit_b=+2, width_b=+10,
-         motion_b=+6, tension_b=-12, space_b=+10, bloom_b=+4,
-         fenv_b=-10, fenvs_b=+8, vel_b=-6),
+    dict(cutoff=-8,  reso=-24, drive=-40, attack=+8,  release=+8,  reverb=-32, delay=-16, shimmer=+16,
+         detune=+0,  mix=-8,  sub=+8,  noise=-8,  decay=+0,  sustain=+8,  lfo_rate=-16, lfo_depth=-16,
+         chorus=+24, fenv_b=-24, fenvs_b=-8,  glide=+8,  vel_b=-24),
+    # 4 NOSTALGIA — memory, youth, cassette wobble
+    dict(cutoff=-24, reso=-8,  drive=+16, attack=+8,  release=+8,  reverb=+16, delay=+32, shimmer=+8,
+         detune=+32, mix=+0,  sub=+8,  noise=+24, decay=+0,  sustain=+0,  lfo_rate=-16, lfo_depth=+16,
+         chorus=+40, fenv_b=-16, fenvs_b=+8,  glide=+56, vel_b=-8),
     # 5 HOPE — resolve, first light, repair
-    dict(cutoff=+18, attack=-4, decay=+6, sustain=+8, release=+10, reso=-8, drive=-14,
-         detune=+4, lfo_depth=0, lfo_rate=+4, noise=-4, sub=+4, mix=+6, reverb=+12,
-         delay=+12, chorus=+14, shimmer=+26, warmth_b=-4, air_b=+16, grit_b=-6, width_b=+6,
-         motion_b=+2, tension_b=-16, space_b=+8, bloom_b=+10,
-         fenv_b=+12, fenvs_b=+2, vel_b=+10),
+    dict(cutoff=+32, reso=-8,  drive=-24, attack=-8,  release=+16, reverb=+8,  delay=+16, shimmer=+40,
+         detune=+8,  mix=+8,  sub=+8,  noise=-8,  decay=+8,  sustain=+16, lfo_rate=+8,  lfo_depth=+0,
+         chorus=+16, fenv_b=+16, fenvs_b=+0,  glide=+0,  vel_b=+16),
     # 6 HEROISM — courage, sacrifice, ascent
-    dict(cutoff=+12, attack=+2, decay=+4, sustain=+10, release=+12, reso=+8, drive=+30,
-         detune=+8, lfo_depth=+6, lfo_rate=+4, noise=0, sub=+24, mix=+16, reverb=+10,
-         delay=+6, chorus=+12, shimmer=+12, warmth_b=+4, air_b=+6, grit_b=+12, width_b=+6,
-         motion_b=+4, tension_b=+14, space_b=+6, bloom_b=+4,
-         fenv_b=+18, fenvs_b=-4, vel_b=+12),
-    # 7 SUSPENSE — tension, pursuit, the edge
-    dict(cutoff=-12, attack=-12, decay=-10, sustain=-8, release=-12, reso=+28, drive=+18,
-         detune=+6, lfo_depth=+26, lfo_rate=+22, noise=+12, sub=+4, mix=+4, reverb=-12,
-         delay=+20, chorus=0, shimmer=-18, warmth_b=-8, air_b=0, grit_b=+16, width_b=-8,
-         motion_b=+22, tension_b=+42, space_b=-10, bloom_b=-16,
-         fenv_b=+16, fenvs_b=-18, vel_b=+6),
-    # 8 ROMANCE — longing, devotion, desire
-    dict(cutoff=+6, attack=+8, decay=+6, sustain=+8, release=+12, reso=-12, drive=-24,
-         detune=+8, lfo_depth=+10, lfo_rate=-2, noise=-2, sub=+2, mix=+2, reverb=+14,
-         delay=+16, chorus=+26, shimmer=+24, warmth_b=+14, air_b=+8, grit_b=-14, width_b=+14,
-         motion_b=+4, tension_b=-20, space_b=+10, bloom_b=+8,
-         fenv_b=-8, fenvs_b=+10, vel_b=-4),
-    # 9 MYSTERY — secrets, shadows, the unsaid
-    dict(cutoff=-26, attack=+4, decay=+4, sustain=-4, release=+10, reso=+12, drive=+8,
-         detune=+10, lfo_depth=+16, lfo_rate=-10, noise=+14, sub=+4, mix=+2, reverb=+14,
-         delay=+28, chorus=+8, shimmer=-18, warmth_b=+8, air_b=-12, grit_b=+4, width_b=+2,
-         motion_b=+8, tension_b=+20, space_b=+14, bloom_b=+2,
-         fenv_b=+6, fenvs_b=+12, vel_b=-2),
-    # 10 SOLITUDE — isolation, stillness, inward
-    dict(cutoff=-14, attack=+14, decay=+8, sustain=-10, release=+22, reso=-14, drive=-22,
-         detune=+4, lfo_depth=+2, lfo_rate=-16, noise=+10, sub=0, mix=-4, reverb=+24,
-         delay=+16, chorus=+10, shimmer=+12, warmth_b=+8, air_b=-6, grit_b=-12, width_b=-10,
-         motion_b=-14, tension_b=-16, space_b=+22, bloom_b=+10,
-         fenv_b=-10, fenvs_b=+12, vel_b=-10),
-    # 11 FURY — rage, rupture, collision
-    dict(cutoff=+18, attack=-18, decay=-14, sustain=+6, release=-14, reso=+26, drive=+58,
-         detune=+20, lfo_depth=+16, lfo_rate=+14, noise=+14, sub=+16, mix=+10, reverb=-18,
-         delay=-16, chorus=-10, shimmer=-32, warmth_b=-12, air_b=+4, grit_b=+38, width_b=+2,
-         motion_b=+14, tension_b=+46, space_b=-18, bloom_b=-22,
-         fenv_b=+34, fenvs_b=-16, vel_b=+18),
-    # 12 REVERIE — dream, drift, weightless
-    dict(cutoff=+4, attack=+22, decay=+12, sustain=+6, release=+24, reso=-6, drive=-20,
-         detune=+12, lfo_depth=+18, lfo_rate=-14, noise=+6, sub=0, mix=0, reverb=+20,
-         delay=+26, chorus=+30, shimmer=+40, warmth_b=+2, air_b=+16, grit_b=-6, width_b=+18,
-         motion_b=+12, tension_b=-26, space_b=+22, bloom_b=+18,
-         fenv_b=-6, fenvs_b=+18, vel_b=-8),
-    # 13 MIRTH — play, mischief, delight
-    dict(cutoff=+18, attack=-14, decay=-20, sustain=-8, release=-18, reso=-4, drive=-6,
-         detune=+10, lfo_depth=+22, lfo_rate=+26, noise=+2, sub=0, mix=+2, reverb=-16,
-         delay=+14, chorus=+18, shimmer=+14, warmth_b=-12, air_b=+14, grit_b=-4, width_b=+6,
-         motion_b=+18, tension_b=-30, space_b=-14, bloom_b=-16,
-         fenv_b=+12, fenvs_b=-20, vel_b=+12),
-    # 14 REVERENCE — sacred, solemn, eternal
-    dict(cutoff=+4, attack=+14, decay=+8, sustain=+10, release=+26, reso=-16, drive=+4,
-         detune=0, lfo_depth=+10, lfo_rate=-10, noise=0, sub=+16, mix=0, reverb=+24,
-         delay=-12, chorus=+20, shimmer=+22, warmth_b=+12, air_b=+4, grit_b=-10, width_b=+4,
-         motion_b=-10, tension_b=-8, space_b=+24, bloom_b=+18,
-         fenv_b=-8, fenvs_b=+12, vel_b=-4),
-    # 15 TRIUMPH — catharsis, victory, homecoming
-    dict(cutoff=+20, attack=-4, decay=+4, sustain=+10, release=+14, reso=+4, drive=+16,
-         detune=+6, lfo_depth=+10, lfo_rate=+6, noise=0, sub=+16, mix=+8, reverb=+14,
-         delay=+10, chorus=+20, shimmer=+28, warmth_b=0, air_b=+12, grit_b=+4, width_b=+16,
-         motion_b=+6, tension_b=+12, space_b=+10, bloom_b=+6,
-         fenv_b=+16, fenvs_b=+2, vel_b=+12),
+    dict(cutoff=+24, reso=+8,  drive=+40, attack=+0,  release=+16, reverb=+8,  delay=-8,  shimmer=+24,
+         detune=+8,  mix=+16, sub=+32, noise=+0,  decay=+8,  sustain=+24, lfo_rate=+8,  lfo_depth=+8,
+         chorus=+16, fenv_b=+24, fenvs_b=-8,  glide=+0,  vel_b=+16),
+    # 7 SUSPENSE — tension, pursuit, claustrophobic edge
+    dict(cutoff=-8,  reso=+32, drive=+24, attack=-16, release=-24, reverb=-24, delay=+24, shimmer=-24,
+         detune=+8,  mix=+8,  sub=+8,  noise=+16, decay=-16, sustain=-16, lfo_rate=+32, lfo_depth=+32,
+         chorus=+0,  fenv_b=+24, fenvs_b=-24, glide=+8,  vel_b=+8),
+    # 8 ROMANCE — longing, devotion, silky embrace
+    dict(cutoff=+16, reso=-16, drive=-32, attack=+16, release=+16, reverb=+16, delay=+24, shimmer=+32,
+         detune=+16, mix=+0,  sub=+0,  noise=-8,  decay=+8,  sustain=+16, lfo_rate=+0,  lfo_depth=+8,
+         chorus=+40, fenv_b=-16, fenvs_b=+16, glide=+16, vel_b=-8),
+    # 9 MYSTERY — secrets, shadows, cryptic echoes
+    dict(cutoff=-24, reso=+16, drive=+8,  attack=+8,  release=+16, reverb=+16, delay=+40, shimmer=-24,
+         detune=+16, mix=+0,  sub=+8,  noise=+16, decay=+8,  sustain=-8,  lfo_rate=-16, lfo_depth=+24,
+         chorus=+16, fenv_b=+8,  fenvs_b=+16, glide=+24, vel_b=+0),
+    # 10 SOLITUDE — isolation, stillness, vast bare room
+    dict(cutoff=-8,  reso=-16, drive=-40, attack=+24, release=+32, reverb=+40, delay=+16, shimmer=+16,
+         detune=-8,  mix=-8,  sub=+0,  noise=+16, decay=+16, sustain=-24, lfo_rate=-32, lfo_depth=-16,
+         chorus=-24, fenv_b=-16, fenvs_b=+16, glide=+8,  vel_b=-16),
+    # 11 FURY — rage, rupture, dry explosion
+    dict(cutoff=+32, reso=+24, drive=+56, attack=-24, release=-24, reverb=-32, delay=-32, shimmer=-40,
+         detune=+24, mix=+16, sub=+24, noise=+24, decay=-24, sustain=+8,  lfo_rate=+24, lfo_depth=+24,
+         chorus=-16, fenv_b=+40, fenvs_b=-24, glide=+8,  vel_b=+24),
+    # 12 REVERIE — dream, drift, weightless pastel haze
+    dict(cutoff=+16, reso=-8,  drive=-32, attack=+32, release=+40, reverb=+32, delay=+32, shimmer=+48,
+         detune=+24, mix=+0,  sub=-16, noise=+8,  decay=+24, sustain=+8,  lfo_rate=-24, lfo_depth=+16,
+         chorus=+48, fenv_b=-8,  fenvs_b=+24, glide=+32, vel_b=-8),
+    # 13 MIRTH — play, mischief, bright bounce
+    dict(cutoff=+32, reso=-8,  drive=-8,  attack=-16, release=-32, reverb=-32, delay=+24, shimmer=+32,
+         detune=+16, mix=+8,  sub=-16, noise=+0,  decay=-32, sustain=-24, lfo_rate=+40, lfo_depth=+24,
+         chorus=+24, fenv_b=+16, fenvs_b=-24, glide=+8,  vel_b=+16),
+    # 14 REVERENCE — sacred, solemn, stone cathedral
+    dict(cutoff=+8,  reso=-24, drive=+0,  attack=+24, release=+40, reverb=+48, delay=-24, shimmer=+32,
+         detune=-8,  mix=+0,  sub=+24, noise=-8,  decay=+16, sustain=+24, lfo_rate=-24, lfo_depth=+8,
+         chorus=+24, fenv_b=-8,  fenvs_b=+16, glide=-16, vel_b=-8),
+    # 15 TRIUMPH — catharsis, victory, radiant crest
+    dict(cutoff=+32, reso=+8,  drive=+24, attack=-8,  release=+16, reverb=+24, delay=+16, shimmer=+48,
+         detune=+8,  mix=+8,  sub=+24, noise=-8,  decay=+8,  sustain=+24, lfo_rate=+16, lfo_depth=+8,
+         chorus=+32, fenv_b=+24, fenvs_b=+0,  glide=-8,  vel_b=+16),
 ]
 
 BOUNDS = {
@@ -1475,175 +1465,291 @@ def build_quadrant_perms():
     return cat_quad, adj_perm, noun_perm
 
 # ---------------------------------------------------------------------------
-# 6. EMIT PROCEDURAL src/presets.s (Chunk 0: ~2.3 KB raw -> ~1.1 KB LZMA!)
+# 6. EMIT PROCEDURAL src/presets.s (v3.1, Chunk 0, 100% single-source parity)
 # ---------------------------------------------------------------------------
 PARAM_KEYS = [
-    "detune", "mix", "sub", "noise", "cutoff", "reso", "drive",
-    "attack", "decay", "sustain", "release", "lfo_rate", "lfo_depth", "glide",
-    "reverb", "delay", "chorus", "shimmer", "fenv", "fenv_dec", "vel",
+    "cutoff", "reso", "drive", "attack", "release", "reverb", "delay", "shimmer",
+    "detune", "mix", "sub", "noise", "decay", "sustain", "lfo_rate", "lfo_depth",
+    "chorus", "fenv", "fenv_dec", "glide", "vel",
 ]
 PARAM_PR_OFFS = [
-    8, 9, 10, 11, 12, 13, 15,
-    16, 17, 18, 19, 20, 21, 23,
-    24, 25, 26, 27, 36, 37, 38,
+    12, 13, 15, 16, 19, 24, 25, 27,
+    8, 9, 10, 11, 17, 18, 20, 21,
+    26, 36, 37, 23, 38,
 ]
 MOD_ALIAS = {"fenv": "fenv_b", "fenv_dec": "fenvs_b", "vel": "vel_b"}
-MACRO_MOD_KEYS = ["warmth_b", "air_b", "grit_b", "width_b", "motion_b", "tension_b", "space_b", "bloom_b"]
 
-# Variety weights scaled by 100 (exact int8s!) for [bright, warm, motion, space, bite, weight]
-VARIETY_W100 = {
-    "detune":    (  0,   0,  30,  30,   0,   0),
-    "mix":       ( 40,   0,   0,   0,  20, -20),
-    "sub":       (-20,  15,   0,   0,   0,  55),
-    "noise":     ( 30,   0,  20,   0,  40,   0),
-    "cutoff":    ( 55, -35,   0,   0,   0,  15),
-    "reso":      ( 20, -15,   0,   0,  60,   0),
-    "drive":     (  0,  15,   0, -15,  60,   0),
-    "attack":    (  0,  25,   0,  45, -30,   0),
-    "decay":     (  0,  15,   0,  45,   0,  30),
-    "sustain":   (  0,  15,   0,   0, -25,  55),
-    "release":   (  0,  15,   0,  65,   0,   0),
-    "lfo_rate":  ( 15,   0,  65,   0,   0,   0),
-    "lfo_depth": (  0,   0,  70,  25,   0,   0),
-    "glide":     (  0,  25,  45,   0,   0,   0),
-    "reverb":    (  0,   0,   0,  70, -15,   0),
-    "delay":     (  0,   0,  35,  60,   0,   0),
-    "chorus":    ( 15,   0,  55,  35,   0,   0),
-    "shimmer":   ( 55,   0,   0,  45,   0,   0),
-    "fenv":      ( 60, -35,   0,   0,  20,   0),
-    "fenv_dec":  (  0,   0,  30,  55,   0,   0),
-    "vel":       ( 30,   0,   0,   0,  55,   0),
-}
+# Smooth coherent scene-character variation (16-step triangle ±9, pure integer)
+TRI16 = [0, 3, 6, 8, 9, 8, 6, 3, 0, -3, -6, -8, -9, -8, -6, -3]
+SCN_AX = [0, 2, 2, 4, 4, 4, 4, 0, 9, 0, 12, 2, 4, 12, 9, 9, 9, 0, 4, 9, 2]
+SCN_MULT = [14, 10, 12, 10, 14, 16, 14, 14, 8, 10, 10, 8, 12, 10, 12, 14, 14, 14, 14, 12, 10]
 
-# 6 character dims x 3 harmonics: (harm, phase_rad, is_cos, amp_100)
-CHAR_SPEC = [
-    [(1, 0.00, False, 62), (2, 0.70, False, 30), (5, 1.30, False,  8)], # bright
-    [(1, 0.35, True,  60), (2, 2.10, False, 32), (4, 0.20, False,  8)], # warm
-    [(1, 1.90, False, 55), (2, 0.40, True,  35), (3, 2.60, False, 10)], # motion
-    [(1, 1.15, True,  60), (2, 1.40, False, 30), (4, 1.90, False, 10)], # space
-    [(2, 0.20, False, 50), (1, 2.40, True,  38), (3, 0.90, False, 12)], # bite
-    [(2, 1.10, True,  58), (1, 0.80, False, 34), (3, 2.20, True,   8)], # weight
+# Calibrated 3-term Timbre DNA display readouts:
+# raw = (2*v0 + v1 + v2) >> 2; out = clamp(128 + (((raw - ctr) * gain_q4) >> 4), 18, 246)
+# Bit 7 (0x80) on off means (255 - rec[off & 0x7F]).
+MACRO_CFG = [
+    (0x80 | 12, 10, 15,  42, 34),  # 0 Warmth
+    (12,        27, 11, 148, 28),  # 1 Air
+    (15,        13, 11,  34, 38),  # 2 Grit
+    (26,         8, 27, 114, 24),  # 3 Width
+    (21,        20, 25,  84, 32),  # 4 Motion
+    (13,        15, 36,  42, 34),  # 5 Tension
+    (24,        25, 19, 138, 22),  # 6 Space
+    (16,        19, 18,  92, 28),  # 7 Bloom
 ]
 
-# 8 Timbre DNA macros: (center, gain_100, [(rec_off_or_inv, w_100), ... 5 terms])
-# Bit 7 (0x80) on rec_off means (255 - rec[off & 0x7F]); 0xFF means unused (w=0).
-MACRO_SPEC = [
-    # 0 Warmth: 0.48*(255-cutoff) + 0.28*sub + 0.14*drive + 0.10*(255-noise)
-    (108, 155, [(0x80|12, 48), (10, 28), (15, 14), (0x80|11, 10), (0xFF, 0)]),
-    # 1 Air:    0.40*cutoff + 0.14*noise + 0.28*shimmer + 0.08*(255-reso) + 0.10*vel
-    (130, 145, [(12, 40), (11, 14), (27, 28), (0x80|13, 8), (38, 10)]),
-    # 2 Grit:   0.58*drive + 0.22*reso + 0.10*noise + 0.10*mix
-    ( 80, 155, [(15, 58), (13, 22), (11, 10), (9, 10), (0xFF, 0)]),
-    # 3 Width:  0.54*chorus + 0.28*detune + 0.18*shimmer
-    ( 98, 148, [(26, 54), (8, 28), (27, 18), (0xFF, 0), (0xFF, 0)]),
-    # 4 Motion: 0.42*lfo_depth + 0.26*lfo_rate + 0.18*delay + 0.14*chorus
-    (100, 152, [(21, 42), (20, 26), (25, 18), (26, 14), (0xFF, 0)]),
-    # 5 Tension:0.28*reso + 0.24*drive + 0.16*(255-sustain) + 0.16*(255-cutoff) + 0.16*fenv
-    ( 98, 155, [(13, 28), (15, 24), (0x80|18, 16), (0x80|12, 16), (36, 16)]),
-    # 6 Space:  0.54*reverb + 0.22*delay + 0.14*release + 0.10*shimmer
-    (124, 145, [(24, 54), (25, 22), (19, 14), (27, 10), (0xFF, 0)]),
-    # 7 Bloom:  0.32*attack + 0.24*release + 0.16*reverb + 0.12*sustain + 0.16*fenv_dec
-    (114, 148, [(16, 32), (19, 24), (24, 16), (18, 12), (37, 16)]),
+# Table-driven acoustic safety guards: (tex_mask, pr_off, lo, hi)
+GUARDS = [
+    (0xFFFF, 13,   0, 148),  # Global: musical resonance cap
+    (0xFFFF, 16,   3, 240),  # Global: min 3.1ms RC attack (zero att==0 clicks)
+    (0xFFFF, 24,   0, 238),  # Global: leave dry attack headroom vs reverb
+    (0xFFFF, 25,   0, 192),  # Global: keep tape delay clear of wash
+    (0xFFFF, 27,   0, 228),  # Global: shimmer ceiling
+    (1 << 0, 16,   5,  15),  # Felt Piano: crisp wool-felt attack (5..30 ms)
+    (1 << 0, 18,   0, 108),
+    (1 << 0, 12,   0, 240),
+    (1 << 0, 10,   0,  48),  # low sub to prevent chord mud
+    (1 << 0, 11,   0,  32),
+    (1 << 0, 36,  68, 255),
+    (1 << 0, 13,   0,  76),
+    (1 << 0, 24,   0, 176),
+    (0x000C, 16,   3,  10),  # Glass & FM Bells
+    (0x000C, 19, 120, 255),
+    (0x000C, 18,  32,  96),
+    (0x000C, 12, 184, 255),
+    (0x000C, 11,   0,  32),
+    (0x000C, 13,   0,  72),
+    (1 << 4, 16,  10, 240),  # Sub Pulse: mono-clean tight bass
+    (1 << 4, 10, 156, 255),
+    (1 << 4, 12,   0, 156),
+    (1 << 4, 11,   0,  24),
+    (1 << 4, 24,   0,  72),
+    (1 << 4, 25,   0,  36),
+    (1 << 4, 26,   0,  24),
+    (1 << 4, 27,   0,  16),
+    (1 << 13, 16, 10, 240),  # Warm Bass
+    (1 << 13, 10, 132, 255),
+    (1 << 13, 12,  0, 184),
+    (1 << 13, 11,  0,  24),
+    (1 << 13, 24,  0,  80),
+    (1 << 13, 25,  0,  44),
+    (1 << 13, 26,  0,  56),
+    (1 << 13, 27,  0,  24),
+    (1 << 1, 16,  48, 240),  # Strings
+    (1 << 1, 18, 180, 255),
+    (1 << 1, 19, 112, 255),
+    (1 << 1, 26, 144, 255),
+    (1 << 1, 20, 162, 198),
+    (1 << 1, 36,   0, 108),
+    (1 << 5, 16,  36, 240),  # Brass Swell
+    (1 << 5, 19,  88, 255),
+    (1 << 5, 20, 164, 200),
+    (1 << 5, 13,   0,  96),
+    (1 << 5, 26, 108, 255),
+    (1 << 6, 16,  68, 240),  # Choir Pad
+    (1 << 6, 18, 196, 255),
+    (1 << 6, 19, 124, 255),
+    (1 << 6, 26, 176, 255),
+    (1 << 6, 36,   0,  96),
+    (1 << 6, 13,   0,  92),
+    (1 << 7, 16,   3,  12),  # Plucked Harp
+    (1 << 7, 18,   0,  96),
+    (1 << 7, 10,   0,  44),
+    (1 << 7, 11,   0,  28),
+    (1 << 7, 13,   0,  76),
+    (1 << 8, 16,  26, 240),  # Breathy Flute
+    (1 << 8, 13,   0,  84),
+    (1 << 8, 11,  56, 128),
+    (1 << 8, 20, 172, 204),
+    (1 << 9, 16,  12, 240),  # Cathedral Organ (no attack click)
+    (1 << 9, 36,   0,  56),
+    (1 << 9, 26, 148, 255),
+    (1 << 9, 19,  84, 255),
+    (1 << 10, 16, 28, 240),  # Supersaw
+    (1 << 10, 18, 172, 255),
+    (1 << 10, 19, 112, 255),
+    (1 << 10, 26, 164, 255),
+    (1 << 10,  8, 120, 255),
+    (1 << 10, 36,  0, 120),
+    (1 << 11, 16, 24, 240),  # Noise Texture (zero screech or muffled box!)
+    (1 << 11, 11, 152, 255),
+    (1 << 11, 13,  0,  72),
+    (1 << 11, 12, 132, 188),
+    (1 << 12, 16,  3,  10),  # Arp Pulse
+    (1 << 12, 19, 44,  96),
+    (1 << 12, 20, 128, 196),
+    (1 << 12, 12, 152, 255),
+    (1 << 14, 16, 76, 240),  # Drone
+    (1 << 14, 18, 204, 255),
+    (1 << 14, 19, 140, 255),
+    (1 << 14, 26, 156, 255),
+    (1 << 14, 36,  0,  88),
+    (1 << 14, 13,  0,  96),
+    (1 << 15, 16,  3,  10),  # Hybrid Hit
+    (1 << 15, 18,  0,  64),
+    (1 << 15, 11,  0, 168),
+    (1 << 15, 15,  0, 168),
+    (1 << 15, 24,  0, 204),
+    (1 << 15, 13,  0,  96),
 ]
 
-SAFEGUARDS = [
-    # (tex_mask, pr_off, lo, hi)
-    (1 << 0, 18, 0, 108), (1 << 0, 12, 0, 226), (1 << 0, 36, 68, 255), (1 << 0, 11, 0, 35),
-    ((1 << 2) | (1 << 3), 16, 0, 20), ((1 << 2) | (1 << 3), 19, 110, 255),
-    ((1 << 2) | (1 << 3), 18, 28, 92), ((1 << 2) | (1 << 3), 12, 180, 255), ((1 << 2) | (1 << 3), 11, 0, 40),
-    (1 << 4, 10, 150, 255), (1 << 4, 12, 0, 168), (1 << 4, 11, 0, 40),
-    (1 << 13, 10, 132, 255), (1 << 13, 12, 0, 198), (1 << 13, 11, 0, 35),
-    (1 << 11, 11, 115, 255), (1 << 11, 13, 0, 125), (1 << 11, 12, 132, 212),
-    (1 << 8, 13, 0, 112), (1 << 8, 11, 52, 130), (1 << 8, 20, 165, 206),
-    ((1 << 1) | (1 << 5), 20, 155, 202),
-    (1 << 12, 20, 120, 200), (1 << 12, 16, 0, 20),
-    (0x9081, 16, 0, 32),
-    (0x4442, 18, 178, 255), (0x4442, 19, 98, 255), (0x4442, 36, 0, 116),
-    (1 << 15, 18, 0, 82), (1 << 15, 11, 0, 185),
-    (1 << 9, 36, 0, 68),
-]
+def _sar32(v: int, n: int) -> int:
+    v &= 0xFFFFFFFF
+    if v & 0x80000000:
+        v -= 0x100000000
+    return v >> n
 
-# Compact 8 Timbre DNA macros: (primary_off|inv, secondary_off|inv) -> (3*a + b) >> 2 clamped [18..246]
-MACRO_PAIR = [
-    (0x80|12, 10),  # 0 Warmth:  75%*(255-cutoff) + 25%*sub
-    (12,      27),  # 1 Air:     75%*cutoff       + 25%*shimmer
-    (15,      13),  # 2 Grit:    75%*drive        + 25%*reso
-    (26,       8),  # 3 Width:   75%*chorus       + 25%*detune
-    (21,      20),  # 4 Motion:  75%*lfo_depth    + 25%*lfo_rate
-    (13,      15),  # 5 Tension: 75%*reso         + 25%*drive
-    (24,      25),  # 6 Space:   75%*reverb       + 25%*delay
-    (16,      19),  # 7 Bloom:   75%*attack       + 25%*release
-]
+def simulate_preset(idx: int, cat_quad: list[int]) -> list[int]:
+    """Bit-exact Python mirror of runtime preset_get() in src/presets.s."""
+    rec = [0] * 40
+    idx = max(0, min(4095, idx))
+    cat = idx >> 8
+    scene = (idx >> 4) & 15
+    tex = idx & 15
+    r15 = (((idx * 0x85EBCA6B) & 0xFFFFFFFF) ^ 0x9E3779B9) & 0xFFFFFFFF
+    rec[2], rec[3], rec[4] = cat, scene, tex
+    q = cat_quad[cat]
+    nid = ((q & 0xF0) | ((tex + scene) & 15)) | ((((q & 15) << 4) | ((tex + 2 * scene) & 15)) << 6)
+    rec[0], rec[1] = nid & 0xFF, (nid >> 8) & 0xFF
+    a = ARCH_BYTES[tex]
+    ph = (cat * 5 + tex * 7) & 15
+    for r9, k in enumerate(PARAM_KEYS):
+        r15 = (r15 * 1664525 + 1013904223) & 0xFFFFFFFF
+        jit = (_sar32(r15, 24) * 4) >> 7
+        val = a[k] + jit
+        c_delta = CAT_MODS[cat].get(MOD_ALIAS.get(k, k), 0)
+        nib = max(0, min(15, round(c_delta / 8.0) + 8))
+        val += (nib - 8) * 8
+        tri = TRI16[(scene + ph + SCN_AX[r9]) & 15]
+        val += (tri * SCN_MULT[r9]) >> 3
+        rec[PARAM_PR_OFFS[r9]] = max(0, min(255, val))
+    rec[5] = a["engine"]
+    rec[39] = a["penv"]
+    v = scene & 3
+    rec[6] = a["wave1"][v]
+    rec[7] = a["wave2"][(v + ((0x4210 >> scene) & 1)) & 3]
+    v2 = (v + (scene >> 2)) & 3
+    rec[14] = a["ftype"][v2]
+    rec[22] = a["lfo_shape"][v2]
+    bit = 1 << tex
+    for mask, off, lo, hi in GUARDS:
+        if mask & bit:
+            rec[off] = max(lo, min(hi, rec[off]))
+    if (0x0606 >> cat) & 1:
+        cap = 224 if ((0x000C >> tex) & 1) else 208
+        if rec[12] > cap:
+            rec[12] = cap
+    for mi, (p0, p1, p2, ctr, gain) in enumerate(MACRO_CFG):
+        def _rd(p: int) -> int:
+            val = rec[p & 0x7F]
+            return 255 - val if (p & 0x80) else val
+        raw = (_rd(p0) * 2 + _rd(p1) + _rd(p2)) >> 2
+        mv = 128 + (((raw - ctr) * gain) >> 4)
+        rec[28 + mi] = max(18, min(246, mv))
+    return rec
+
+def validate_generated(cat_quad: list[int]) -> None:
+    recs = [simulate_preset(i, cat_quad) for i in range(4096)]
+    errs = []
+    for name, off, expected in [
+        ("engine", 5, set(range(8))),
+        ("wave1", 6, set(range(8))),
+        ("wave2", 7, set(range(8))),
+        ("ftype", 14, set(range(5))),
+        ("lfo_shape", 22, set(range(5))),
+    ]:
+        got = {r[off] for r in recs}
+        if got != expected:
+            errs.append(f"{name} coverage {sorted(got)} != {sorted(expected)}")
+    if any(r[16] < 3 for r in recs):
+        errs.append("attack < 3 found")
+    if any(r[13] > 148 for r in recs):
+        errs.append("reso > 148 found")
+    if any(r[22] > 4 for r in recs):
+        errs.append("invalid lfo_shape > 4 found")
+    if any(r[4] == 11 and r[13] > 72 for r in recs):
+        errs.append("noise reso > 72 found")
+    if any(r[4] in (4, 13) and r[24] > 80 for r in recs):
+        errs.append("sub/bass reverb > 80 found")
+    if any(r[2] in (1, 2, 9, 10) and r[4] not in (2, 3) and r[12] > 208 for r in recs):
+        errs.append("dark feel non-bell cutoff > 208 found")
+    if any(r[4] in (1, 6, 10, 14) and r[26] < 144 for r in recs):
+        errs.append("lush texture chorus < 144 found")
+    if any(r[4] in (2, 3) and r[7] not in (1, 3, 4, 5, 6) for r in recs):
+        errs.append("bell FM ratio missing inharmonic/fifth set")
+    for r in recs:
+        if any(not (0 <= b <= 255) for b in r):
+            errs.append("record byte outside 0..255")
+            break
+    if errs:
+        print("GENERATED PRESET VALIDATION FAILED:", file=sys.stderr)
+        for e in errs:
+            print("  -", e, file=sys.stderr)
+        raise SystemExit(1)
 
 def emit_presets(cat_quad) -> str:
     o = []
     A = o.append
-    A("/* CELLULOID 86 v3 - Ultra-Compact Pure-Integer 4,096-Preset Generator (Chunk 0). */")
+    A("/* CELLULOID 86 v3.1 - Pure-Integer Procedural 4,096-Preset Generator (Chunk 0). */")
+    A("/* GENERATED by tools/gen_presets.py -- do not hand-edit; verify with --check.  */")
     A(".intel_syntax noprefix")
     A('.include "celluloid.inc"')
     A("")
     A(".section .rodata")
-    # 21 continuous params quantized to 6-bit (step 4) + penv + engine + 8 nibble-packed disc rows
+    # Rows 0..20: exact 0..255 continuous params (21 cols x 16 archetypes)
+    # Row 21: PR_ENGINE; Row 22: PR_PENV
+    # Rows 23..24: PR_WAVE1, 25..26: PR_WAVE2, 27..28: PR_FTYPE, 29..30: PR_LFO_SHAPE (4x4b/arch)
     arch_rows = []
-    for ti, a in enumerate(ARCH_BYTES):
-        row = [min(63, (a[k] + 2) >> 2) for k in PARAM_KEYS] + [a["penv"], a["engine"]]
-        ft = [1 if (ti == 11 and x == 2) else x for x in a["ftype"]]
-        disc = a["wave1"] + a["wave2"] + ft + a["lfo_shape"]
-        row += [(disc[i] | (disc[i + 1] << 4)) for i in range(0, 16, 2)]
+    for a in ARCH_BYTES:
+        row = [a[k] for k in PARAM_KEYS] + [a["engine"], a["penv"]]
+        for field in ("wave1", "wave2", "ftype", "lfo_shape"):
+            vs = a[field]
+            row += [vs[0] | (vs[1] << 4), vs[2] | (vs[3] << 4)]
         assert len(row) == 31
         arch_rows.append(row)
-    A("pr_arch_tbl:")  # 31 cols x 16 archetypes
+    A("pr_arch_tbl:")
     for col in range(31):
         A("  .byte " + ", ".join(str(arch_rows[t][col]) for t in range(16)))
 
-    # 21 cols x 16 feels packed as 4-bit nibbles (step 6, bias +8 -> [-48..+42]): 168 B!
+    # 21 rows x 8 packed nibble bytes (lo=2c, hi=2c+1), step 8 biased +8 -> [-64..+56]
     cat_nibs = []
     for m in CAT_MODS:
         row = [m.get(MOD_ALIAS.get(k, k), 0) for k in PARAM_KEYS]
-        cat_nibs.append([max(0, min(15, round(b / 6.0) + 8)) for b in row])
-    A("pr_cat_tbl:")  # 21 cols x 8 packed bytes (lo=2c, hi=2c+1)
+        cat_nibs.append([max(0, min(15, round(b / 8.0) + 8)) for b in row])
+    A("pr_cat_tbl:")
     for col in range(21):
         packed = [cat_nibs[2 * c][col] | (cat_nibs[2 * c + 1][col] << 4) for c in range(8)]
         A("  .byte " + ", ".join(str(x) for x in packed))
 
-    pm_rows = []
-    for fi, k in enumerate(PARAM_KEYS):
-        lo, hi = BOUNDS[k]
-        pm_rows.append([min(63, (lo + 2) >> 2), min(63, (hi + 2) >> 2), PARAM_PR_OFFS[fi]])
-    A("pr_param_meta:")  # 3 cols x 21 params (lo/4, hi/4, pr_off)
-    for col in range(3):
-        A("  .byte " + ", ".join(str(pm_rows[p][col]) for p in range(21)))
-
-    A("pr_macro_pair:")  # 2 cols x 8 macros
-    A("  .byte " + ", ".join(str(p[0]) for p in MACRO_PAIR))
-    A("  .byte " + ", ".join(str(p[1]) for p in MACRO_PAIR))
-
-    n_sf = len(SAFEGUARDS)
-    sf_masks, sf_flds = [], []
-    prev_m = None
-    for m, fld, lo, hi in SAFEGUARDS:
-        if m != prev_m:
-            sf_masks.append(m)
-            sf_flds.append(fld | 0x80)
-            prev_m = m
-        else:
-            sf_flds.append(fld)
-    A(f".equ N_SF, {n_sf}")
-    A("pr_sf_fld:")
-    A("  .byte " + ", ".join(str(x) for x in sf_flds))
-    A("pr_sf_lo:")
-    A("  .byte " + ", ".join(str(min(63, (s[2] + 2) >> 2)) for s in SAFEGUARDS))
-    A("pr_sf_hi:")
-    A("  .byte " + ", ".join(str(min(63, (s[3] + 2) >> 2)) for s in SAFEGUARDS))
+    A("pr_param_off:")
+    A("  .byte " + ", ".join(str(x) for x in PARAM_PR_OFFS))
+    A("pr_tri16:")
+    A("  .byte " + ", ".join(str(x & 0xFF) for x in TRI16))
+    A("pr_scn_ax:")
+    A("  .byte " + ", ".join(str(x) for x in SCN_AX))
+    A("pr_scn_mult:")
+    A("  .byte " + ", ".join(str(x) for x in SCN_MULT))
+    A("pr_macro_cfg:")
+    for ci in range(5):
+        A("  .byte " + ", ".join(str(m[ci]) for m in MACRO_CFG))
     A("pr_cat_quad:")
     A("  .byte " + ", ".join(str(x) for x in cat_quad))
-    A("pr_sf_mask:")
-    A("  .word " + ", ".join(str(m) for m in sf_masks))
+    A(f".equ N_GRD, {len(GUARDS)}")
+    A("pr_guard_off:")
+    A("  .byte " + ", ".join(str(g[1]) for g in GUARDS))
+    A("pr_guard_lo:")
+    A("  .byte " + ", ".join(str(g[2]) for g in GUARDS))
+    A("pr_guard_hi:")
+    A("  .byte " + ", ".join(str(g[3]) for g in GUARDS))
+    A(".balign 2")
+    A("pr_guard_mask:")
+    A("  .word " + ", ".join(f"0x{g[0]:04X}" for g in GUARDS))
     A("")
     A(".section .bss")
     A(".balign 16")
     A("pr_cache:     .zero 4 * PRESET_SIZE")
     A("pr_cache_idx: .zero 4")
+    A("pr_c2_ok:     .zero 1")
     A("")
     A(".section .text")
     A("")
@@ -1651,11 +1757,11 @@ def emit_presets(cat_quad) -> str:
     A("loader_load_chunk:")
     A("    ret")
     A("")
-    A("/* .Lnib(rbp=pr_arch_tbl, r14d=arch, eax=nib_idx 0..15) -> al */")
+    A("/* .Lnib(rbp=pr_arch_tbl, r14d=arch, eax=base_row, edx=var 0..3) -> al */")
     A(".Lnib:")
-    A("    mov ecx, eax ; shr eax, 1 ; shl eax, 4 ; add eax, r14d")
-    A("    movzx eax, BYTE PTR [rbp + 23*16 + rax]")
-    A("    test cl, 1 ; jz .Lnib_lo ; shr eax, 4")
+    A("    mov ecx, edx ; shr ecx, 1 ; add eax, ecx ; shl eax, 4 ; add eax, r14d")
+    A("    movzx eax, BYTE PTR [rbp + rax]")
+    A("    test dl, 1 ; jz .Lnib_lo ; shr eax, 4")
     A(".Lnib_lo: and eax, 15 ; ret")
     A("")
     A("/* .Lmac_rd(eax=off|inv_bit, rbx=preset) -> eax */")
@@ -1676,54 +1782,73 @@ def emit_presets(cat_quad) -> str:
     A("    mov [rbx + PR_CAT], r12b ; mov [rbx + PR_SCENE], r13b ; mov [rbx + PR_TEXTURE], r14b")
     A("    movzx eax, BYTE PTR [rbp + (pr_cat_quad - pr_arch_tbl) + r12]")
     A("    mov ecx, eax ; and ecx, 0xF0 ; and eax, 15 ; shl eax, 4")
-    A("    lea edx, [r14d + r13d] ; and edx, 15 ; or ecx, edx")
-    A("    lea edx, [r14d + r13d*2] ; and edx, 15 ; or eax, edx")
+    A("    lea edx, [r14 + r13] ; and edx, 15 ; or ecx, edx")
+    A("    lea edx, [r14 + r13*2] ; and edx, 15 ; or eax, edx")
     A("    shl eax, 6 ; or eax, ecx ; mov [rbx + PR_NAME_ID], ax")
-    A("    lea rsi, [rbp + (pr_param_meta - pr_arch_tbl)] ; xor r9d, r9d")
+    A("    imul r8d, r12d, 5 ; imul ecx, r14d, 7 ; add r8d, ecx ; and r8d, 15")
+    A("    lea rsi, [rbp + (pr_param_off - pr_arch_tbl)] ; xor r9d, r9d")
     A(".Lpg_p:")
     A("    imul r15d, r15d, 1664525 ; add r15d, 1013904223")
-    A("    mov eax, r15d ; sar eax, 24 ; imul eax, eax, 14 ; sar eax, 7")
+    A("    mov eax, r15d ; sar eax, 24 ; imul eax, eax, 4 ; sar eax, 7")
     A("    mov ecx, r9d ; shl ecx, 4 ; add rcx, rbp")
-    A("    movzx edx, BYTE PTR [rcx + r14] ; lea eax, [eax + edx*4]")
-    A("    mov ecx, r12d ; shr ecx, 1 ; lea edx, [r9d*8 + ecx]")
+    A("    movzx edx, BYTE PTR [rcx + r14] ; add eax, edx")
+    A("    mov ecx, r12d ; shr ecx, 1 ; lea rdx, [rcx + r9*8]")
     A("    movzx edx, BYTE PTR [rbp + (pr_cat_tbl - pr_arch_tbl) + rdx]")
     A("    test r12b, 1 ; jz .Lpg_cn ; shr edx, 4")
-    A(".Lpg_cn: and edx, 15 ; sub edx, 8 ; imul edx, edx, 6 ; add eax, edx")
-    A("    movzx ecx, BYTE PTR [rsi + r9] ; shl ecx, 2 ; movzx edx, BYTE PTR [rsi + r9 + 21] ; shl edx, 2 ; add edx, 3 ; call io_clamp")
-    A("    movzx ecx, BYTE PTR [rsi + r9 + 42] ; mov [rbx + rcx], al")
+    A(".Lpg_cn: and edx, 15 ; sub edx, 8 ; shl edx, 3 ; add eax, edx")
+    A("    movzx edx, BYTE PTR [rbp + (pr_scn_ax - pr_arch_tbl) + r9]")
+    A("    add edx, r13d ; add edx, r8d ; and edx, 15")
+    A("    movsx edx, BYTE PTR [rbp + (pr_tri16 - pr_arch_tbl) + rdx]")
+    A("    movzx ecx, BYTE PTR [rbp + (pr_scn_mult - pr_arch_tbl) + r9]")
+    A("    imul edx, ecx ; sar edx, 3 ; add eax, edx")
+    A("    xor ecx, ecx ; mov edx, 255 ; call io_clamp")
+    A("    movzx ecx, BYTE PTR [rsi + r9] ; mov [rbx + rcx], al")
     A("    inc r9d ; cmp r9d, 21 ; jb .Lpg_p")
-    A("    mov al, [rbp + 21*16 + r14] ; mov [rbx + PR_PENV], al")
-    A("    mov al, [rbp + 22*16 + r14] ; mov [rbx + PR_ENGINE], al")
+    A("    mov al, [rbp + 21*16 + r14] ; mov [rbx + PR_ENGINE], al")
+    A("    mov al, [rbp + 22*16 + r14] ; mov [rbx + PR_PENV], al")
     A("    mov r9d, r13d ; and r9d, 3")
-    A("    mov eax, r9d ; call .Lnib ; mov [rbx + PR_WAVE1], al")
-    A("    mov eax, 0x4210 ; bt eax, r13d ; setc al ; movzx eax, al")
-    A("    add eax, r9d ; and eax, 3 ; add eax, 4 ; call .Lnib ; mov [rbx + PR_WAVE2], al")
+    A("    mov eax, 23 ; mov edx, r9d ; call .Lnib ; mov [rbx + PR_WAVE1], al")
+    A("    mov eax, 0x4210 ; bt eax, r13d ; setc al ; movzx edx, al")
+    A("    add edx, r9d ; and edx, 3 ; mov eax, 25 ; call .Lnib ; mov [rbx + PR_WAVE2], al")
     A("    mov r8d, r13d ; shr r8d, 2 ; add r8d, r9d ; and r8d, 3")
-    A("    lea eax, [r8d + 8]  ; call .Lnib ; mov [rbx + PR_FTYPE], al")
-    A("    lea eax, [r8d + 12] ; call .Lnib ; mov [rbx + PR_LFO_SHAPE], al")
-    A("    mov r8d, 1 ; mov ecx, r14d ; shl r8d, cl ; xor r15d, r15d")
-    A("    lea rsi, [rbp + (pr_sf_fld - pr_arch_tbl)] ; lea rdi, [rbp + (pr_sf_mask - pr_arch_tbl)]")
-    A(".Lsf_lp:")
-    A("    movzx r9d, BYTE PTR [rsi + r15] ; btr r9d, 7 ; jnc .Lsf_sm")
-    A("    movzx r10d, WORD PTR [rdi] ; add rdi, 2")
-    A(".Lsf_sm: test r10d, r8d ; jz .Lsf_nx")
-    A("    movzx eax, BYTE PTR [rbx + r9] ; movzx ecx, BYTE PTR [rsi + r15 + N_SF] ; shl ecx, 2")
-    A("    movzx edx, BYTE PTR [rsi + r15 + 2*N_SF] ; shl edx, 2 ; add edx, 3 ; call io_clamp ; mov [rbx + r9], al")
-    A(".Lsf_nx: inc r15d ; cmp r15d, N_SF ; jb .Lsf_lp")
-    A("    lea rsi, [rbp + (pr_macro_pair - pr_arch_tbl)] ; xor r9d, r9d")
+    A("    mov eax, 27 ; mov edx, r8d ; call .Lnib ; mov [rbx + PR_FTYPE], al")
+    A("    mov eax, 29 ; mov edx, r8d ; call .Lnib ; mov [rbx + PR_LFO_SHAPE], al")
+    A("    /* Table-driven acoustic guards + dark-feel cutoff ceiling */")
+    A("    mov r8d, 1 ; mov ecx, r14d ; shl r8d, cl ; xor r9d, r9d")
+    A("    lea rsi, [rbp + (pr_guard_off - pr_arch_tbl)]")
+    A("    lea rdi, [rbp + (pr_guard_mask - pr_arch_tbl)]")
+    A(".Lg_lp:")
+    A("    movzx edx, WORD PTR [rdi + r9*2] ; test edx, r8d ; jz .Lg_nx")
+    A("    movzx r10d, BYTE PTR [rsi + r9] ; movzx eax, BYTE PTR [rbx + r10]")
+    A("    movzx ecx, BYTE PTR [rsi + r9 + N_GRD]")
+    A("    movzx edx, BYTE PTR [rsi + r9 + 2*N_GRD]")
+    A("    call io_clamp ; mov [rbx + r10], al")
+    A(".Lg_nx: inc r9d ; cmp r9d, N_GRD ; jb .Lg_lp")
+    A("    mov eax, 0x0606 ; bt eax, r12d ; jnc .Ldk_ok")
+    A("    mov edx, 208 ; mov eax, 0x000C ; bt eax, r14d ; jnc .Ldk_c ; mov edx, 224")
+    A(".Ldk_c: cmp BYTE PTR [rbx + PR_CUTOFF], dl ; jbe .Ldk_ok ; mov [rbx + PR_CUTOFF], dl")
+    A(".Ldk_ok:")
+    A("    /* Calibrated 3-term Timbre DNA display readouts (18..246) */")
+    A("    lea rsi, [rbp + (pr_macro_cfg - pr_arch_tbl)] ; xor r9d, r9d")
     A(".Lpg_m:")
-    A("    movzx eax, BYTE PTR [rsi + r9] ; call .Lmac_rd ; lea r10d, [eax + eax*2]")
-    A("    movzx eax, BYTE PTR [rsi + r9 + 8] ; call .Lmac_rd ; add eax, r10d ; shr eax, 2")
+    A("    movzx eax, BYTE PTR [rsi + r9]      ; call .Lmac_rd ; lea r10d, [rax + rax]")
+    A("    movzx eax, BYTE PTR [rsi + r9 + 8]  ; call .Lmac_rd ; add r10d, eax")
+    A("    movzx eax, BYTE PTR [rsi + r9 + 16] ; call .Lmac_rd ; add eax, r10d ; shr eax, 2")
+    A("    movzx ecx, BYTE PTR [rsi + r9 + 24] ; sub eax, ecx")
+    A("    movzx ecx, BYTE PTR [rsi + r9 + 32] ; imul eax, ecx ; sar eax, 4 ; add eax, 128")
     A("    mov ecx, 18 ; mov edx, 246 ; call io_clamp ; mov [rbx + PR_M_WARMTH + r9], al")
     A("    inc r9d ; cmp r9d, 8 ; jb .Lpg_m")
     A("    mov rax, rbx ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; pop rbp ; ret")
     A("")
     A(".Lget_str:")
-    A("    push rdi ; mov edi, 2 ; call loader_load_chunk ; pop rsi")
+    A("    mov esi, edi")
+    A("    cmp BYTE PTR [rip + pr_c2_ok], 0 ; jnz .Lgs_ok")
+    A("    push rsi ; mov edi, 2 ; call loader_load_chunk ; mov BYTE PTR [rip + pr_c2_ok], 1 ; pop rsi")
+    A(".Lgs_ok:")
     A("    lea rdi, [rip + preset_text_base] ; jmp io_str_idx")
     A("")
     A(".Lcopy_idx:")
-    A("    push rsi ; call .Lget_str ; pop rdi ; mov rsi, rax ; mov rdx, rdi ; cld")
+    A("    push rsi ; call .Lget_str ; pop rdi ; mov rsi, rax ; mov rdx, rdi")
     A(".Lcn_lp: lodsb ; stosb ; test al, al ; jnz .Lcn_lp ; lea rax, [rdi - 1] ; sub rax, rdx ; ret")
     A("")
     A(".globl preset_category_name")
@@ -1733,17 +1858,17 @@ def emit_presets(cat_quad) -> str:
     A(".globl preset_build_scene")
     A("preset_build_scene:")
     A("    movzx eax, BYTE PTR [rdi + PR_CAT] ; and eax, 15 ; shl eax, 4")
-    A("    movzx ecx, BYTE PTR [rdi + PR_SCENE] ; and ecx, 15 ; lea edi, [eax + ecx + 160] ; jmp .Lcopy_idx")
+    A("    movzx ecx, BYTE PTR [rdi + PR_SCENE] ; and ecx, 15 ; lea edi, [rax + rcx + 160] ; jmp .Lcopy_idx")
     A(".globl preset_build_texture")
     A("preset_build_texture:")
     A("    movzx eax, BYTE PTR [rdi + PR_TEXTURE] ; and eax, 15 ; shl eax, 4")
-    A("    movzx ecx, BYTE PTR [rdi + PR_CAT] ; and ecx, 15 ; lea edi, [eax + ecx + 416] ; jmp .Lcopy_idx")
+    A("    movzx ecx, BYTE PTR [rdi + PR_CAT] ; and ecx, 15 ; lea edi, [rax + rcx + 416] ; jmp .Lcopy_idx")
     A(".globl preset_build_name")
     A("preset_build_name:")
-    A("    push rbx ; push r12 ; push r13 ; mov rbx, rdi ; mov r12, rsi")
-    A("    movzx edi, WORD PTR [rbx + PR_NAME_ID] ; and edi, 63 ; add edi, 32")
+    A("    push rbx ; push r12 ; push r13 ; movzx ebx, WORD PTR [rdi + PR_NAME_ID] ; mov r12, rsi")
+    A("    mov edi, ebx ; and edi, 63 ; add edi, 32")
     A("    call .Lcopy_idx ; lea r13, [rax + 1] ; mov BYTE PTR [r12 + rax], ' '")
-    A("    movzx edi, WORD PTR [rbx + PR_NAME_ID] ; shr edi, 6 ; and edi, 63 ; add edi, 96")
+    A("    mov edi, ebx ; shr edi, 6 ; and edi, 63 ; add edi, 96")
     A("    lea rsi, [r12 + r13] ; call .Lcopy_idx ; add rax, r13 ; pop r13 ; pop r12 ; pop rbx ; ret")
     A(".globl preset_build_desc")
     A("preset_build_desc:")
@@ -1788,9 +1913,18 @@ def emit_text(adj_perm, noun_perm) -> str:
     A("")
     return "\n".join(o)
 
-def main() -> int:
+def main(argv=None) -> int:
+    args = sys.argv[1:] if argv is None else list(argv)
+    check_only = "--check" in args
+    emit_text_flag = "--emit-text" in args
+    unknown = [a for a in args if a not in ("--check", "--emit-text")]
+    if unknown:
+        print(f"usage: {sys.argv[0]} [--check] [--emit-text]", file=sys.stderr)
+        return 2
+
     validate_content()
     cat_quad, adj_perm, noun_perm = build_quadrant_perms()
+    validate_generated(cat_quad)
 
     names = set()
     for idx in range(4096):
@@ -1801,12 +1935,33 @@ def main() -> int:
         names.add((ADJECTIVES[ai], NOUNS[ni]))
     assert len(names) == 4096, len(names)
 
-    (ROOT / "src").mkdir(exist_ok=True)
-    (ROOT / "src" / "presets.s").write_text(emit_presets(cat_quad), encoding="ascii")
-    (ROOT / "src" / "preset_text.s").write_text(emit_text(adj_perm, noun_perm), encoding="ascii")
+    presets_asm = emit_presets(cat_quad)
+    text_asm = emit_text(adj_perm, noun_perm)
+    presets_path = ROOT / "src" / "presets.s"
+    text_path = ROOT / "src" / "preset_text.s"
 
-    print(f"presets: compact procedural Pure-ASM generator emitted (0 B perm tables, 155 B safeguards)")
-    for idx in (0, 173, 741, 2937):
+    if check_only:
+        ok = True
+        if not presets_path.is_file() or presets_path.read_text(encoding="ascii") != presets_asm:
+            print("FAIL  src/presets.s out of sync with tools/gen_presets.py", file=sys.stderr)
+            ok = False
+        if not text_path.is_file() or text_path.read_text(encoding="ascii") != text_asm:
+            print("FAIL  src/preset_text.s out of sync with tools/gen_presets.py", file=sys.stderr)
+            ok = False
+        if not ok:
+            return 1
+        print(f"PASS  gen_presets --check: 4,096 cues validated, src/presets.s & src/preset_text.s in exact parity ({len(GUARDS)} guards)")
+        return 0
+
+    (ROOT / "src").mkdir(exist_ok=True)
+    presets_path.write_text(presets_asm, encoding="ascii")
+    wrote_text = False
+    if emit_text_flag or not text_path.is_file():
+        text_path.write_text(text_asm, encoding="ascii")
+        wrote_text = True
+
+    print(f"presets: v3.1 procedural Pure-ASM generator emitted (src/presets.s={len(presets_asm)} B, guards={len(GUARDS)}, preset_text={'written' if wrote_text else 'unchanged'})")
+    for idx in (0, 173, 741, 2937, 4095):
         c, s, t = idx >> 8, (idx >> 4) & 15, idx & 15
         q = cat_quad[c]
         ai = adj_perm[(q & 0xF0) | ((t + s) & 15)]
@@ -1817,4 +1972,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 
