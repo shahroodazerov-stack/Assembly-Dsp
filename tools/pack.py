@@ -242,6 +242,12 @@ def main():
     z2 = open(os.path.join(PACK_DIR, "c2.z"), "rb").read()
 
     # Assert all chunks fit within fixed mmap windows (C0=768 KB, C1/C2=64 KB; demand-paged, 0 RSS for unused pages)
+    assert c0_t < 65536, f"C0 .text {c0_t} >= 65536 (uint16 loader_hdr limit)"
+    assert c0_r < 65536 and c0_s < 65536, f"C0 .rodata/.str ({c0_r}/{c0_s}) >= 65536"
+    assert c1_t < 65536 and c1_r < 65536 and c1_s < 65536, f"C1 sections ({c1_t}/{c1_r}/{c1_s}) >= 65536"
+    assert (c0_t + c0_r + c0_s) + (c1_t + c1_r + c1_s) <= 98304, (
+        f"C0+C1 raw {(c0_t + c0_r + c0_s) + (c1_t + c1_r + c1_s)} > 98304 B (W_TMP limit)"
+    )
     assert c0_pg * 4096 <= 0xC0000, f"C0 pages {c0_pg} > 192"
     assert c1_pg * 4096 <= 0x10000, f"C1 pages {c1_pg} > 16"
     assert c2_n <= 0x10000, f"C2 raw {c2_n} > 65536"

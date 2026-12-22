@@ -1,19 +1,19 @@
-# Architecture (v3)
+# Architecture (v4 Physical & Acoustic Hyperrealism Engine)
 
-CELLULOID 86 v3 is a single statically linked, W^X-clean Linux x86-64 ELF
-(**`27,509` bytes** packed; **`70,960` bytes** unpacked). It has no dynamic
-section, no libc, no interpreter, and no runtime libraries. Every byte of
-runtime code — including the two-stage self-unpacker — is written in GNU `as`
-(Intel syntax) across twelve `.s` files plus one shared include file (`6,706`
-lines total).
+CELLULOID 86 is a single statically linked, W^X-clean Linux x86-64 ELF
+(**`40,838` bytes / `39.9 KiB`** packed; **`109,664` bytes / `107.1 KiB`**
+unpacked). It has no dynamic section, no libc, no interpreter, and no runtime
+libraries. Every byte of runtime code — including the two-stage self-unpacker —
+is written in GNU `as` (Intel syntax) across twelve `.s` files plus one shared
+include file (`14,075` lines total).
 
 ```
 src/stage0.s       178 B Stage-0 NRV-S5 + inverse E8 call-target unpacker (0x4000B0)
 src/loader.s       Stage-1 StateMap-PAQ v5-256 W^X lazy chunk unpacker (0x480000)
 src/main.s         CLI parser, WAV/BMP writers, voicings, benchmark, lazy chunk calls (Chunk 0)
 src/io.s           raw-syscall I/O, printf-like formatter, parsing, env, clock (Chunk 0)
-src/dsp.s          16-voice AVX2+FMA synthesis engine, PolyBLEP4/BLAMP4, 2x HIIR OS, ZDF ladder (Chunk 0)
-src/fx.s           24 kHz/48 kHz float32 spatial FX, FDN reverb, shimmer, mastering EQ/TP limiter/TPDF (Chunk 0)
+src/dsp.s          16-voice AVX2+FMA v4 physical-modeling synth, 2x HIIR OS, ZDF OTA/SEM, ADAA1 (Chunk 0)
+src/fx.s           48/24 kHz f32 FX: Solina/Dim-D, RE-201, WSOLA shimmer, 16-line FDN, master bus (Chunk 0)
 src/presets.s      procedural 4,096-cue synthesizer + bijective name mapper (Chunk 0)
 src/audio.s        live audio pipe backend (aplay) with CLOEXEC exec handshake (Chunk 0)
 src/ui.s           1280×800 studio console renderer + unified input dispatcher (Chunk 1, lazy)
@@ -25,24 +25,24 @@ include/celluloid.inc  the single shared ABI contract
 
 ---
 
-## Two-stage W^X lazy self-unpacking ELF (`27,509 B`)
+## Two-stage W^X lazy self-unpacking ELF (`40,838 B`)
 
-To achieve a **16.14× binary-size reduction** from v2.0 (`444,064 B` → `27,509 B`)
-while running a full float32, 2× oversampled, scoring-stage synthesis and
-mastering pipeline in pure x86-64 assembly (strictly W^X clean), `tools/pack.py`
-links the ten application objects into three fixed-address chunks and wraps them
-in a minimal 176-byte ELF64 container (`PT_LOAD R E` at `0x400000` +
-`PT_GNU_STACK RW`):
+To keep a full float32, 2× oversampled, 16-texture physical-modeling synthesizer
+and 16-line scoring-stage mastering pipeline **10.87× smaller** than v2.0
+(`444,064 B` → `40,838 B`) in pure x86-64 assembly (strictly W^X clean),
+`tools/pack.py` links the ten application objects into three fixed-address chunks
+and wraps them in a minimal 176-byte ELF64 container (`PT_LOAD R E` at `0x400000`
++ `PT_GNU_STACK RW`):
 
 | Region | Virtual address | Packed bytes | Unpacked bytes | Static `.bss` | Loaded when |
 |---|---|---:|---:|---:|---|
 | ELF64 header + 2 Phdrs | `0x400000` | 176 | — | 0 | Kernel load |
 | Stage-0 (`src/stage0.s`) | `0x4000B0` | 178 | — | 0 | Kernel load |
 | Stage-1 (`src/loader.s`) | `0x480000` | 2,494 | 2,955 | 0 | Startup (unpacked by Stage-0) |
-| Chunk 0 (Core DSP/FX/CLI) | `0x500000` | 13,292 | 30,948 | 408,213 | Startup (unpacked by Stage-1) |
-| Chunk 1 (UI/Font/X11) | `0x600000` | 3,608 | 7,544 | 11,776 | Lazy (`--shot` or GUI only) |
+| Chunk 0 (Core DSP/FX/CLI) | `0x500000` | 26,596 | 70,648 | 520,437 | Startup (unpacked by Stage-1) |
+| Chunk 1 (UI/Font/X11) | `0x600000` | 3,633 | 7,544 | 11,776 | Lazy (`--shot` or GUI only) |
 | Chunk 2 (Verbatim text corpus) | `0x700000` | 7,761 | 26,366 | 0 | Lazy (`--list`, `--show`, UI) |
-| **Total packed ELF** | — | **`27,509`** | `67,813` | `408,213` (C0) | — |
+| **Total packed ELF** | — | **`40,838`** | `107,513` | `520,437` (C0) | — |
 
 ### Stage-0 (`src/stage0.s`, `178 B`)
 1. Preserves kernel `rsp` (`argc`/`argv`/`envp`) untouched on the stack.
@@ -55,17 +55,17 @@ in a minimal 176-byte ELF64 container (`PT_LOAD R E` at `0x400000` +
 A pure x86-64 assembly **StateMap-PAQ v5-256** arithmetic context-mixing decoder
 with bit-exact parity to the build-time host encoder (`tools/pack_cm.c`):
 
-- **W^X guarantee:** `loader_load_chunk(edi = 0|1|2)` probes via `mprotect(addr, 1, prot)` if already loaded; otherwise maps a `768 KiB` (`0xC0000`) anonymous `RW` window for Chunk 0 (`108/192` pages used) or `64 KiB` for Chunks 1/2 at `0x500000 + (id << 20)` plus a transient `23.6 MiB` work arena, decodes, applies inverse x86-64 BCJ (`E8`/`E9`/`0F 8x`/RIP-relative `modrm == 0x05`) for executable chunks 0 and 1, flips only the code/rodata pages to `PROT_READ|PROT_EXEC` (Chunks 0/1) or `PROT_READ` (Chunk 2) leaving `.bss` strictly `RW`, and immediately `munmap`s the entire work arena.
+- **W^X guarantee & budget guards:** `loader_load_chunk(edi = 0|1|2)` probes via `mprotect(addr, 1, prot)` if already loaded; otherwise maps a `768 KiB` (`0xC0000`) anonymous `RW` window for Chunk 0 (`146/192` pages used; `c0_t = 59,024 / 65,536 B`, `6,512 B` spare under the `uint16` `loader_hdr` limit) or `64 KiB` for Chunks 1/2 (`5/16` pages for C1; `C0+C1 raw = 78,192 / 98,304 B` in `W_TMP`, `20,112 B` spare) at `0x500000 + (id << 20)` plus a transient `23.6 MiB` work arena, decodes, applies inverse x86-64 BCJ (`E8`/`E9`/`0F 8x`/RIP-relative `modrm == 0x05`) for executable chunks 0 and 1, flips only the code/rodata pages to `PROT_READ|PROT_EXEC` (Chunks 0/1) or `PROT_READ` (Chunk 2) leaving `.bss` strictly `RW`, and immediately `munmap`s the entire work arena. `tools/pack.py` asserts every `uint16` section cap, page-window cap, and `W_TMP` bound at build time.
 - **Compression model:**
   - Three specialized modes: Mode 0 (x86-64 `.text` with stateful instruction parser, `sr`/`rv` state keys, and 24 3-byte feature packs), Mode 1 (`.rodata` with byte-parity context), and Mode 2 (7-bit ASCII text with section/column/word-hash contexts).
   - Chunk 1 warms its model states on BCJ-filtered Chunk 0 so Chunk 1 `.text` benefits from cross-chunk instruction statistics.
   - 64-feature bit-history hash table (`2^21` 4-way associative buckets) + uncapped floating-point StateMap + 8 indirect byte-prediction contexts (`ictab`).
   - 6 base + 6 cascaded residual meta-mixers (`256` rows each) updated online with scalar IEEE-754 float32 Adagrad (`lr = 0.11`, meta `lr2 = 0.007`, `eps = 3.0`) and exact x87-computed `stretch[4096]` / `squash[4096]` lookup tables.
 
-### Unpacked build (`build/celluloid86.raw`, `70,960 B`)
+### Unpacked build (`build/celluloid86.raw`, `109,664 B`)
 `make` also emits `build/celluloid86.raw` directly via `ld -z noexecstack --build-id=none -s`:
-- `.text = 31,150 B`, `.rodata = 7,304 B`, `.chunk2.rodata = 26,366 B`, `.data = 0 B`, `.bss = 420,000 B` (ELF file `70,960 B`).
-- Instant startup and **`480 kB`** live `VmRSS` (`412 kB VmData`) for zero-latency CLI batching.
+- `.text = 64,923 B`, `.rodata = 13,244 B`, `.chunk2.rodata = 26,366 B`, `.data = 0 B`, `.bss = 532,224 B` (ELF file `109,664 B` / `107.1 KiB`).
+- Instant startup (`0.28 ms` cold `--version`) and **`632 kB`** live CLI `VmRSS` (`520 kB VmData`, `632 kB VmHWM`) for zero-latency CLI batching.
 
 ---
 
@@ -94,80 +94,149 @@ with bit-exact parity to the build-time host encoder (`tools/pack_cm.c`):
 
 ---
 
-## DSP engine (`src/dsp.s`, `src/fx.s`)
+## DSP engine — v4 Physical & Acoustic Hyperrealism (`src/dsp.s`, `src/fx.s`)
 
-Requires **x86-64 + AVX2 + FMA + F16C** (zero AVX-512 / EVEX instructions).
-FTZ/DAZ (`0x8040` in MXCSR, preserving round-to-nearest-even `RC=00`) are
-enabled at `dsp_init` to eliminate denormal stalls.
+Requires **x86-64 + AVX2 + FMA + F16C** (strictly **0 AVX-512 / EVEX
+instructions** across all 15 object/ELF targets). FTZ/DAZ (`0x8040` in MXCSR,
+preserving round-to-nearest-even `RC=00`) are enabled at `dsp_init` to eliminate
+denormal stalls.
 
-### Voice architecture (`src/dsp.s`, `12,504 B` code, `1,939 B` `.rodata`, `7,968 B` `.bss`)
+### Voice architecture (`src/dsp.s`, `40,128 B` code, `5,680 B` `.rodata`, `9,876 B` `.bss`)
 
-- **16 voices × `384`-byte L1-resident records** (`6,144 B` total, `V_SIZE=384, V_BIAS=128`),
-  addressed via disp8-biased base registers (`rbp = dsp_fc + 128`, `rbx = p_base + 128`,
-  `r15 = voice + 128`, `r14 = rsp + 128`).
-- **Mult-of-8 sub-blocks (`<= 96` frames, 500 Hz control rate)** with 8-wide AVX2 inner loops:
-  - **High-precision math:** Remez degree-5 `dsp_exp2` with exact f32 `1/12` (`<= 0.0005 c` tuning error across MIDI 12..108) and Remez degree-9 `dsp_sin8` (`-136.1 dB` max error, `-163.2 dBc` max spur).
-  - **Branchless 4th-order antialiasing:** cubic B-spline `PolyBLEP4` and `PolyBLAMP4` residuals for saw, square, 25% pulse, stereo 7-saw supersaw (scaled `2.25×` for centered balance), triangle, and fixed Wave 7 (`0.5 * (saw + square)`). Pitch-centered detune keeps fundamentals dead on concert pitch.
-  - **Physical & acoustic modeling per family:**
-    - *FM (`eng 2`)*: decoupled pure-sine modulator, Carson-rule anti-alias index cap, detuned stereo carrier pair (`±` evolving chorus), strike feedback, and inharmonic bell ratios.
-    - *Choir (`eng 3`)*: analytically DC-free Rosenberg differentiated glottal pulse (`OQ=0.62`, softened toward sine at high `dt` to suppress high-note foldback) driving a **pre-SVF** 3-formant (`+F1 − F2 + F3`, boosted F3 singer's formant) vowel-morph filter bank (`v0 /u/` .. `v4 /i/`).
-    - *Brass (`tex 5`)*: phase-aligned `0.55 * saw_blep4 − 0.45 * brass_pm` lip-buzz wave-steepening horn core.
-    - *Strings (`tex 1`)*: Helmholtz slip-stick shape (`saw_blep4 − 0.16 * sin`) plus BP bow rosin noise (`1.3–4.2 kHz`).
-    - *Felt Piano / Harp (`tex 0, 7`)*: wire stiffness inharmonicity `B` scaling partials, velocity-shaped LP hammer transient (`650–2600 Hz`), and Nyquist partial muting (`ov_rat * dt >= 0.45`).
-    - *Flute / Organ / Sub / Hybrid*: 50 ms BP breath-jet chiff (`tex 8`), 16' rank & balanced drawbars (`tex 9`, decoupled from `tex 14` Drone), phase-locked sub + warm H2/H3 (`eng 5`, mono-centered), and `[2.756, 5.404, 1.4142]` metallic strike partials (`tex 15`). Noise textures (`tex 11`) use a 3-pole pink filter.
-  - **Single-pass 2× `HIIR-4c` oversampling + nonlinear filters:**
-    - Equiripple 4-coeff polyphase allpass halfband (`0.000057 dB` passband ripple to 19 kHz) wraps both the filter and saturator at 96 kHz.
-    - `LP24`: true ZDF **4-pole nonlinear OTA ladder** (`k` capped `4.02`, 1-step Newton-Raphson, `-6 dB` internal headroom). `LP12/BP/HP/Notch`: Cytomic **TPT SVF** (`k_min=0.14` on BP/HP/Notch).
-    - **Hz-domain cutoff modulation** with per-sample 96 kHz linear ramp (eliminates 500 Hz zipper spurs and fixes the legacy `+0.005` R-channel skew).
-    - **Asymmetric tube/tape waveshaper** (`tanh_p54` with drive-proportional bias for even-harmonic H2 warmth, exact small-signal gain norm, and 11.5 Hz DF2T DC blocker), followed by a **2-band per-voice acoustic body/soundboard TPT peaking EQ** (non-Choir).
+- **16 voices × `512`-byte L1-resident records** (`8,192 B` voice pool, `V_SIZE=512,
+  V_BIAS=128, VF_BIAS=384`, zero-overlap exclusive per-texture union across bytes
+  `384..447`), addressed via disp8-biased base registers (`rbp = dsp_fc + 128`,
+  `rbx = p_base + 128`, `r15 = voice + 128`, `vf = voice + 384`).
+- **Mult-of-8 sub-blocks (`<= 96` frames, 500 Hz control rate) with 6 kHz / 48 kHz /
+  96 kHz inner ramps** and 8-wide AVX2 loops:
+  - **High-precision math & phase ramps:** Remez degree-5 `dsp_exp2` with exact
+    f32 `1/12` (`<= 0.0005 c` tuning error across MIDI 12..108), Remez degree-9
+    `dsp_sin8` (`-136.1 dB` max error, `-163.2 dBc` max spur), fixed `dsp_tan_x`
+    Padé denominator (`45.0f`), and quadratic 48 kHz phase ramp (`dsp_phase_ramp8_q`)
+    eliminating control-rate frequency stepping.
+  - **Branchless 4th-order antialiasing:** cubic B-spline `PolyBLEP4` and
+    `PolyBLAMP4` residuals for saw, square, 25% pulse, triangle, and Wave 7
+    (`0.5 * (saw + square)`), plus quadrature phase initialization and pitch-centered
+    detune locking fundamentals across all 5 octaves (`max |cents| = 5.36 c`,
+    median `1.25 c`).
+  - **Dedicated physical & acoustic modeling across all 16 textures:**
+    - *Felt Piano (`tex 0`) & Concert Harp (`tex 7`)*: 24-partial stereo stiff-wire
+      Fletcher dispersion (`B`), Weinreich 2-stage trichord unison beating,
+      velocity-nonlinear felt hammer (`tex 0`) and pluck-point comb (`tex 7`) with
+      high-velocity upper-partial sheen, coupled keybed resonance, click-free
+      key-off wool damper thump, 3× release damping, and a 3-mode spruce soundboard
+      body EQ.
+    - *Bowed Orchestral Strings (`tex 1`)*: 5-desk Concertmaster-anchored Hybrid
+      Helmholtz (`PolyBLAMP4` + Chebyshev additive) with pitch-normalized `1/n`
+      bridge-force sheen & constant-RMS normalization, 6 kHz quadrature vibrato,
+      Guettler bow-catch transient + cyclostationary stereo rosin noise, symphonic
+      seating pan (`[0, ±0.52, ±0.88]`), and an 8-lane AVX2 register-adaptive
+      4-mode wooden body (`A0 / B1- / B1+ / Bridge Hill`).
+    - *Orchestral Brass Swell (`tex 5`)*: 3-horn Fay-Poisson Burgers shock-wave
+      "Cuivré" wave-steepening core (`+ w2==7` reedy mode), swell-coupled cutoff,
+      800–3,400 Hz lip-puff attack transient, and 3-stage bell-flare & bore formants.
+    - *Cathedral Choir (`tex 6`)*: 4-singer quadrature SATB engine driven by
+      dynamic-OQ C0 LF-Rosenberg differentiated glottal pulses + 2-corner
+      `PolyBLAMP4`, 5–24 Hz vocal jitter/shimmer, glottal-synced breath, soprano
+      register trim, and a 5-formant vocal tract morphed smoothly at 48 kHz.
+    - *Glass & Bronze/Celesta FM Bells (`tex 2, 3`)*: 8 acoustic profiles × 6
+      radially-split beating modes, 48 kHz Carson-capped stereo FM shimmer, and
+      resonant mallet TPT-BP excitation.
+    - *Breathy Concert Flute (`tex 8`)*: Chebyshev `H1..H4` jet-deflection bore
+      with velocity breath-pressure overblow (`vel > 64`), coupled diaphragm
+      AM/pitch vibrato, constructive overblown H2 chiff, and 2-mode SSE TPT-SVF
+      embouchure resonators.
+    - *Cathedral Pipe Organ (`tex 9`)*: 8' Principal + 5 micro-detuned Werkprinzip
+      ranks with upper-rank mixture brilliance, speech chiff wind-puff, -4 c / 22 ms
+      wind-chest scoop, and slow bellows breathing.
+    - *Evolving Overtone Drone (`tex 14`)*: 6-partial C∞ crossfading
+      choir partials + sweeping stereo formant filter (disjoint union layout,
+      safe across `w1 == 5` presets).
+    - *Sub Pulse & Warm Bass (`tex 4, 13`)*: constructive phase-locked mono core
+      (`lo<150 = +1.000`) + punch pitch drop + H2–H4 analog warmth.
+    - *JP-8000 Supersaw (`tex 10` / `w1 == 5`)*: 7-strand drifting stack with
+      quadrature O2 lock (`V_PH2 = frac(V_AUX[0] + 0.25)`), anchored center strand,
+      145 Hz Side HPF, and `>M86` sub taper.
+    - *Arp Pulse (`tex 12`)*: zero-click 6 kHz 3.5 ms C2 smoothstep gating +
+      8-step velocity accent + muted-pluck resonance.
+    - *Noise Foley (`tex 11`) & Hybrid Hit (`tex 15`)*: 4-layer foley wind/grain
+      engine with post-filter 85 Hz mono sub-thunder (`tex 11`), and Brass Slam +
+      5-mode metallic anvil + 140→42 Hz Taiko sub-boom + crack/dust (`tex 15`).
+  - **Single-pass 2× `HIIR-4c` oversampling + nonlinear filters & ADAA1:**
+    - Equiripple 4-coeff polyphase allpass halfband (`0.000057 dB` passband ripple
+      to 19 kHz) wraps both the filter and waveshaper at 96 kHz.
+    - `LP24`: per-stage soft-saturated ZDF **4-pole nonlinear OTA ladder** with
+      Zavalishin bass compensation (`alpha = 0.90`, `k` capped `4.02`, 1-step
+      Newton-Raphson). `LP12/BP/HP/Notch`: soft-damped **Oberheim-SEM Cytomic
+      TPT SVF** (`k_min = 0.14` on BP/HP/Notch), with Hz-domain cutoff ramped at
+      96 kHz.
+    - **Conjugate 1st-order ADAA tube/tape waveshaper** (8-wide AVX2
+      cancellation-free antiderivative form, static + 96 kHz live Grit macro slew,
+      zero DC) and 11.5 Hz DF2T DC blocker.
   - **Expression & articulation:**
-    - Exact `r32` exponential decays/releases (fixing legacy `DC_45` 10×-too-fast decay and `DC_120` pluck clamp typos).
-    - RC capacitor attacks (`< 30 ms`) and C1 smoothstep S-curve swells (`>= 30 ms`), velocity-scaled.
-    - Key-tracked decay/release/filter-env times, harmonic release damper, `-90 dBFS` ramp-to-0 release tail, click-free voice-steal exponential tail (`dsp_steal_lr`, `tau=1.5 ms`), delayed-onset vibrato with per-voice rate jitter, 2-pole orthogonal Brownian micro-drift (`PR_GLIDE`), wired `PR_VEL_SENS` / `PR_PENV`, zero-zipper live macro slew (`tau=20 ms`), and `dsp_tail = 432,000` (9.0 s).
-- **Throughput:** **`22.0–39.2× realtime`** single-voice (`--bench --seconds 4`, uncontended; `29.27–29.53× RT` on preset 173, `39.18× RT` on preset 741), **`15.20× RT`** 4-voice 10 s chord render (`657.9 ms` incl. WAV I/O).
+    - Exact `r32` exponential key-tracked decays/releases, 16-texture harmonic
+      release damper, **`-96 dBFS` ramp-to-0 release tail**, RC (< 30 ms) & C1
+      smoothstep (>= 30 ms) attacks, chord micro-onset stagger, click-free
+      voice-steal exponential tail (`dsp_steal_lr`, `tau = 1.5 ms`), delayed-onset
+      vibrato with per-voice rate jitter, 2-pole orthogonal Brownian micro-drift
+      (`PR_GLIDE`), analog component tolerances, wired `PR_VEL_SENS` / `PR_PENV`,
+      zero-zipper 96 kHz live macro slew (`tau = 20 ms`), and `dsp_tail = 432,000`
+      (9.0 s).
+- **Throughput:** **`47.6–63.1× realtime`** single-voice packed (`54.0–62.9× RT`
+  raw; `--bench --seconds 4`; 120 s sustained `p2937: 62.01× RT` packed), and
+  **`25.8–37.3× RT`** 4-voice 10 s chord WAV render on `.raw` (`268.2–387.7 ms`
+  incl. WAV I/O).
 
-### Spatial FX & mastering bus (`src/fx.s`, `7,967 B` code, `1,664 B` `.rodata`, `398,048 B` `.bss`)
+### Spatial FX & mastering bus (`src/fx.s`, `14,116 B` code, `3,764 B` `.rodata`, `508,352 B` `.bss`)
 
 ```
 mix_buf (<= 96 frames × stereo float32 @ 48 kHz)
    │
-   ├── 19-tap Blackman Half-Band FIR (48 kHz → 24 kHz float32 bus)
-   │     ├─ 6-tap staggered Solina ensemble chorus (Hermite4, dual-rate sine, 135 Hz HPF, 8.5 kHz BBD LPF)
-   │     ├─ 1.0 s true stereo ping-pong tape delay (Hermite4, 110/180 Hz LF cut, dual-pole LP, Padé sat, wow/flutter, ducking)
-   │     └─ grain-free octave shimmer (260 Hz HP, 4-pole BW2 AA @ 4.2 kHz, 85.3 ms dual-grain Hann OLA, 90° L/R, ±3c detune, BW2 LP @ 7.2 kHz)
-   │   19-tap Blackman Half-Band FIR (24 kHz → 48 kHz)
+   ├── Stage 1a: Native 48 kHz Bass-Safe 6-Tap Solina / Dimension-D Chorus
+   │     └─ LR4 160 Hz bass-bypass → 6-lane AVX2 vgatherdps Hermite4 (CH_LEN=1440)
+   │        → cancellation-free ADAA1 BBD → 240 Hz BW2 wet HPF → 16 kHz LP → Dim-D crossfeed
    │
-   ├── 48 kHz float32 scoring-stage reverb
-   │     ├─ 16-tap Abbey-Road/AIR early reflections (8.3–62.5 ms, 6.5 kHz air LP)
-   │     ├─ shared 12–38 ms pre-delay (+1.48 ms R offset) + 110 Hz input HPF
-   │     ├─ 4-stage stereo Schroeder allpass diffuser
-   │     └─ interleaved 8-line prime FDN ([1409..3803] samp, vgatherdps Hermite4, per-sample sine mod,
-   │        Jot per-line T60+HF damping, 15 Hz DC block, orthogonal sign-flipped rotated Hadamard Q)
+   ├── Stage 1b: 24 kHz RE-201 Multi-Head Tape Echo (19-tap Blackman HB FIR, auto-gated)
+   │     └─ DLY_LEN=24000, 90 Hz head-bump, 2x HIIR-4c ADAA1 magnetic hysteresis,
+   │        golden-ratio stereo + RE-201 head-1, wow/flutter/azimuth, C1 ducking, 200 Hz Side HPF
    │
-   ▼ 48 kHz float32 Hollywood mastering bus
-   NaN/Inf guard → sub_hp25 (25 Hz BW2) → M/S (side_hp LR4 @ 165 Hz + side_air +1.2 dB @ 2.8 kHz)
-   → mud_350 (-1.2 dB) → silk_3800 (-0.3 dB) → air_8500 (+2.8 dB)
-   → transformer/tape Padé sat + 10 Hz DC servo → ult_lp19k (19 kHz BW2)
-   → dual-stage log2 soft-knee glue compressor (-14 dBFS, 2:1, +1.5 dB makeup)
-   → 32-sample Kaiser true-peak lookahead limiter + C2 ceiling (-1.21 dBFS)
-   → deterministic AVX2 TPDF dither → unbiased S16LE 48 kHz + scope/peak telemetry
+   ├── Stage 1.5: Native 48 kHz True-Stereo 4-Grain WSOLA Velvet Shimmer
+   │     └─ 240 Hz BW2 HPF → 6-pole Chebyshev-II 8.2 kHz pre-AA → Niemitalo Opt-6p5o-2x
+   │        (SHIM_GRAIN=3584, +12 st octave & feel-aware +7 st fifth) → 4-stage velvet AP → 11.5 kHz LP
+   │
+   ├── Stage 2: 48 kHz Scoring-Stage ER + Diffuser + 16-Line Split-Bank Prime FDN
+   │     ├─ 24-tap 3-zone AIR Lyndhurst / Abbey Road ER (6.52..74.40 ms; 9.5/5.2/2.6 kHz LP;
+   │     │  LR4 280 Hz ER Side monoizer) + shared 12–38 ms pre-delay
+   │     ├─ 85 Hz HPF + 4-stage mod-gain cross-coupled stereo diffuser
+   │     └─ 16-line split-bank prime FDN (Bank A [1181..2003], Bank B [2153..4019], 192 KiB),
+   │        Hermite4 sine mod, paraunitary velvet scattering ([19..241]), 3-band proportional
+   │        TPT shelving (290 Hz / 9.2 kHz + 14.5 Hz DC), LR4 275 Hz Late Side HPF + 330 Hz Mid shelf
+   │
+   ▼ Stages 3–4: 48 kHz Abbey Road / Sterling Mastering Console & Noise-Shaped Output
+   NaN/Inf (±8.0) guard → 25 Hz BW2 sub HPF → M/S (LR4 185 Hz bass rescue + 2.8 kHz Side air)
+   → 4-band Pultec/Sterling EQ (+0.9 dB @ 80 Hz, -1.4 dB @ 320 Hz, +1.4 dB @ 3.8 kHz, +2.6 dB @ 9.5 kHz)
+   → singularity-free ADAA1 console + Thiran 0.5-samp AP + 250 Hz iron-core transformer + 10 Hz DC servo
+   → 19 kHz BW2 LP → 120 Hz SC-HPF dual-stage log2 glue compressor (-14 dBFS, 2:1, +1.5 dB makeup)
+   → exact 48-tap ITU-R BS.1770-4 32-sample peak-hold lookahead limiter (-1.46 dBTP) + C2 ceiling
+   → 2nd-order psychoacoustic noise-shaped TPDF dither w/ -110/-116 dBFS hysteresis auto-black gate
+   → unbiased S16LE 48 kHz + scope/peak telemetry
 ```
 
-All internal delay, chorus, shimmer, diffuser, and FDN rings run in **32-bit
-IEEE float** (no legacy 16-bit tank noise or 12 kHz Nyquist wall). Total
-`src/fx.s` `.bss` is **`398,048 bytes`** (`~388.7 KiB`), keeping the pure `T11`
-reverb IR decay smooth (`decay_mono 0.983`, `RT60 4.34 / 5.58 / 5.38 / 3.94 s` at
-125/500/2k/8k Hz, `End50 -88.69 dBFS`).
+All internal chorus, tape delay, WSOLA shimmer, diffuser, ER, scattering, and
+16-line FDN rings run in **32-bit IEEE float** (`508,352 B` `.bss`, `~496.4 KiB`),
+verified by `quality_lab.py --reverb-probe` (**3/3 PASS**: `8k/500 = 0.78–0.83`,
+`decay_mono = 0.95–1.00`, `cepsZ = 4.4–5.0`, `IACC_Lm = 0.11–0.23`,
+`NED500 = 0.93–1.26`).
 
 ---
 
 ## Procedural preset library (`src/presets.s`, `src/preset_text.s`)
 
-- `src/presets.s` (`1,036 B` code + `1,254 B` `.rodata`, `165 B` `.bss`): pure-integer
+- `src/presets.s` (`1,036 B` code + `1,350 B` `.rodata`, `165 B` `.bss`): pure-integer
   procedural generator emitted by `tools/gen_presets.py` (verified byte-exact
-  across all `163,840` record bytes via `tools/gen_presets.py --check`), constructing
-  any `40`-byte record on demand from 16-archetype and 16-feel tables plus a
-  bijective 64×64 adjective/noun permutation locking preset `0000` to
+  across all `163,840` record bytes + **110 guards** via `tools/gen_presets.py --check`),
+  constructing any `40`-byte record on demand from 16-archetype and 16-feel tables
+  plus a bijective 64×64 adjective/noun permutation locking preset `0000` to
   `"Amber Aperture"`.
 - `src/preset_text.s` (Chunk 2, `26,366 B` raw / `7,761 B` packed): preserves all
   **672 strings** (16 feels, 64 adjectives, 64 nouns, 256 scenes, 256 textures)
@@ -177,17 +246,18 @@ reverb IR decay smooth (`decay_mono 0.983`, `RT60 4.34 / 5.58 / 5.38 / 3.94 s` a
 
 ## UI renderer, vector font & X11 client (`src/ui.s`, `src/font.s`, `src/x11.s`)
 
-All UI code lives in **Chunk 1** (`0x600000`, `7,544 B` raw / `3,608 B` packed,
+All UI code lives in **Chunk 1** (`0x600000`, `7,544 B` raw / `3,633 B` packed,
 `11,776 B` static `.bss`) and is never loaded for CLI audio rendering:
 
 - **Typography (`src/font.s`, `408 B`):** 59 compact polyline vector glyphs drawn
   via 12.4 fixed-point integer DDA lines (`ui_text_ex`) with automatic small-caps
   scaling, italic shear, and bold stroke doubling across 7 visual styles.
-- **Studio console (`src/ui.s`, `4,053 B` code + `1,084 B` `.rodata`):** renders
-  1px-chamfered hardware-rack panels via column-major static box/label tables, a
-  3-byte RGB palette (`36 × 3 B` for chrome + 16 feel accents), live oscilloscope
-  and L/R peak meters, 6-bar ADSR/FLT telemetry, 8 vertical Timbre DNA macro
-  faders, 8-card cue shelf, and a 2-octave keyboard with voicing highlights.
+- **Studio console (`src/ui.s`, `4,053 B` code + `1,084 B` `.rodata`/`.rodata.str`):**
+  renders 1px-chamfered hardware-rack panels via column-major static box/label
+  tables, a 3-byte RGB palette (`36 × 3 B` for chrome + 16 feel accents), live
+  oscilloscope and L/R peak meters, 6-bar ADSR/FLT telemetry, 8 vertical Timbre
+  DNA macro faders, 8-card cue shelf, and a 2-octave keyboard with voicing
+  highlights.
 - **Lazy canvas + 1-scanline X11 streaming (`src/x11.s`, `1,846 B` code):**
   allocates the 1280×800 offscreen canvas lazily via anonymous `mmap` only on the
   first UI frame and streams scanlines via `PutImage` over `/tmp/.X11-unix/X<N>`
@@ -199,10 +269,11 @@ All UI code lives in **Chunk 1** (`0x600000`, `7,544 B` raw / `3,608 B` packed,
 
 | Consumer | Bytes | Kind |
 |---|---:|---|
-| `build/celluloid86` on disk (ELF + Stage-0 + Stage-1 + Chunks 0/1/2) | **27,509** | ELF file (`R E`) |
-| `build/celluloid86.raw` on disk (unpacked static ELF) | **70,960** | ELF file |
-| Chunk 0 static `.bss` (`main` + `io` + `dsp` + `fx` + `audio` + `presets`) | **408,213** | `.bss` (`398,048 B` float32 FX pool) |
+| `build/celluloid86` on disk (ELF + Stage-0 + Stage-1 + Chunks 0/1/2) | **40,838** | ELF file (`R E`, `39.9 KiB`) |
+| `build/celluloid86.raw` on disk (unpacked static ELF) | **109,664** | ELF file (`107.1 KiB`) |
+| Chunk 0 static `.bss` (`main` + `io` + `dsp` + `fx` + `audio` + `presets`) | **520,437** | `.bss` (`508,352 B` f32 FX + `9,876 B` DSP) |
 | Chunk 1 static `.bss` (`ui` + `x11`, lazy-loaded for UI/shots only) | 11,776 | `.bss` |
-| Steady-state `VmRSS` during `--bench` (`build/celluloid86`, `/proc`) | **476 KB** | Live resident set (`736 KB VmData`) |
-| Steady-state `VmRSS` during `--bench` (`build/celluloid86.raw`, `/proc`) | **480 KB** | Live resident set (`412 KB VmData`) |
-| Transient unpack peak `VmHWM` (`build/celluloid86`, `munmap`'d pre-`main`) | 19,968 KB | Temporary Stage-1 PAQ arena |
+| Steady-state `VmRSS` during `--bench` (`build/celluloid86`, `/proc`) | **644 KB** | Live resident set (`696 KB VmData`) |
+| Steady-state `VmRSS` during `--bench` (`build/celluloid86.raw`, `/proc`) | **632 KB** | Live resident set (`520 KB VmData`) |
+| Steady-state `VmRSS` during `--ui` (`celluloid86` / `.raw`, Xvfb) | **4,184 / 4,128 KB** | Incl. lazy 1280×800 canvas (`4,096 KB`) |
+| Transient unpack peak `VmHWM` (`build/celluloid86`, `munmap`'d pre-`main`) | 20,096 KB | Temporary Stage-1 PAQ arena |
