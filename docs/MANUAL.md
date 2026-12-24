@@ -62,12 +62,15 @@ The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
 | <kbd>[</kbd> / <kbd>]</kbd> | Cycle the sound filter (`All sounds` or one of the 16 archetypes) |
 | <kbd>N</kbd> | Random cue from the visible list |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
-| <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); repeats the current key on the new octave if held |
+| <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); a running audition moves with it |
 | <kbd>V</kbd> | Cycle chord voicing (`1`, `5th`, `Triad`, `Open`) |
 | <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a macro, then lower / raise / reset it |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
+| <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
+| <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
+| <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
-| <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave; starts audition |
+| <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
 | Drag / wheel / double-click a macro | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
 | Wheel or scrollbar on the cue list | Scroll without changing the selected cue |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Close the sheet or clear the search first, then quit; stops audio and closes the display |
@@ -86,6 +89,19 @@ The top-right status field shows `Live audio` while PCM is flowing, `Ready` when
 idle, `No audio player - export works` when no backend could start, and the
 result of the last WAV export until the next action.
 
+### Playing live
+
+- Keys, piano clicks and MIDI notes are polyphonic (16 voices) and play over a
+  latched audition, so <kbd>Space</kbd> can hold a drone under a melody. The
+  selected voicing turns every key into its chord.
+- **MIDI keyboard:** the first readable `/dev/snd/midiC*D*` port is used, on all
+  channels, and is picked up within a few seconds when plugged in later. Set
+  `CELLULOID_MIDI=/dev/snd/midiC2D0` to choose a port. Your user needs read access
+  to it (usually the `audio` group). Handled: note on/off with velocity, sustain
+  pedal (CC64), mod wheel (CC1, moves the Motion macro) and all notes off
+  (CC120/123). Pitch bend is ignored. ALSA sequencer-only software ports are not seen.
+- **Recording** needs a running live audio player. Silence between phrases is kept.
+
 ### Live audio backend
 
 `--ui` needs `aplay` from `alsa-utils` for speakers:
@@ -101,7 +117,7 @@ CELLULOID_APLAY=/path/to/player ./build/celluloid86 --ui
 The child command line is:
 
 ```
-aplay -q -t raw -f S16_LE -r 48000 -c 2
+aplay -q -t raw -f S16_LE -r 48000 -c 2 -B 40000
 ```
 
 If no player exists or `execve` fails, the UI stays responsive and shows the
@@ -295,6 +311,8 @@ and tail decay.
 |---|---|---|
 | `DISPLAY` | `x11.s` | Local X display (`:N`, `:N.S`, `unix:N`) |
 | `CELLULOID_APLAY` | `audio.s` | Override path to live audio player |
+| `CELLULOID_MIDI` | `perform.s` | Raw MIDI port to read instead of the first one found |
+| `HOME` | `perform.s` | Folder of the sound slot file `.celluloid86` |
 | `MOCK_APLAY_OUT` | `tests/mock_aplay.sh` | Output file for the QA mock player (test only) |
 
 ## 6. Exit codes

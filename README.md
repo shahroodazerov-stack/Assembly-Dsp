@@ -294,6 +294,10 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2–6) |
 | <kbd>V</kbd> | Cycle feel-matched chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
+| <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
+| <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
+| <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
+| MIDI keyboard | Plugged-in USB/ALSA keyboards work with velocity, sustain pedal and mod wheel (see the manual) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Play C · C♯ · D · D♯ · E · F · F♯ · G · G♯ · A · A♯ · B · C from the current octave |
 | Drag fader | Adjust live Timbre DNA macro offset (−100..+100) |
@@ -356,6 +360,7 @@ src/presets.s      procedural 4,096-cue synthesizer + bijective name mapper (Chu
 src/audio.s        live PCM pipe backend (aplay) with CLOEXEC handshake (Chunk 0)
 src/ui.s           1280×800 studio console renderer + input dispatcher (Chunk 1, lazy)
 src/font.s         compact vector stroke typography (59 glyphs, 408 B) (Chunk 1, lazy)
+src/perform.s      live notes, sustain, MIDI input, WAV takes, sound slots (Chunk 1, lazy)
 src/x11.s          X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
 include/celluloid.inc  the single shared ABI contract

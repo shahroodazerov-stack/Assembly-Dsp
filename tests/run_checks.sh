@@ -408,6 +408,13 @@ if [ "$DO_X11" -eq 1 ]; then
     else
         fail "tests/x11_smoke.sh missing"
     fi
+    if python3 tests/perform_smoke.py "$BIN" >"$OUT/perform.txt" 2>&1; then
+        sed 's/^/      /' "$OUT/perform.txt"
+        pass "live performance smoke passed or skipped"
+    else
+        sed 's/^/      /' "$OUT/perform.txt"
+        fail "live performance smoke failed"
+    fi
 else
     echo "SKIP  x11 smoke (disabled with --no-x11 / SKIP_X11=1)"
 fi

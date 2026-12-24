@@ -69,7 +69,7 @@
 .equ UI_CUR_PRESET,     0        /* dword 0..4095, selected cue                 */
 .equ UI_CATEGORY,       4        /* dword 0..15, current feel                   */
 .equ UI_LIST_SCROLL,    8        /* dword 0..248, top visible cue row           */
-.equ UI_PLAYING,        12       /* dword 0/1, audition latch                   */
+.equ UI_PLAYING,        12       /* dword bit0 audition latch, bit1 live notes   */
 .equ UI_NOTE,           16       /* dword midi note (60 = C4)                   */
 .equ UI_OCTAVE,         20       /* dword 2..6 (base note = (octave+1)*12)      */
 .equ UI_TICK,           24       /* dword animation tick                        */

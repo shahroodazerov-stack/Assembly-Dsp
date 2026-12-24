@@ -6,11 +6,14 @@
 
 .equ NR_access, 21
 .equ WNOHANG,   1
+.equ NR_fcntl,  72
+.equ F_SETPIPE_SZ, 1031
+.equ PIPE_BYTES, 4096   /* 21 ms; the 64 KiB default adds 341 ms of key-to-ear delay */
 
 .section .rodata.str,"a",@progbits
 .Lenv_ap:  .asciz "CELLULOID_APLAY"
 .Ldef_p:   .asciz "/usr/bin/aplay","/bin/aplay","/usr/local/bin/aplay" ; .byte 0
-.Lap_args: .asciz "aplay","-q","-t","raw","-f","S16_LE","-r","48000","-c","2" ; .byte 0
+.Lap_args: .asciz "aplay","-q","-t","raw","-f","S16_LE","-r","48000","-c","2","-B","40000" ; .byte 0
 
 .section .bss
 .balign 4
@@ -24,9 +27,10 @@ audio_pid:   .zero 4
     mov eax, NR_wait4 ; mov edi, ebx ; lea rsi, [rsp + 8] ; xor r10d, r10d ; syscall ; cmp rax, -4 ; je .Lwait_pid ; ret
 
 .Lspawn_aplay:
-    push r12 ; sub rsp, 104 ; mov r12, rdi
+    push r12 ; sub rsp, 120 ; mov r12, rdi
     mov eax, NR_access ; mov esi, 1 ; syscall ; test rax, rax ; js .Ls_f
     mov eax, NR_pipe ; mov rdi, rsp ; syscall ; test rax, rax ; js .Ls_f
+    mov eax, NR_fcntl ; mov edi, [rsp + 4] ; mov esi, F_SETPIPE_SZ ; mov edx, PIPE_BYTES ; syscall
     mov eax, NR_fork ; syscall ; test rax, rax ; js .Ls_cl ; jz .Ls_ch
     mov [rip + audio_pid], eax ; mov edi, [rsp] ; call io_close
     mov eax, [rsp + 4] ; inc eax ; mov [rip + audio_fd_p1], eax ; mov eax, 1 ; jmp .Ls_r
@@ -41,7 +45,7 @@ audio_pid:   .zero 4
     mov eax, NR_exit_group ; mov edi, 127 ; syscall
 .Ls_cl: mov edi, [rsp + 4] ; call io_close ; mov edi, [rsp] ; call io_close
 .Ls_f:  xor eax, eax
-.Ls_r:  add rsp, 104 ; pop r12 ; ret
+.Ls_r:  add rsp, 120 ; pop r12 ; ret
 
 .globl audio_live_start
 audio_live_start:
