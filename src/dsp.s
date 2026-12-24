@@ -4273,8 +4273,10 @@ dsp_phys1_osc_subblock:
 .equ E4S_DTS,       512             /* 12 x f32: per-sub-block dt */
 .equ E4S_BAS,       576             /* 13 x f32: per-sub-block unison phases */
 .equ E4S_BBS,       640             /* 13 x f32 */
+.equ E4S_ROTS,      704             /* 32 B: sin, cos of one phase step */
+.equ E4S_ROTC,      736
 
-    mov     rax, rsp ; and rsp, -32 ; sub rsp, 864 ; lea r14, [rsp + 128] ; mov [r14 + E4S_OLDRSP], rax
+    mov     rax, rsp ; and rsp, -32 ; sub rsp, 896 ; lea r14, [rsp + 128] ; mov [r14 + E4S_OLDRSP], rax
     mov     rax, [rdx + P1C_PREL] ; mov [r14 + E4S_PREL], rax
     mov     rax, [rdx + P1C_PRER] ; mov [r14 + E4S_PRER], rax
     mov     eax, [rdx + P1C_FIRST_BLK] ; mov [r14 + E4S_FIRST], eax
@@ -4380,8 +4382,8 @@ dsp_phys1_osc_subblock:
     lea     rdi, [r14 + E4S_ACL_N] ; call .Lp1_e4_cs
 
     /* Register-resident 8-sample inner loop writing DIRECTLY to ctx->preL/R! */
-    vmovaps ymm4, [r15 + V_AUX]
     vbroadcastss ymm5, [r14 + E4S_DT1] ; vmulps ymm5, ymm5, [r14 + E4S_RAT]
+    lea     rdi, [r15 + V_AUX] ; call .Lp1_e4_rot
     vbroadcastss ymm0, [rbp - 68]
     vmovaps ymm6,  [r14 + E4S_ACL]
     vmovaps ymm10, [r14 + E4S_ACL_N] ; vsubps ymm10, ymm10, ymm6 ; vmulps ymm10, ymm10, ymm0
@@ -4399,12 +4401,9 @@ dsp_phys1_osc_subblock:
     mov     r9, [r14 + E4S_PRER]
     mov     eax, r13d ; mov ecx, 8
 .Le4_k:
-    vaddps  ymm4, ymm4, ymm5 ; vroundps ymm0, ymm4, 9 ; vsubps ymm4, ymm4, ymm0
-    vmovaps ymm0, ymm4 ; call dsp_sin8 ; vmovaps ymm14, ymm0
-    vaddps  ymm0, ymm4, [rip + v_qtr] ; call dsp_sin8
-    vmulps  ymm1, ymm6, ymm14 ; vfmadd231ps ymm1, ymm7, ymm0
+    vmulps  ymm1, ymm6, ymm14 ; vfmadd231ps ymm1, ymm7, ymm4
     vextractf128 xmm2, ymm1, 1 ; vaddps xmm1, xmm1, xmm2 ; vhaddps xmm1, xmm1, xmm1 ; vhaddps xmm1, xmm1, xmm1
-    vmulps  ymm3, ymm8, ymm14 ; vfmadd231ps ymm3, ymm9, ymm0
+    vmulps  ymm3, ymm8, ymm14 ; vfmadd231ps ymm3, ymm9, ymm4
     vextractf128 xmm2, ymm3, 1 ; vaddps xmm3, xmm3, xmm2 ; vhaddps xmm3, xmm3, xmm3 ; vhaddps xmm3, xmm3, xmm3
     vmovss  xmm0, [r14 + E4S_WTHUD] ; vmovss xmm2, [r14 + E4S_RTHUD]
     vfmadd231ss xmm15, xmm0, [r14 + E4S_TV] ; vmulss xmm15, xmm15, xmm2
@@ -4414,9 +4413,11 @@ dsp_phys1_osc_subblock:
     vaddss  xmm3, xmm3, xmm15 ; vmovss [r9 + rax*4], xmm3
     vaddps  ymm6, ymm6, ymm10 ; vaddps ymm7, ymm7, ymm11
     vaddps  ymm8, ymm8, ymm12 ; vaddps ymm9, ymm9, ymm13
+    vmulps  ymm0, ymm14, [r14 + E4S_ROTC] ; vfmadd231ps ymm0, ymm4, [r14 + E4S_ROTS]     /* rotate by one step */
+    vmulps  ymm4, ymm4, [r14 + E4S_ROTC] ; vfnmadd231ps ymm4, ymm14, [r14 + E4S_ROTS]
+    vmovaps ymm14, ymm0
     inc     eax ; dec ecx ; jnz .Le4_k
 
-    vmovaps [r15 + V_AUX], ymm4
     vmovss  [rsi + VE4_THUD_X], xmm15
     mov     eax, [r14 + E4S_TV] ; mov [rsi + VE4_THUD_V], eax
     vmovaps ymm0, [r14 + E4S_ACL_N] ; vmovaps [r14 + E4S_ACL], ymm0
@@ -4492,7 +4493,8 @@ dsp_phys1_osc_subblock:
     vmovss  xmm5, [r14 + rcx + E4S_BAS + 4] ; vmovss xmm6, [r14 + rcx + E4S_BBS + 4]
     vbroadcastss ymm15, [r14 + rcx + E4S_DTS] ; vmulps ymm15, ymm15, [r14 + E4S_RAT]
     lea     rdi, [r14 + E4S_ACL_N] ; call .Lp1_e4_cs
-    vmovaps ymm4, [rsi]
+    vmovaps ymm5, ymm15 ; mov rdi, rsi ; call .Lp1_e4_rot
+    lea     rdi, [r14 + E4S_ACL_N]
     vbroadcastss ymm0, [rbp - 68]
     vmovaps ymm6, [r14 + E4S_ACL] ; vmovaps ymm1, [rdi] ; vmovaps [r14 + E4S_ACL], ymm1
     vsubps  ymm10, ymm1, ymm6 ; vmulps ymm10, ymm10, ymm0
@@ -4504,25 +4506,37 @@ dsp_phys1_osc_subblock:
     vsubps  ymm13, ymm1, ymm9 ; vmulps ymm13, ymm13, ymm0
     mov     ecx, 8
 .Le4x_k:
-    vaddps  ymm4, ymm4, ymm15 ; vroundps ymm0, ymm4, 9 ; vsubps ymm4, ymm4, ymm0
-    vmovaps ymm0, ymm4 ; call dsp_sin8 ; vmovaps ymm14, ymm0
-    vaddps  ymm0, ymm4, [rip + v_qtr] ; call dsp_sin8
-    vmulps  ymm1, ymm6, ymm14 ; vfmadd231ps ymm1, ymm7, ymm0
-    vmulps  ymm3, ymm8, ymm14 ; vfmadd231ps ymm3, ymm9, ymm0
+    vmulps  ymm1, ymm6, ymm14 ; vfmadd231ps ymm1, ymm7, ymm4
+    vmulps  ymm3, ymm8, ymm14 ; vfmadd231ps ymm3, ymm9, ymm4
     vhaddps ymm1, ymm1, ymm3 ; vhaddps ymm1, ymm1, ymm1
     vextractf128 xmm2, ymm1, 1 ; vaddps xmm1, xmm1, xmm2 ; vshufps xmm2, xmm1, xmm1, 0x55
     vaddss  xmm1, xmm1, [r8 + rax*4] ; vmovss [r8 + rax*4], xmm1
     vaddss  xmm2, xmm2, [r9 + rax*4] ; vmovss [r9 + rax*4], xmm2
     vaddps  ymm6, ymm6, ymm10 ; vaddps ymm7, ymm7, ymm11
     vaddps  ymm8, ymm8, ymm12 ; vaddps ymm9, ymm9, ymm13
+    vmulps  ymm0, ymm14, [r14 + E4S_ROTC] ; vfmadd231ps ymm0, ymm4, [r14 + E4S_ROTS]     /* rotate by one step */
+    vmulps  ymm4, ymm4, [r14 + E4S_ROTC] ; vfnmadd231ps ymm4, ymm14, [r14 + E4S_ROTS]
+    vmovaps ymm14, ymm0
     inc     eax ; dec ecx ; jnz .Le4x_k
-    vmovaps [rsi], ymm4
     cmp     eax, r12d ; jb .Le4x_sub
 .Le4x_nx:
     add     rsi, 64 ; dec r13d ; jnz .Le4x_bk
 
     mov     rsp, [r14 + E4S_OLDRSP]
     jmp     .Losc_ret1
+
+/* Partial oscillators for 8 samples: exact sine and cosine at the first sample and of the step, the
+ * loop rotates in between. In: ymm5 = step, [rdi] = phases (advanced by 8 steps).
+ * Out: ymm14 = sin, ymm4 = cos, E4S_ROTS/ROTC. Clobbers ymm0-ymm3 */
+.Lp1_e4_rot:
+    vmovaps ymm0, ymm5 ; call dsp_sin8 ; vmovaps [r14 + E4S_ROTS], ymm0
+    vaddps  ymm0, ymm5, [rip + v_qtr] ; call dsp_sin8 ; vmovaps [r14 + E4S_ROTC], ymm0
+    vaddps  ymm4, ymm5, [rdi]
+    vbroadcastss ymm0, [rip + fc_8_f] ; vfmadd213ps ymm0, ymm5, [rdi]
+    vroundps ymm1, ymm0, 9 ; vsubps ymm0, ymm0, ymm1 ; vmovaps [rdi], ymm0
+    vmovaps ymm0, ymm4 ; call dsp_sin8 ; vmovaps ymm14, ymm0
+    vaddps  ymm0, ymm4, [rip + v_qtr] ; call dsp_sin8 ; vmovaps ymm4, ymm0
+    ret
 
 /* Piano/Harp quadrature helper: compute (aCL,aSL,aCR,aSR) -> [rdi] */
 .Lp1_e4_cs:
