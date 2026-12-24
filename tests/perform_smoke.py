@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Drive the live performance layer under Xvfb: held polyphonic keys, auto-repeat,
+MIDI input, pedal, WAV takes and sound slots. Needs Xvfb + xdotool (else SKIP)."""
+import array, math, os, shutil, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build/celluloid86"))
+if not (shutil.which("Xvfb") and shutil.which("xdotool")):
+    print("SKIP  perform smoke: Xvfb or xdotool not found")
+    sys.exit(0)
+
+tmp = tempfile.mkdtemp(prefix="celluloid_perf.")
+num = next(n for n in range(120, 160) if not os.path.exists(f"/tmp/.X11-unix/X{n}"))
+midi, pcm, player = (os.path.join(tmp, n) for n in ("midi", "pcm", "player"))
+os.mkfifo(midi)
+# Real-time-paced stand-in for aplay.
+open(player, "w").write(f"""#!{sys.executable}
+import os, time
+out = open({pcm!r}, 'ab', 0); t = time.time(); n = 0
+while True:
+    b = os.read(0, 1536)
+    if not b: break
+    out.write(b); n += len(b)
+    time.sleep(max(0, t + n / 192000 - time.time()))
+""")
+os.chmod(player, 0o755)
+env = dict(os.environ, DISPLAY=f":{num}", HOME=tmp, CELLULOID_APLAY=player, CELLULOID_MIDI=midi)
+fails = 0
+procs = []
+
+
+def check(name, ok, info=""):
+    global fails
+    fails += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  {name} {info}")
+
+
+def xdo(*a):
+    return subprocess.run(["xdotool", *map(str, a)], env=env, capture_output=True, text=True).stdout.strip()
+
+
+def title():
+    """[preset, playing bits, note, octave, live]"""
+    return [int(x) for x in xdo("getwindowname", wid).split("|")[1].split()]
+
+
+def tail(sec):
+    size = os.path.getsize(pcm) & ~3
+    n = min(size, int(sec * 48000) * 4)
+    with open(pcm, "rb") as f:
+        f.seek(size - n)
+        return array.array("h", f.read(n))[::2]
+
+
+def level(x, note):
+    """Windowed single-bin DFT amplitude at a MIDI note."""
+    w = 2 * math.pi * 440 * 2 ** ((note - 69) / 12) / 48000
+    n = len(x)
+    re = im = 0.0
+    for i in range(0, n, 4):
+        v = x[i] * (0.5 - 0.5 * math.cos(2 * math.pi * i / n))
+        re += v * math.cos(w * i); im += v * math.sin(w * i)
+    return 16 * math.hypot(re, im) / n
+
+
+def launch():
+    global wid
+    app = subprocess.Popen([BIN, "--ui"], env=env, cwd=tmp)
+    procs.append(app)
+    for _ in range(100):
+        wid = xdo("search", "--onlyvisible", "--class", "Celluloid86").split("\n")[0]
+        if wid:
+            xdo("windowfocus", wid)
+            if xdo("getwindowfocus", "-f") == wid:
+                break
+        time.sleep(0.1)
+    else:
+        sys.exit(f"FAIL  window did not take focus (app exit code {app.poll()})")
+    time.sleep(0.3)
+    return app
+
+
+try:
+    procs.append(subprocess.Popen(["Xvfb", f":{num}", "-screen", "0", "1280x800x24", "-noreset"], stderr=subprocess.DEVNULL))
+    time.sleep(1)
+    app = launch()
+    # Sustained cue: strings (texture 1), so held notes keep sounding.
+    xdo("key", "Right"); time.sleep(0.2)
+    xdo("keydown", "a"); xdo("keydown", "g"); time.sleep(1.2)      # C4 + G4
+    x = tail(0.5); c, g, off = level(x, 60), level(x, 67), level(x, 62)
+    check("two held keys sound together", min(c, g) > 5 * off and min(c, g) > 50, f"C {c:.0f} G {g:.0f} D {off:.0f}")
+    check("notes do not latch audition", title()[1] == 2, title())
+    xdo("keyup", "g"); xdo("keyup", "a"); time.sleep(3)
+    x = tail(0.5); c2, g2 = level(x, 60), level(x, 67)
+    check("notes stop on key release", c2 < c / 4 and g2 < g / 4, f"C {c2:.0f} G {g2:.0f}")
+
+    # Felt piano decays while held; a note re-struck by auto-repeat would not.
+    xdo("key", "Left"); time.sleep(0.2)
+    xdo("keydown", "a"); time.sleep(0.6); early = level(tail(0.3), 60)
+    time.sleep(2.4); late = level(tail(0.3), 60); xdo("keyup", "a")
+    check("auto-repeat does not re-strike a held note", 0 < late < early / 2, f"{early:.0f} -> {late:.0f}")
+    xdo("keydown", "Right"); time.sleep(1.2); xdo("keyup", "Right"); time.sleep(0.2)
+    check("server auto-repeat is active", title()[0] > 1, title())
+    while title()[0] > 1:
+        xdo("key", "Left"); time.sleep(0.05)
+
+    fd = os.open(midi, os.O_WRONLY)
+    send = lambda *b: os.write(fd, bytes(b))
+    # Running status, interleaved real-time byte, SysEx, pedal down before release.
+    send(0xF0, 0x7E, 0x40, 0xF7, 0x90, 64, 0xFE, 100, 71, 100, 0xB0, 64, 127, 0x90, 64, 0, 71, 0)
+    time.sleep(1.2)
+    e = level(tail(0.5), 64)
+    check("MIDI note sustained by pedal", e > 50 and title()[2] == 71, f"E {e:.0f} {title()}")
+    send(0xB0, 64, 0); time.sleep(3)
+    e2 = level(tail(0.5), 64)
+    check("pedal up releases", e2 < e / 4, f"E {e:.0f} -> {e2:.0f}")
+    def peak(vel):
+        send(0x90, 60, vel); time.sleep(0.9); p = level(tail(0.4), 60)
+        send(0x80, 60, 0); time.sleep(2.5); return p
+    soft, loud = peak(25), peak(125)
+    check("MIDI velocity reaches the engine", loud > 1.3 * soft, f"{soft:.0f} -> {loud:.0f}")
+    send(0x90, 60, 100); time.sleep(0.8); a = level(tail(0.3), 60)
+    os.close(fd); time.sleep(3)
+    b = level(tail(0.3), 60)
+    check("unplugging MIDI leaves no stuck note", b < a / 4, f"{a:.0f} -> {b:.0f}")
+
+    xdo("key", "c"); time.sleep(0.3); xdo("key", "a"); time.sleep(1); xdo("key", "c"); time.sleep(0.5)
+    take = os.path.join(tmp, "celluloid86-take-001.wav")
+    d = open(take, "rb").read() if os.path.exists(take) else b"\0" * 48
+    n = int.from_bytes(d[40:44], "little")
+    check("take is a valid WAV", d[:4] == b"RIFF" and n == len(d) - 44 and n > 192000 * 0.8
+          and int.from_bytes(d[4:8], "little") == n + 36 and any(d[44:]), f"{n} bytes")
+
+    xdo("key", "v"); xdo("key", "F2"); time.sleep(0.3)
+    saved = title()[0]
+    xdo("key", "Down"); time.sleep(0.3)
+    moved = title()[0]
+    xdo("key", "Escape"); app.wait(5)
+    check("clean exit", app.returncode == 0)
+    app = launch()
+    xdo("key", "2"); time.sleep(0.4)
+    check("slot survives a restart", saved != moved and title()[0] == saved, f"{saved} {moved} {title()[0]}")
+    xdo("key", "5"); time.sleep(0.3)
+    check("empty slot is ignored", title()[0] == saved)
+    xdo("key", "Escape"); app.wait(5)
+finally:
+    for p in reversed(procs):
+        if p.poll() is None:
+            p.kill(); p.wait()
+    shutil.rmtree(tmp, ignore_errors=True)
+print(f"SUMMARY  perform smoke: FAIL={fails}")
+sys.exit(bool(fails))

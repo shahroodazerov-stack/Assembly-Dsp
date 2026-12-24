@@ -72,7 +72,8 @@
 .Lbmp_hdr:
     .ascii "BM" ; .long 4096054, 0, 54, 40, 1280, -800 ; .word 1, 32
     .long 0, 4096000, 0, 0, 0, 0
-.Lwav_tpl:
+.globl main_wav_tpl
+main_wav_tpl:
     .ascii "RIFF" ; .long 0 ; .ascii "WAVEfmt " ; .long 16
     .word 1, 2 ; .long 48000, 192000 ; .word 4, 16 ; .ascii "data" ; .long 0
 .Lfade_c:
@@ -139,7 +140,7 @@ main_opts:      .space 19 * 4
     mov [rsp], edx ; mov [rsp + 4], ecx ; mov [rsp + 8], r8d ; mov [rsp + 12], r9d
     mov DWORD PTR [rsp + 16], 0 ; mov eax, [rsp + 128] ; mov [rsp + 20], eax ; mov ebp, esi
     call io_open_write ; test rax, rax ; js .Lrw_fail ; mov r14d, eax
-    lea rsi, [rip + .Lwav_tpl] ; lea rdi, [rsp + 24] ; mov ecx, 44 ; rep movsb
+    lea rsi, [rip + main_wav_tpl] ; lea rdi, [rsp + 24] ; mov ecx, 44 ; rep movsb
     mov eax, [rsp] ; shl eax, 2 ; mov [rsp + 64], eax ; add eax, 36 ; mov [rsp + 28], eax
     mov edi, r14d ; lea rsi, [rsp + 24] ; mov edx, 44 ; call io_write_all ; test rax, rax ; js .Lrw_cf
     /* Reuse header scratch [rsp+24..31] for C1 smoothstep EOF fade-out: min(2880=60ms, total>>3) */

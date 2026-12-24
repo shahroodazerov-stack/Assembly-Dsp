@@ -1,0 +1,334 @@
+/*
+ * CELLULOID 86 — live performance layer (Chunk 1).
+ * Polyphonic key/mouse/MIDI notes, sustain pedal, raw ALSA MIDI input,
+ * live WAV takes and ten user sound slots.
+ *
+ * Convention shared with ui.s / x11.s: r12 = UI state (UI_* offsets).
+ * Everything runs on the single UI/audio thread, so no locking is needed.
+ */
+.intel_syntax noprefix
+.include "celluloid.inc"
+
+.equ PF_MIDI,       256            /* key ids: 0 mouse, 8..255 X keycodes, 256+note MIDI */
+.equ PF_KEYS,       384
+.equ PF_NONE,       0xFFFF
+.equ PF_VEL,        108            /* velocity of computer keys and mouse */
+.equ PF_SLOTS,      10
+.equ SL_SIZE,       16             /* u32 preset+1 (0 = empty), u32 voicing, s8 macros[8] */
+.equ KC_SHIFT_L,    50
+.equ KC_SHIFT_R,    62
+.equ KC_RECORD,     54             /* C */
+.equ KC_DIGIT1,     10
+.equ KC_F1,         67
+.equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat */
+.equ WAV_HDR,       44
+.equ NR_pwrite64,   18
+.equ O_NONBLOCK,    2048
+.equ O_TAKE,        193            /* O_WRONLY | O_CREAT | O_EXCL: never overwrite a take */
+
+.section .rodata.str,"a",@progbits
+.Lenv_midi: .asciz "CELLULOID_MIDI"
+.Lenv_home: .asciz "HOME"
+.Lfmt_midi: .asciz "/dev/snd/midiC%uD%u"
+.Lfmt_slot: .asciz "%s/.celluloid86"
+.Lfmt_take: .asciz "celluloid86-take-%3.wav"
+
+.section .bss
+.balign 8
+perf_kn:        .space PF_KEYS * 2     /* per key: note | voicing << 8, PF_NONE = silent */
+perf_kst:       .space 256             /* X keys: 0 up, 1 down, 2/3 release pending */
+.globl perf_cnt
+perf_cnt:       .space 128             /* keys currently holding each pitch */
+perf_sus:       .space 128             /* pitches ringing only because of the pedal */
+perf_slots:     .space PF_SLOTS * SL_SIZE
+perf_slot_path: .space 256             /* empty = HOME unusable, slots last for the session */
+perf_midi_buf:  .space 64
+perf_wav:       .space WAV_HDR
+.balign 4
+perf_pedal:     .space 4               /* bit 0 MIDI CC64, bit 1 Shift */
+perf_engine:    .space 4               /* preset loaded in the engine + 1 */
+.globl perf_nheld, perf_midi_fd1, perf_rec_on, perf_msg
+perf_nheld:     .space 4               /* keys held */
+perf_midi_fd1:  .space 4               /* fd + 1, 0 = closed */
+perf_midi_try:  .space 4
+perf_midi_st:   .space 4               /* running status */
+perf_midi_d1:   .space 4               /* first data byte + 1, 0 = none */
+perf_rec_on:    .space 4               /* user wants to record */
+perf_rec_fd1:   .space 4
+perf_msg:       .space 4               /* 1 = "slot saved" note until the next key */
+
+.section .text
+
+/* perf_reset(edi = preset in the engine, -1 = unknown): forget all notes after dsp_init. */
+.globl perf_reset
+perf_reset:
+    inc edi ; mov [rip + perf_engine], edi
+    lea rdi, [rip + perf_kn] ; mov eax, -1 ; mov ecx, PF_KEYS / 2 ; rep stosd
+    lea rdi, [rip + perf_cnt] ; xor eax, eax ; mov ecx, 64 ; rep stosd
+    mov [rip + perf_nheld], eax ; ret
+
+/* perf_init(r12): load the user slots. */
+.globl perf_init
+perf_init:
+    push rbx ; sub rsp, 16
+    mov edi, -1 ; call perf_reset
+    lea rdi, [rip + .Lenv_home] ; call io_getenv ; test rax, rax ; jz .Lpi_r
+    mov [rsp], rax ; mov rdi, rax ; call io_strlen ; cmp rax, 200 ; ja .Lpi_r
+    lea rdi, [rip + perf_slot_path] ; lea rsi, [rip + .Lfmt_slot] ; mov rdx, rsp ; call io_fmt
+    mov eax, NR_open ; lea rdi, [rip + perf_slot_path] ; xor esi, esi ; syscall
+    test eax, eax ; js .Lpi_r ; mov ebx, eax
+    mov edi, ebx ; lea rsi, [rip + perf_slots] ; mov edx, PF_SLOTS * SL_SIZE ; call io_read_all
+    mov edi, ebx ; call io_close
+.Lpi_r: add rsp, 16 ; pop rbx ; ret
+
+/* .Lexpand(edi = note, esi = voicing, rcx = dst) -> eax = count */
+.Lexpand: mov edx, [r12 + UI_CATEGORY]
+    mov eax, [rip + perf_engine] ; dec eax ; js .Lex_go ; mov edx, eax ; shr edx, 8
+.Lex_go: jmp dsp_voicing_notes
+
+/* perf_press(edi = key id, esi = note, edx = velocity) -> eax = 1 */
+.globl perf_press
+perf_press:
+    push rbx ; push r13 ; push r14 ; push r15 ; sub rsp, 24
+    mov r13d, edi ; mov r14d, esi ; mov r15d, edx
+    call perf_release
+    mov ebx, [r12 + UI_CUR_PRESET] ; lea eax, [rbx + 1] ; cmp eax, [rip + perf_engine] ; je .Lpp_go
+    mov edi, ebx ; call preset_get ; mov rdi, rax ; call dsp_init
+    lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
+    mov edi, ebx ; call perf_reset
+.Lpp_go:
+    mov esi, [r12 + UI_VOICING] ; mov eax, esi ; shl eax, 8 ; or eax, r14d
+    lea rcx, [rip + perf_kn] ; mov [rcx + r13*2], ax ; inc DWORD PTR [rip + perf_nheld]
+    mov edi, r14d ; mov rcx, rsp ; call .Lexpand ; mov ebx, eax ; xor r13d, r13d
+.Lpp_l:
+    movzx edi, BYTE PTR [rsp + r13]
+    lea rcx, [rip + perf_cnt] ; inc BYTE PTR [rcx + rdi]
+    cmp BYTE PTR [rcx + 128 + rdi], 0 ; je .Lpp_on      /* re-strike of a pedalled pitch: damp it first */
+    mov BYTE PTR [rcx + 128 + rdi], 0 ; call dsp_note_off
+.Lpp_on:
+    movzx esi, BYTE PTR [rsp + r13] ; mov edx, r15d ; call dsp_note_on
+    inc r13d ; cmp r13d, ebx ; jb .Lpp_l
+    test DWORD PTR [r12 + UI_PLAYING], 1 ; jnz .Lpp_r   /* play over a latched audition without moving it */
+    mov [r12 + UI_NOTE], r14d
+.Lpp_r:
+    or DWORD PTR [r12 + UI_PLAYING], 2 ; mov eax, 1
+    add rsp, 24 ; pop r15 ; pop r14 ; pop r13 ; pop rbx ; ret
+
+/* perf_release(edi = key id) */
+.globl perf_release
+perf_release:
+    lea rcx, [rip + perf_kn] ; movzx eax, WORD PTR [rcx + rdi*2] ; cmp eax, PF_NONE ; je .Lpl_0
+    mov WORD PTR [rcx + rdi*2], PF_NONE ; dec DWORD PTR [rip + perf_nheld]
+    push rbx ; push r13 ; sub rsp, 24
+    movzx edi, al ; movzx esi, ah ; mov rcx, rsp ; call .Lexpand ; mov ebx, eax ; xor r13d, r13d
+.Lpl_l:
+    movzx edi, BYTE PTR [rsp + r13] ; lea rcx, [rip + perf_cnt]
+    dec BYTE PTR [rcx + rdi] ; jnz .Lpl_n
+    cmp DWORD PTR [rip + perf_pedal], 0 ; je .Lpl_off
+    mov BYTE PTR [rcx + 128 + rdi], 1 ; jmp .Lpl_n
+.Lpl_off: call .Lnote_off
+.Lpl_n: inc r13d ; cmp r13d, ebx ; jb .Lpl_l
+    add rsp, 24 ; pop r13 ; pop rbx
+.Lpl_0: ret
+
+/* dsp_note_off(0) means "all notes", so pitch 0 must never reach it (voicings clamp to >= 12). */
+.Lnote_off: test edi, edi ; jz .Lpl_0 ; jmp dsp_note_off
+
+/* .Lpedal(edi = bit mask, esi = 0/1) */
+.Lpedal:
+    mov eax, [rip + perf_pedal] ; or eax, edi ; test esi, esi ; jnz .Lpd_s ; xor eax, edi
+.Lpd_s: mov [rip + perf_pedal], eax ; test eax, eax ; jnz .Lpl_0
+    push rbx ; xor ebx, ebx
+.Lpd_l:
+    lea rcx, [rip + perf_sus] ; cmp BYTE PTR [rcx + rbx], 0 ; je .Lpd_n
+    mov BYTE PTR [rcx + rbx], 0 ; cmp BYTE PTR [rcx + rbx - 128], 0 ; jne .Lpd_n
+    mov edi, ebx ; call .Lnote_off
+.Lpd_n: inc ebx ; cmp ebx, 128 ; jb .Lpd_l
+    pop rbx ; ret
+
+/* .Lrelease_range(edi = first id, esi = end id) */
+.Lrelease_range:
+    push rbx ; push r13 ; mov ebx, edi ; mov r13d, esi
+.Lrr_l: mov edi, ebx ; call perf_release ; inc ebx ; cmp ebx, r13d ; jb .Lrr_l
+    pop r13 ; pop rbx ; ret
+
+/* perf_key_down(esi = X keycode) -> eax = 1 redraw, 0 handled silently, -1 not ours */
+.globl perf_key_down
+perf_key_down:
+    mov DWORD PTR [rip + perf_msg], 0
+    lea rcx, [rip + perf_kst] ; movzx eax, BYTE PTR [rcx + rsi] ; mov BYTE PTR [rcx + rsi], 1
+    test eax, eax ; jz .Lkd_new ; cmp esi, KC_REPEATS ; jb .Lkd_0
+.Lkd_new:
+    cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
+    cmp esi, KC_RECORD ; je perf_rec_toggle
+    lea eax, [rsi - KC_DIGIT1] ; cmp eax, PF_SLOTS ; jb .Lrecall
+    lea eax, [rsi - KC_F1] ; cmp eax, PF_SLOTS ; jb .Lstore
+    mov eax, -1 ; ret
+.Lkd_ped: mov edi, 2 ; mov esi, 1 ; call .Lpedal
+.Lkd_0: xor eax, eax ; ret
+
+/* perf_key_up(esi = X keycode): only marks it. Auto-repeat sends release+press pairs,
+ * so perf_tick releases the note once a full audio block passed without a press. */
+.globl perf_key_up
+perf_key_up:
+    lea rcx, [rip + perf_kst] ; cmp BYTE PTR [rcx + rsi], 0 ; je .Lku_r ; mov BYTE PTR [rcx + rsi], 2
+.Lku_r: ret
+
+/* perf_focus_out: key releases now go to another window, so let go of everything. */
+.globl perf_focus_out
+perf_focus_out:
+    lea rdi, [rip + perf_kst] ; xor eax, eax ; mov ecx, 64 ; rep stosd
+    xor edi, edi ; mov esi, PF_MIDI ; call .Lrelease_range
+    mov edi, 2 ; xor esi, esi ; jmp .Lpedal
+
+/* perf_tick(r12): once per main-loop pass. Returns eax = 1 when the UI should redraw. */
+.globl perf_tick
+perf_tick:
+    push rbx ; push r13 ; xor ebx, ebx ; xor r13d, r13d
+.Ltk_l:
+    lea rcx, [rip + perf_kst] ; cmp BYTE PTR [rcx + rbx], 2 ; jb .Ltk_n
+    inc BYTE PTR [rcx + rbx] ; cmp BYTE PTR [rcx + rbx], 4 ; jb .Ltk_n
+    mov BYTE PTR [rcx + rbx], 0 ; mov r13d, 1
+    cmp ebx, KC_SHIFT_L ; je .Ltk_p ; cmp ebx, KC_SHIFT_R ; je .Ltk_p
+    mov edi, ebx ; call perf_release ; jmp .Ltk_n
+.Ltk_p: mov edi, 2 ; xor esi, esi ; call .Lpedal
+.Ltk_n: inc ebx ; cmp ebx, 256 ; jb .Ltk_l
+    call .Lmidi_poll ; or eax, r13d ; pop r13 ; pop rbx ; ret
+
+/* ------------------------------------------------------------------ */
+/* Raw ALSA MIDI input                                                 */
+/* ------------------------------------------------------------------ */
+.Lmidi_open1: mov esi, O_NONBLOCK ; mov eax, NR_open ; syscall ; test eax, eax ; js .Lmo_r
+    inc eax ; mov [rip + perf_midi_fd1], eax ; mov QWORD PTR [rip + perf_midi_st], 0
+.Lmo_r: ret
+
+/* First readable port wins; CELLULOID_MIDI names another. Unplugged ports are retried. */
+.Lmidi_open:
+    mov eax, [rip + perf_midi_try] ; inc DWORD PTR [rip + perf_midi_try] ; test eax, 127 ; jnz .Lmo_r
+    lea rdi, [rip + .Lenv_midi] ; call io_getenv ; mov rdi, rax ; test rax, rax ; jnz .Lmidi_open1
+    push rbx ; sub rsp, 64 ; xor ebx, ebx
+.Lmo_l:
+    mov eax, ebx ; shr eax, 2 ; mov [rsp], rax ; mov eax, ebx ; and eax, 3 ; mov [rsp + 8], rax
+    lea rdi, [rsp + 16] ; lea rsi, [rip + .Lfmt_midi] ; mov rdx, rsp ; call io_fmt
+    lea rdi, [rsp + 16] ; call .Lmidi_open1 ; jns .Lmo_d
+    inc ebx ; cmp ebx, 64 ; jb .Lmo_l
+.Lmo_d: add rsp, 64 ; pop rbx ; ret
+
+.Lmidi_poll:
+    push rbx ; push r13 ; push r14 ; xor r14d, r14d
+    cmp DWORD PTR [rip + perf_midi_fd1], 0 ; jne .Lmp_rd ; call .Lmidi_open
+.Lmp_rd:
+    mov edi, [rip + perf_midi_fd1] ; dec edi ; js .Lmp_r
+    lea rsi, [rip + perf_midi_buf] ; mov edx, 64 ; xor eax, eax ; syscall
+    cmp rax, -11 ; je .Lmp_r ; cmp rax, -4 ; je .Lmp_r ; test rax, rax ; jle .Lmp_cl
+    mov r13d, eax ; xor ebx, ebx
+.Lmp_b: lea rcx, [rip + perf_midi_buf] ; movzx eax, BYTE PTR [rcx + rbx]
+    cmp eax, 0xF8 ; jae .Lmp_n ; mov r14d, 1 ; call .Lmidi_byte   /* clock / active sensing: no redraw */
+.Lmp_n: inc ebx ; cmp ebx, r13d ; jb .Lmp_b ; jmp .Lmp_rd
+.Lmp_cl:                                               /* unplugged: no stuck notes */
+    mov edi, [rip + perf_midi_fd1] ; dec edi ; call io_close ; mov DWORD PTR [rip + perf_midi_fd1], 0
+    call .Lmidi_panic
+.Lmp_r: mov eax, r14d ; pop r14 ; pop r13 ; pop rbx ; ret
+
+.Lmidi_panic:
+    mov edi, PF_MIDI ; mov esi, PF_KEYS ; call .Lrelease_range
+    mov edi, 1 ; xor esi, esi ; jmp .Lpedal
+
+/* .Lmidi_byte(eax = byte): omni channel, running status; the caller drops real-time bytes */
+.Lmidi_byte:
+    test al, 0x80 ; jz .Lmb_d
+    cmp eax, 0xF0 ; jb .Lmb_s ; xor eax, eax            /* SysEx and system common: skip their data */
+.Lmb_s: mov [rip + perf_midi_st], eax ; mov DWORD PTR [rip + perf_midi_d1], 0
+.Lmb_r: ret
+.Lmb_d:
+    mov edx, [rip + perf_midi_st] ; and edx, 0xF0 ; jz .Lmb_r
+    cmp edx, 0xC0 ; je .Lmb_r ; cmp edx, 0xD0 ; je .Lmb_r
+    mov ecx, [rip + perf_midi_d1] ; test ecx, ecx ; jnz .Lmb_2
+    inc eax ; mov [rip + perf_midi_d1], eax ; ret
+.Lmb_2:
+    mov DWORD PTR [rip + perf_midi_d1], 0 ; dec ecx ; lea edi, [rcx + PF_MIDI]
+    cmp edx, 0x80 ; je perf_release
+    cmp edx, 0x90 ; jne .Lmb_cc ; test eax, eax ; jz perf_release
+    mov esi, ecx ; mov edx, eax ; jmp perf_press
+.Lmb_cc:
+    cmp edx, 0xB0 ; jne .Lmb_r
+    cmp ecx, 64 ; jne .Lmb_c1 ; mov edi, 1 ; xor esi, esi ; cmp eax, 64 ; setae sil ; jmp .Lpedal
+.Lmb_c1:
+    cmp ecx, 1 ; jne .Lmb_c2                            /* mod wheel -> Motion macro 0..+100 */
+    imul eax, eax, 100 ; xor edx, edx ; mov ecx, 127 ; div ecx
+    mov [r12 + UI_MACROS + 4], al ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1 ; ret
+.Lmb_c2: cmp ecx, 120 ; je .Lmidi_panic ; cmp ecx, 123 ; je .Lmidi_panic ; ret
+
+/* ------------------------------------------------------------------ */
+/* Live WAV takes                                                      */
+/* ------------------------------------------------------------------ */
+.globl perf_rec_toggle
+perf_rec_toggle: xor DWORD PTR [rip + perf_rec_on], 1 ; mov eax, 1 ; ret
+
+/* perf_rec_sync(edi = live output running): open or close the file to match perf_rec_on. */
+.globl perf_rec_sync
+perf_rec_sync:
+    test edi, edi ; jnz .Lrs_ok ; mov [rip + perf_rec_on], edi
+.Lrs_ok:
+    mov edi, [rip + perf_rec_fd1]
+    cmp DWORD PTR [rip + perf_rec_on], 0 ; je .Lrs_cl
+    test edi, edi ; jnz .Lrs_r
+    push rbx ; sub rsp, 48 ; xor ebx, ebx
+.Lrs_l:
+    inc ebx ; cmp ebx, 999 ; ja .Lrs_f
+    mov [rsp], rbx ; lea rdi, [rsp + 8] ; lea rsi, [rip + .Lfmt_take] ; mov rdx, rsp ; call io_fmt
+    lea rdi, [rsp + 8] ; mov esi, O_TAKE ; mov edx, 420 ; mov eax, NR_open ; syscall
+    cmp eax, -17 ; je .Lrs_l ; test eax, eax ; js .Lrs_f
+    mov ebx, eax ; inc eax ; mov [rip + perf_rec_fd1], eax
+    lea rsi, [rip + main_wav_tpl] ; lea rdi, [rip + perf_wav] ; mov ecx, WAV_HDR ; rep movsb
+    mov DWORD PTR [rip + perf_wav + 4], 36
+    mov edi, ebx ; lea rsi, [rip + perf_wav] ; mov edx, WAV_HDR ; call io_write_all
+    test rax, rax ; jns .Lrs_d
+.Lrs_f: mov DWORD PTR [rip + perf_rec_on], 0
+.Lrs_d: add rsp, 48 ; pop rbx
+.Lrs_r: ret
+.Lrs_cl: test edi, edi ; jz .Lrs_r ; mov DWORD PTR [rip + perf_rec_fd1], 0 ; dec edi ; jmp io_close
+
+/* perf_rec_write(rdi = s16 stereo, esi = frames). The header is refreshed with every
+ * block, so a take stays playable even if the program is killed. */
+.globl perf_rec_write
+perf_rec_write:
+    mov ecx, [rip + perf_rec_fd1] ; test ecx, ecx ; jz .Lrs_r
+    push rbx ; push r13 ; lea ebx, [rcx - 1] ; lea r13d, [rsi*4]
+    mov rsi, rdi ; mov edx, r13d ; mov edi, ebx ; call io_write_all ; test rax, rax ; js .Lrw_f
+    add [rip + perf_wav + 4], r13d ; add [rip + perf_wav + 40], r13d
+    mov eax, NR_pwrite64 ; mov edi, ebx ; lea rsi, [rip + perf_wav] ; mov edx, WAV_HDR ; xor r10d, r10d ; syscall
+    cmp DWORD PTR [rip + perf_wav + 40], 0xFFF00000 ; jb .Lrw_d   /* RIFF sizes are 32-bit (6.2 h) */
+.Lrw_f: mov DWORD PTR [rip + perf_rec_on], 0
+.Lrw_d: pop r13 ; pop rbx ; ret
+
+/* ------------------------------------------------------------------ */
+/* User sound slots: F1..F10 store, 1..0 recall (cue + voicing + DNA)  */
+/* ------------------------------------------------------------------ */
+.Lslot: shl eax, 4 ; lea rdx, [rip + perf_slots] ; add rdx, rax ; ret
+
+.Lstore:
+    call .Lslot
+    mov eax, [r12 + UI_CUR_PRESET] ; inc eax ; mov [rdx], eax
+    mov eax, [r12 + UI_VOICING] ; mov [rdx + 4], eax ; mov rax, [r12 + UI_MACROS] ; mov [rdx + 8], rax
+    lea rdi, [rip + perf_slot_path] ; cmp BYTE PTR [rdi], 0 ; je .Lst_r
+    call io_open_write ; test eax, eax ; js .Lst_r
+    push rbx ; mov ebx, eax
+    mov edi, eax ; lea rsi, [rip + perf_slots] ; mov edx, PF_SLOTS * SL_SIZE ; call io_write_all
+    test rax, rax ; js .Lst_c ; mov DWORD PTR [rip + perf_msg], 1
+.Lst_c: mov edi, ebx ; call io_close ; pop rbx
+.Lst_r: mov eax, 1 ; ret
+
+.Lrecall:
+    call .Lslot ; mov esi, [rdx] ; dec esi ; cmp esi, PRESET_COUNT ; jae .Lrc_0   /* empty or corrupt */
+    mov eax, [rdx + 4] ; and eax, 3 ; mov [r12 + UI_VOICING], eax
+    push rbx ; push r13 ; mov rbx, rdx ; mov r13d, esi ; xor esi, esi
+.Lrc_l:
+    movsx eax, BYTE PTR [rbx + 8 + rsi] ; mov ecx, -100 ; mov edx, 100 ; call io_clamp
+    mov [r12 + UI_MACROS + rsi], al ; inc esi ; cmp esi, 8 ; jb .Lrc_l
+    mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1
+    mov esi, r13d ; mov eax, esi ; shr eax, 8 ; mov [r12 + UI_CATEGORY], eax ; call ui_set_cue
+    pop r13 ; pop rbx ; mov eax, 1 ; ret
+.Lrc_0: xor eax, eax ; ret
+
+.section .note.GNU-stack,"",@progbits

@@ -58,11 +58,14 @@ The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16) |
 | <kbd>[</kbd> / <kbd>]</kbd> | Cycle cue-library texture filter (`ALL TEXTURES` or any of the 16 archetypes) |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
-| <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); repeats the current key on the new octave if held |
+| <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); a running audition moves with it |
 | <kbd>V</kbd> | Cycle chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
+| <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
+| <kbd>C</kbd> or click `REC` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
+| <kbd>F1</kbd>..<kbd>F10</kbd> / <kbd>1</kbd>..<kbd>0</kbd> | Save / recall your sound (cue, voicing and DNA tweaks); kept in `~/.celluloid86` |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
-| <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave; starts audition |
+| <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
 | Drag knob / double-click knob | Adjust live Timbre DNA macro offset (−100..+100) / reset single knob |
 | Mouse click | Feel rows, texture filter arrows, cue cards, `RANDOM`, `EXPORT WAV`, `RESET`, prev/next, Play button, octave −/+, voicing pills, piano keys |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Quit; stops audio and closes the display |
@@ -84,6 +87,19 @@ The top-right status pill shows:
 The Play button reads **AUDITION** while stopped and **PLAYING** while
 auditioning (including during the release tail).
 
+### Playing live
+
+- Keys, piano clicks and MIDI notes are polyphonic (16 voices) and play over a
+  latched audition, so <kbd>Space</kbd> can hold a drone under a melody. The
+  selected voicing turns every key into its chord.
+- **MIDI keyboard:** the first readable `/dev/snd/midiC*D*` port is used, on all
+  channels, and is picked up within a few seconds when plugged in later. Set
+  `CELLULOID_MIDI=/dev/snd/midiC2D0` to choose a port. Your user needs read access
+  to it (usually the `audio` group). Handled: note on/off with velocity, sustain
+  pedal (CC64), mod wheel (CC1, moves the Motion macro) and all notes off
+  (CC120/123). Pitch bend is ignored. ALSA sequencer-only software ports are not seen.
+- **Recording** needs a running live audio player. Silence between phrases is kept.
+
 ### Live audio backend
 
 `--ui` needs `aplay` from `alsa-utils` for speakers:
@@ -99,7 +115,7 @@ CELLULOID_APLAY=/path/to/player ./build/celluloid86 --ui
 The child command line is:
 
 ```
-aplay -q -t raw -f S16_LE -r 48000 -c 2
+aplay -q -t raw -f S16_LE -r 48000 -c 2 -B 40000
 ```
 
 If no player exists or `execve` fails, the UI stays responsive and shows the
@@ -293,6 +309,8 @@ and tail decay.
 |---|---|---|
 | `DISPLAY` | `x11.s` | Local X display (`:N`, `:N.S`, `unix:N`) |
 | `CELLULOID_APLAY` | `audio.s` | Override path to live audio player |
+| `CELLULOID_MIDI` | `perform.s` | Raw MIDI port to read instead of the first one found |
+| `HOME` | `perform.s` | Folder of the sound slot file `.celluloid86` |
 | `MOCK_APLAY_OUT` | `tests/mock_aplay.sh` | Output file for the QA mock player (test only) |
 
 ## 6. Exit codes
