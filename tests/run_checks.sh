@@ -240,6 +240,16 @@ else
     sed -n '1,6p' "$OUT/det_a.log" | sed 's/^/      /'
 fi
 
+# Live playing: repeats overlap and differ, one key holds one voice.
+if gcc -O2 -nostdlib -static -ffreestanding -fno-stack-protector -Wl,-e,playing_test_start \
+        -o "$OUT/playing_test" tests/playing_test.c build/{main,io,dsp,fx,audio,presets,preset_text,font,ui,x11}.o \
+        >"$OUT/playing.log" 2>&1; then
+    "$OUT/playing_test"; rc=$?
+    if [ "$rc" -eq 0 ]; then pass "live playing: repeats ring on, vary, and never stack a key"; else fail "live playing check $rc (see tests/playing_test.c)"; fi
+else
+    fail "live playing test did not build"; sed -n '1,6p' "$OUT/playing.log" | sed 's/^/      /'
+fi
+
 # Tuning guard on two clear tonal cues already rendered above (C4 and A4).
 pitch_guard() { # name, wav, note
     local name="$1" wav="$2" note="$3"

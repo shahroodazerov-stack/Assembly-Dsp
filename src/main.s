@@ -338,11 +338,25 @@ dsp_voicing_notes:
     cmp edx, 12 ; cmovl edx, edi ; mov r8d, 120 ; cmp edx, r8d ; cmovg edx, r8d
     mov [rcx + r11], dl ; inc r11d ; cmp r11d, eax ; jb .Lvn_l ; ret
 
+.equ TV_FADE, MAIN_BLK_FR
 .globl dsp_trigger_voicing
 dsp_trigger_voicing:
     push rbx ; push r12 ; push r13 ; push r14 ; sub rsp, 24
     mov ebx, edi ; mov r12d, esi ; mov r13d, edx ; mov r14, rcx
-    call preset_get ; mov rdi, rax ; call dsp_init
+    call preset_get ; mov rdi, rax
+    /* Same cue still loaded: keep reverb, release tails & RNG, so repeats overlap and never sound identical */
+    mov rsi, rax ; lea rdi, [rip + dsp_cur_preset] ; mov ecx, PRESET_SIZE ; repe cmpsb ; jne .Ltv_new
+    xor edi, edi ; call dsp_note_off ; jmp .Ltv_set
+.Ltv_new:
+    /* New cue: fade the old one out over 8 ms (no-op when no live audio) */
+    push rax ; push rax
+    lea rdi, [rip + main_blk] ; mov esi, TV_FADE ; call dsp_render_block
+    lea rdi, [rip + main_blk] ; mov ecx, TV_FADE * 2
+.Ltv_fd:
+    movsx eax, WORD PTR [rdi] ; imul eax, ecx ; cdq ; mov esi, TV_FADE * 2 ; idiv esi ; stosw ; dec ecx ; jnz .Ltv_fd
+    lea rdi, [rip + main_blk] ; mov esi, TV_FADE ; call audio_live_write
+    pop rdi ; pop rdi ; call dsp_init
+.Ltv_set:
     mov rdi, r14 ; call dsp_set_macros
     mov edi, r12d ; mov esi, r13d ; mov edx, ebx ; shr edx, 8 ; mov rcx, rsp
     call dsp_voicing_notes ; mov ebx, eax ; xor r12d, r12d
@@ -357,6 +371,6 @@ main_export_cue_wav:
     mov [rsp], rbx ; lea rdi, [rip + main_exp_path] ; lea rsi, [rip + .Lfmt_exp] ; mov rdx, rsp ; call io_fmt
     push r12 ; push r12
     lea rdi, [rip + main_exp_path] ; mov esi, ebx ; mov edx, 288000 ; mov ecx, 201600 ; xor r8d, r8d ; mov r9d, 108
-    call .Lrender_wav ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret
+    call .Lrender_wav ; mov WORD PTR [rip + dsp_cur_preset], -1 ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret
 
 .section .note.GNU-stack,"",@progbits

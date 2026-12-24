@@ -430,10 +430,11 @@ hiir_c1:     .long 0x3F0D350D, 0x3F0D350D, 0x3F5A1994, 0x3F5A1994
 .balign 32
 tbl_eng_tr:  .float 0.52, 0.72, 0.96, 1.32, 0.94, 0.35, 0.42, 0.60
 
-/* Per-texture vibrato & pitch-drift scales (Brass=0.45/2.20, Choir=0.10/1.20, Supersaw=0.25/1.80!) */
+/* Per-texture vibrato & pitch-drift scales. Struck/plucked notes (piano, bells, harp) cannot vibrate their pitch.
+   Peak at C4, vel 108: choir ~20 c & flute ~10 c at lfo_depth 100, brass ~6 c at 50 (strings: p1_str_vib_*). */
 .balign 16
-tex_vib_sc:  .float 0.15, 0.00, 0.25, 0.25, 0.20, 0.45, 0.10, 0.15
-             .float 0.25, 0.00, 0.25, 0.75, 0.00, 0.20, 0.00, 0.75
+tex_vib_sc:  .float 0.00, 0.00, 0.00, 0.00, 0.20, 1.33, 2.20, 0.00
+             .float 1.10, 0.00, 0.25, 0.75, 0.00, 0.20, 0.00, 0.75
 tex_drf_c:   .float 1.20, 0.60, 0.80, 0.80, 1.50, 2.20, 1.20, 1.20
              .float 0.32, 0.10, 1.80, 4.50, 1.20, 1.50, 0.16, 4.50
 
@@ -653,7 +654,6 @@ fe_arp_att_u8: .long 0X3D430C31
 fe_arp_d8: .long 0X3F7FCE5F
 fe_lfo_slew8: .long 0X3CE06C93
 fe_vib_drf_i: .long 0X3651B717
-fe_hum_pit: .long 0X3988509C
 fe_drift_a: .long 0X3B902DE0
 fe_drift_g: .long 0X41A970A4
 fe_drift_o: .long 0X3F6902DE
@@ -896,7 +896,7 @@ fe_eng_kt_oct:  .float 0.02777778, 0.02777778, 0.04166667, 0.02777778
 fe_eng_vib_del: .float 0.180, 0.220, 0.350, 0.200, 0.400, 0.250, 0.120, 0.200
 fe_eng_vib_ifd: .float 3.125, 2.631579, 2.222222, 2.777778, 2.0, 2.857143, 4.0, 3.333333
 fe_eng_drf_o:   .float 0.055, 0.065, 0.030, 0.080, 0.025, 0.040, 0.035, 0.070
-fe_eng_drf_a:   .float 0.018, 0.025, 0.008, 0.028, 0.006, 0.010, 0.012, 0.020
+fe_eng_drf_a:   .float 0.050, 0.070, 0.008, 0.080, 0.006, 0.010, 0.036, 0.040
 fe_eng_vel_def: .float 1.0, 0.55, 0.90, 0.45, 0.85, 0.65, 0.25, 0.95
 fe_eng_rmul_sp: .float 0.10, 0.10, 0.03, 0.10, 0.03, 0.03, 0.05, 0.10
 /* Upgraded eng_tr_r8: E7 tightened 35 ms -> 16 ms (0x3F7D58E0) to eliminate p2335 zipper */
@@ -918,6 +918,9 @@ fe_tex_rfenv_m: .byte 3, 1, 0, 0, 1, 2, 1, 1, 1, 1, 1, 0, 2, 1, 0, 1
 
 /* Max chord micro-onset stagger in 8-sample sub-blocks (0 = rhythm/bass locked) */
 fe_tex_onset_m8:.byte 8, 18, 8, 8, 0, 12, 18, 8, 12, 12, 16, 12, 0, 0, 18, 0
+
+/* Max per-note intonation error in half-cents: bowed/blown/sung wander, fixed-pitch stays put */
+fe_tex_int_hc:  .byte 1, 5, 1, 1, 0, 5, 6, 1, 4, 1, 3, 1, 0, 0, 3, 0
 
 /* --- phys1 tables --- */
 /* --- 32-Byte Aligned AVX2 Vectors --- */
@@ -1005,8 +1008,9 @@ p1_str_det_tu:   .long 0x00000000, 0xBE051EB8, 0x3E051EB8, 0xBE8A3D71, 0x3E8A3D7
 p1_str_beta_m:   .long 0x3F800000, 0x3F70A3D7, 0x3F87AE14, 0x3F6147AE, 0x3F8F5C29 /* 1.00,0.94,1.06,0.88,1.12 */
 p1_str_pan_off:  .long 0x00000000, 0xBF051EB8, 0x3F051EB8, 0xBF6147AE, 0x3F6147AE /* 0, +-0.52, +-0.88 */
 p1_str_lag_s:    .long 0x00000000, 0x3C449BA6, 0x3CB43958, 0x3D03126F, 0x3D2C0831 /* 0,12,22,32,42 ms */
-p1_str_vib_sin:  .long 0x3DA3D70A, 0x3DA3D70A, 0x3DA3D70A, 0x3F5C28F6, 0xBF333333 /* 0.08,0.08,0.08,+0.86,-0.70 */
-p1_str_vib_cos:  .long 0x00000000, 0x3F3851EC, 0xBF3851EC, 0x00000000, 0x00000000 /* 0, +0.72, -0.72, 0, 0 */
+/* Per-desk vibrato as sin/cos parts: ~13 c peak each at lfo_depth 100, desks out of phase, leader widest */
+p1_str_vib_sin:  .float 1.65, -0.14, -0.13, 0.90, -1.50
+p1_str_vib_cos:  .float 0.00, 1.59, -1.49, 1.07, 0.00
 p1_str_ph_off:   .long 0x00000000, 0x3E45A1CB, 0x3F1E353F, 0x3EBDF3B6, 0x3F4F1AA0 /* 0,0.193,0.618,0.371,0.809 */
 /* Desk phase offsets relative to r15 = voice + 128 (20 B) */
 p1_str_ph_slot:  .long V_PH1, V_PH2, V_PH3, V_PH4, V_ARP_PH
@@ -1328,6 +1332,7 @@ dsp_fc:         .zero 40 * 4
 .globl mix_buf
 mix_buf:        .zero MIX_BUF_FRAMES * 8
 .balign 32
+    .globl dsp_voices
 dsp_voices:     .zero 16 * V_SIZE
 .balign 32
 p_ss_ratios:    .zero 32
@@ -1343,6 +1348,7 @@ p_prev_noise_g: .zero 4
 p_prev_fm_idx:  .zero 4
 p_prev_dirty:   .zero 4
                 .zero 4
+    .globl dsp_cur_preset
 dsp_cur_preset: .zero PRESET_SIZE
 dsp_preset:     .zero 8
 dsp_macro_offs: .zero 8
@@ -1802,7 +1808,16 @@ dsp_fe_note_on:
     /* Velocity & initial envelope state */
     lea eax, [r13 + r13]
     vcvtsi2ss xmm0, xmm0, eax
-    vmulss xmm0, xmm0, [rdi + 52]
+    vmulss xmm3, xmm0, [rdi + 52]
+    /* Touch: +-6% velocity per note, so level, brightness & attack vary together (E5 SubBass exact) */
+    cmp ecx, 5
+    je .Lno_touch
+    call .Lnext_rng
+    vmulss xmm0, xmm0, [rdi - 12]
+    vfmadd213ss xmm3, xmm0, xmm3 /* v*u + v */
+    vminss xmm3, xmm3, [rdi - 128]
+.Lno_touch:
+    vmovaps xmm0, xmm3
     vmovss [r15 + V_VEL], xmm0
     vmovaps xmm1, xmm0
     vmulss xmm1, xmm1, [rdi + 4]
@@ -1827,56 +1842,60 @@ dsp_fe_note_on:
     vmovss [r15 + V_VEL_OCT], xmm1
 
     /* Deterministic micro-humanization & analog component tolerances */
-    /* 1. Envelope timing humanization +-1.5% */
+    /* 1. Envelope timing humanization +-6% */
     call .Lnext_rng
-    vmulss xmm0, xmm0, [rdi + 16]
+    vmulss xmm0, xmm0, [rdi - 12]
     vaddss xmm0, xmm0, [rdi - 128]
     vmovss [rsp + 16], xmm0                 /* hum_env */
 
-    /* 2. Touch amplitude humanization +-1.5% (bypassed on E5 SubBass) */
-    call .Lnext_rng
-    cmp DWORD PTR [rsp + 32], 5
-    je .Lno_hamp_sk
-    vmulss xmm0, xmm0, [rdi + 16]
-    vaddss xmm0, xmm0, [rdi - 128]
-    vmulss xmm0, xmm0, [rbp + VF_VEL_AMP]
-    vmovss [rbp + VF_VEL_AMP], xmm0
-.Lno_hamp_sk:
-
-    /* 3. Analog cutoff tolerance +-1.2% (single clean spread, folded into V_KT_MUL) */
+    /* 2. Analog cutoff tolerance +-1.2% (single clean spread, folded into V_KT_MUL) */
     call .Lnext_rng
     vmulss xmm0, xmm0, [rip + fe_0012]
     vaddss xmm0, xmm0, [rdi - 128]
     vmovss [rsp + 20], xmm0                 /* cut_tol */
 
-    /* 4. Analog resonance tolerance +-2.0% -> VF_RES_TOL */
+    /* 3. Analog resonance tolerance +-2.0% -> VF_RES_TOL */
     call .Lnext_rng
     vmulss xmm0, xmm0, [rdi + 68]
     vaddss xmm0, xmm0, [rdi - 128]
     vmovss [rbp + VF_RES_TOL], xmm0
 
-    /* 5. Analog L/R cutoff skew +-0.6% -> VF_LR_SKEW */
+    /* 4. Analog L/R cutoff skew +-0.6% -> VF_LR_SKEW */
     call .Lnext_rng
     vmulss xmm0, xmm0, [rip + fe_tol_lr]
     vmovss [rbp + VF_LR_SKEW], xmm0
 
-    /* 6. Organic 0.15 Hz vibrato-rate drift seed -> VE_VIB_DRIFT in [0, 1) */
+    /* 5. Organic 0.15 Hz vibrato-rate drift seed -> VE_VIB_DRIFT in [0, 1) */
     call .Lnext_rng
     vaddss xmm0, xmm0, [rdi - 128]
     vmulss xmm0, xmm0, [rdi - 120]
     vmovss [rbp + VE_VIB_DRIFT], xmm0
 
-    /* 7. Chord micro-intonation (+-0.45c) & VF_ONSET_DLY (chord voices 2+ & non-E5) */
+    /* 6. Free-running LFO start phase: chord notes never swing their vibrato in lockstep.
+       Shapes 0/1 only; saw/square/S&H stay note-synced. */
+    cmp DWORD PTR [rbx + PO_LFO_SHAPE], 1
+    ja .Lno_lfo_sync
     call .Lnext_rng
-    vmovaps xmm6, xmm0                      /* u_pit */
-    call .Lnext_rng                      /* u_dly in xmm0 */
-    vmovss xmm1, [rdi - 128]               /* default hum_pit = 1.0 */
+    vaddss xmm0, xmm0, [rdi - 128]
+    vmulss xmm0, xmm0, [rdi - 120]
+    vmovss [r15 + V_LFO_PH], xmm0
+.Lno_lfo_sync:
+
+    /* 7. Player intonation (per texture, every note) & VF_ONSET_DLY (chord voices 2+ & non-E5) */
+    call .Lnext_rng
+    mov eax, [rbx + PO_TEXTURE]
+    lea rdx, [rip + fe_tex_int_hc]
+    movzx eax, BYTE PTR [rdx + rax]
+    vcvtsi2ss xmm1, xmm1, eax
+    vmulss xmm1, xmm1, [rdi - 120]          /* half-cents -> cents */
+    vmulss xmm1, xmm1, [rip + fe_c2l]
+    vfmadd213ss xmm1, xmm0, [rdi - 128]     /* hum_pit = 1 + u * cents * ln2/1200 */
+    vmovss [rsp + 24], xmm1                 /* .Lnext_rng clobbers only xmm0/eax */
+    call .Lnext_rng                         /* u_dly in xmm0 */
     test r14d, r14d
     jz .Lno_noch
     cmp DWORD PTR [rsp + 32], 5
     je .Lno_noch
-    vmulss xmm6, xmm6, [rip + fe_hum_pit]
-    vaddss xmm1, xmm1, xmm6                 /* hum_pit = 1 +- 0.00026 */
     mov eax, [rbx + PO_TEXTURE]
     lea rdx, [rip + fe_tex_onset_m8]
     movzx edx, BYTE PTR [rdx + rax]
@@ -1889,7 +1908,6 @@ dsp_fe_note_on:
     vcvttss2si eax, xmm0
     mov [rbp + VF_ONSET_DLY], eax
 .Lno_noch:
-    vmovss [rsp + 24], xmm1                 /* hum_pit */
 
     /* Initialize VE_* continuity fields & exact t=0 VE_LFO_SM */
     vmovss xmm0, [rdi - 128]
@@ -1899,7 +1917,7 @@ dsp_fe_note_on:
     cmp eax, 2 ; je .Lno_lsm_saw
     cmp eax, 3 ; je .Lno_lsm_sq
     cmp eax, 4 ; je .Lno_lsm_sh
-    /* shape 0 (sine) & 1 (tri): exact 0.0 at ph=0 (already zeroed) */
+    /* shape 0 (sine) & 1 (tri): 0.0; the first 8-sample cutoff ramp reaches the real phase while amp ~ 0 */
     jmp .Lno_lsm_dn
 .Lno_lsm_saw:
     vmovss xmm0, [rip + fe_n1]
@@ -1985,8 +2003,12 @@ dsp_fe_note_on:
     mov eax, [rbx + PO_TEXTURE]
     lea rdx, [rip + fe_tex_penv_c]
     vmovss xmm0, [rdx + rax*4]
-    vmulss xmm0, xmm0, [rip + fe_inv1200]
+    vmulss xmm1, xmm0, [rip + fe_inv1200]
+    call .Lnext_rng                         /* scoop depth +-35% per note */
+    vmulss xmm0, xmm0, [rdi - 108]
+    vfmadd213ss xmm0, xmm1, xmm1
     vmovss [r15 + V_PENV_AMT], xmm0
+    mov eax, [rbx + PO_TEXTURE]             /* .Lnext_rng clobbered eax */
     lea rdx, [rip + fe_tex_penv_ms]
     vmovss xmm0, [rdx + rax*4]
     vmulss xmm0, xmm0, [rdi + 24]
@@ -2644,6 +2666,8 @@ dsp_fe_block_env:
     vmovss xmm3, [rdi - 32]
     vsubss xmm3, xmm3, xmm0 ; vsubss xmm3, xmm3, xmm0
     vmulss xmm1, xmm1, xmm3
+    vmulss xmm3, xmm1, [rdi - 108]          /* depth wanders +-35% with the slow drift */
+    vfmadd231ss xmm1, xmm3, [r15 + V_DRIFT2]
     vmovss [rsp + 52], xmm1
     vmovss [r14 + FEB_VIB_EFF], xmm1
 
@@ -6995,6 +7019,8 @@ dsp_note_on:
     push rbp ; push rbx ; push r12 ; push r13 ; push r14 ; push r15
     mov r14d, edx ; mov eax, esi ; xor ecx, ecx ; mov edx, 127 ; call io_clamp ; mov r13d, eax
     mov eax, r14d ; inc ecx ; call io_clamp ; mov r14d, eax
+    mov edi, r13d ; test edi, edi ; jz .Lon_nk ; call dsp_note_off  /* restruck key releases its old voice (0 = all) */
+.Lon_nk:
     lea rbp, [rip + dsp_fc + 128]
     lea r9, [rip + dsp_voices] ; mov r8, r9 ; xor r11d, r11d ; xor r12d, r12d
     mov r10d, 16 ; vmovss xmm1, [rbp + DC_18]
