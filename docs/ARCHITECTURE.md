@@ -216,7 +216,8 @@ mix_buf (<= 96 frames × stereo float32 @ 48 kHz)
    │
    ├── Stage 2: 48 kHz Scoring-Stage ER + Diffuser + 16-Line Split-Bank Prime FDN
    │     ├─ Per-cue room (`fx_rev_set_room`): T60 × texture scale (75% piano .. 180% organ),
-   │     │  size = clamp(T60 / 2.8 s, 0.5, 1) scales all ER and FDN lengths; fixed until the next cue
+   │     │  size = clamp(T60 / 2.8 s, 0.55, 1) scales all ER and FDN lengths; fixed until the next cue
+   │     ├─ Per-texture distance: reverb send × 100% (bass) .. 130% (piano) .. 240% (organ)
    │     ├─ Input = dry + chorus + tape echo, so repeats sit in the same room as the note
    │     ├─ 24-tap 3-zone AIR Lyndhurst / Abbey Road ER (6.52..74.40 ms at full size; 9.5/5.2/2.6 kHz LP;
    │     │  LR4 280 Hz ER Side monoizer) + shared 12–38 ms pre-delay
