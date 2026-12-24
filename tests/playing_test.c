@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..5 = the check that failed. */
+ * Exit 0 = pass, 1..6 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -7,6 +7,8 @@ extern unsigned char dsp_voices[];
 enum { N = 24000, V_SIZE = 512, V_GATE = 2, V_NOTE = 3 };
 static s16 a[2 * N], b[2 * N], gap[2 * 480];
 static const signed char zero[8];
+extern unsigned char *preset_get(int);
+extern int dsp_init(const void *);
 
 static int peak(const s16 *p, int n) {
     int m = 0;
@@ -21,7 +23,25 @@ static int held(int note) {
     }
     return c;
 }
+/* Loudest / quietest 5 ms energy (x100) of a dry, steady note with the given LFO shape. */
+static long swing(int tex, int shape) {
+    unsigned char p[40], *q = preset_get(tex);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[20] = 200; p[21] = 200; p[22] = shape;         /* LFO rate (~5.5 Hz), depth, shape */
+    p[24] = p[25] = p[26] = p[27] = 0;               /* no effects */
+    dsp_init(p); dsp_note_on(0, 60, 108);
+    dsp_render_block(a, N); dsp_render_block(a, N);
+    long lo = 0, hi = 0;
+    for (int w = 0; w < 100; w++) {
+        long e = 1;
+        for (int i = 0; i < 480; i++) e += a[w * 480 + i] * (long)a[w * 480 + i];
+        if (!w || e < lo) lo = e;
+        if (e > hi) hi = e;
+    }
+    return hi / (lo / 100 + 1);
+}
 static int run(void) {
+    if (swing(1, 3) * 2 < swing(1, 0) * 3 || swing(9, 3) * 5 < swing(9, 0) * 6) return 6; /* tremolo strings, organ tremulant */
     for (int tex = 0; tex < 16; tex++) {
         dsp_trigger_voicing(tex, 60, 0, zero); dsp_render_block(a, N);
         int before = peak(a + 2 * (N - 480), 960);
