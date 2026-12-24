@@ -76,6 +76,7 @@ C1_VEC_ASM = """.intel_syntax noprefix
 .byte 0xE9 ; .long x11_run - . - 4
 .byte 0xE9 ; .long ui_init - . - 4
 .byte 0xE9 ; .long ui_render_band - . - 4
+.byte 0xE9 ; .long perf_render_midi - . - 4
 .section .note.GNU-stack,"",@progbits
 """
 
@@ -182,7 +183,7 @@ def main():
     assert hdr_off + 20 == len(loader_bytes), f"hdr_off+20 ({hdr_off+20}) != len(loader) ({len(loader_bytes)})"
     assert len(loader_bytes) + 4 <= 4096, f"Stage-1 loader ({len(loader_bytes)+4} B) > 4096 B"
 
-    # Assemble Chunk 1 15-byte entry jump vector
+    # Assemble Chunk 1 20-byte entry jump vector
     c1_vec_s = os.path.join(PACK_DIR, "c1_vec.s")
     c1_vec_o = os.path.join(PACK_DIR, "c1_vec.o")
     open(c1_vec_s, "w").write(C1_VEC_ASM)
@@ -196,6 +197,7 @@ def main():
         f"--defsym=x11_run={C1_BASE:#x}",
         f"--defsym=ui_init={C1_BASE + 5:#x}",
         f"--defsym=ui_render_band={C1_BASE + 10:#x}",
+        f"--defsym=perf_render_midi={C1_BASE + 15:#x}",
         f"--defsym=preset_text_base={C2_BASE:#x}",
         f"--defsym=loader_load_chunk={ldr_call:#x}",
         "-o", c0_elf, *c0_inputs,
@@ -205,7 +207,7 @@ def main():
     assert c0_syms["loader_load_chunk"][0] == ldr_call
 
     # 2. Link Chunk 1 at 0x600000
-    skip = {"x11_run", "ui_init", "ui_render_band", "preset_text_base", "loader_load_chunk"}
+    skip = {"x11_run", "ui_init", "ui_render_band", "perf_render_midi", "preset_text_base", "loader_load_chunk"}
     defsyms = [
         f"--defsym={name}={addr:#x}"
         for name, (addr, stype) in c0_syms.items()

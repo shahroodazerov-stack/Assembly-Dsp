@@ -34,17 +34,18 @@
 .equ O_VOICE,    15
 .equ O_NCNT,     16
 .equ O_MODE,     17
+.equ O_MIDI,     31      /* not a slot: --midi keeps its path in main_midi */
 
 .section .rodata.str,"a",@progbits
 .Lopt_strs:
     .asciz "ui","shot","list","show","render","bench","version","help"
     .asciz "preset","category","track","note","octave","tick"
     .asciz "playing","audio-live","velocity","duration","gate-ms"
-    .asciz "seconds","limit","notes","strum-ms","voicing","macros"
+    .asciz "seconds","limit","notes","strum-ms","voicing","macros","midi"
     .byte 0
 .Lerr_msg:  .asciz "err\n"
 .Lstr_ver:  .asciz "CELLULOID 86 v3\n"
-.Lhelp_txt: .asciz "CELLULOID 86 --ui --shot --list --show --render --notes --strum-ms --bench --version\n"
+.Lhelp_txt: .asciz "CELLULOID 86 --ui --shot --list --show --render --notes --strum-ms --midi --bench --version\n"
 .Lfmt_lhdr: .asciz "ID | FEEL | NAME | SCENE\n"
 .Lfmt_list: .asciz "%4 | %s | %s | %s\n"
 .Lfmt_bmp:  .asciz "BMP %s\n"
@@ -58,7 +59,7 @@
     .byte 0|0, 32|1, 0|2, 64|3, 32|4, 0|5, 0|6, 0|7
     .byte 128|O_PRESET, 128|O_CAT, 128|O_TRACK, 128|O_NOTE, 128|O_OCTAVE, 128|O_TICK
     .byte 96|O_PLAY, 96|O_LIVE, 128|O_VEL, 160|O_DUR, 128|O_GATE
-    .byte 128|O_SEC, 128|O_LIMIT, 192|O_NCNT, 128|O_STRUM, 128|O_VOICE, 224|18
+    .byte 128|O_SEC, 128|O_LIMIT, 192|O_NCNT, 128|O_STRUM, 128|O_VOICE, 224|18, 32|O_MIDI
 
 .Lopt_defs:
     .word 0, -1, 0, 0, 0, 60, 4, 0, 0, 110, 6000, -1, 5, 4096, 0, 0, 0, 0
@@ -94,6 +95,7 @@ main_macros:    .space 8
 main_exp_path:  .space 32
 .balign 8
 main_path:      .quad 0
+main_midi:      .quad 0
 main_opts:      .space 19 * 4
 
 .section .text
@@ -216,6 +218,8 @@ _start:
 .Lo_arg:
     cmp r14d, r12d ; jge .Lerr ; mov rdi, [r13 + r14*8] ; inc r14d
     cmp edx, 3 ; ja .Lo_val
+    cmp ebx, O_MIDI ; jne .Lo_md ; mov [rip + main_midi], rdi ; jmp .Larg_l
+.Lo_md:
     mov [rbp + O_MODE*4], ebx
     cmp edx, 1 ; jne .Lo_shw ; mov [rip + main_path], rdi ; jmp .Larg_l
 .Lo_shw: mov ebx, O_SHOW ; jmp .Lo_int
@@ -229,7 +233,8 @@ _start:
 .Lo_st:  test eax, eax ; js .Lerr ; mov [rbp + rbx*4], eax ; jmp .Larg_l
 
 .Lparse_ok:
-    mov eax, [rbp + O_MODE*4] ; lea rdx, [rip + .Lmode_jt] ; movzx eax, WORD PTR [rdx + rax*2]
+    mov eax, [rbp + O_MODE*4] ; cmp QWORD PTR [rip + main_midi], 0 ; je .Lpo_go ; cmp eax, MODE_RENDER ; jne .Lerr
+.Lpo_go: lea rdx, [rip + .Lmode_jt] ; movzx eax, WORD PTR [rdx + rax*2]
     lea rdx, [rip + .Lh_ui] ; add rdx, rax ; jmp rdx
 
 .Lh_ui:
@@ -287,7 +292,12 @@ _start:
     lea rdi, [rip + .Lfmt_show] ; jmp .Lpr_e
 
 .Lh_render:
-    call .Lresolve_pr ; mov ebx, eax
+    call .Lresolve_pr ; mov ebx, eax ; mov r15, [rip + main_path]
+    cmp QWORD PTR [rip + main_midi], 0 ; je .Lrg_n
+    mov edi, 1 ; call loader_load_chunk
+    mov rdi, [rip + main_midi] ; mov rsi, r15 ; mov edx, ebx ; mov ecx, [rbp + O_VOICE*4] ; lea r8, [rip + main_macros]
+    call perf_render_midi ; test eax, eax ; jz .Lerr ; mov [rsp], rax ; jmp .Lrg_ok
+.Lrg_n:
     mov r13d, [rbp + O_DUR*4] ; mov eax, [rbp + O_GATE*4] ; test eax, eax ; jns .Lrg_c
     imul eax, r13d, 7 ; xor edx, edx ; mov ecx, 10 ; div ecx
 .Lrg_c: mov r14d, eax ; mov r8d, [rbp + O_STRUM*4]
@@ -297,8 +307,9 @@ _start:
 .Lrg_go:
     imul edx, r13d, 48 ; imul ecx, r14d, 48 ; imul r8d, r8d, 48 ; mov r9d, [rbp + O_VEL*4] ; mov [rsp], rdx
     mov eax, [rbp + O_NCNT*4] ; push rax ; push rax
-    mov r15, [rip + main_path] ; mov rdi, r15 ; mov esi, ebx ; call .Lrender_wav
+    mov rdi, r15 ; mov esi, ebx ; call .Lrender_wav
     add rsp, 16 ; test eax, eax ; jz .Lerr
+.Lrg_ok:
     mov [rsp + 8], r15 ; lea rdi, [rip + .Lfmt_ren] ; jmp .Lpr_e
 
 .Lh_bench:

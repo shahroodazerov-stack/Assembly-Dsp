@@ -137,6 +137,8 @@ celluloid86 --show N
 celluloid86 --render FILE.wav [--preset N | --category C --track T]
             [--note N | --notes LIST] [--voicing V] [--macros M1..M8]
             [--strum-ms MS] [--velocity V] [--duration SEC] [--gate-ms MS]
+celluloid86 --render FILE.wav --midi SONG.mid [--preset N | --category C --track T]
+            [--voicing V] [--macros M1..M8]
 celluloid86 --bench [--preset N] [--seconds S]
 celluloid86 --version | --help
 ```
@@ -226,6 +228,26 @@ through Cytomic TPT-SVF mastering EQ + M/S imaging (LR4 @ 165 Hz), transformer
 saturation, glue compression, a 32-sample Kaiser true-peak lookahead limiter
 (C2 ceiling at −1.21 dBFS), and deterministic AVX2 TPDF dither before unbiased
 round-to-nearest-even 16-bit conversion.
+
+### `--render FILE.wav --midi SONG.mid`
+
+Plays a whole Standard MIDI File (type 0 or 1) through one cue and writes the
+result, so a piece written in any notation program or DAW can be heard with any
+sound.
+
+```bash
+./build/celluloid86 --render score.wav --midi score.mid --preset 741
+```
+
+- Follows tempo changes, velocity, the sustain pedal (CC64) and the mod wheel
+  (CC1, Motion). Channels keep separate notes and pedals.
+- Pitch bend moves every sounding note, so a bend is ignored while another
+  channel holds notes.
+- All tracks use the one cue, with at most 16 voices sounding at once. Channel 10
+  (drums) is skipped, and instrument changes in the file are ignored.
+- The file ends after the last note and its reverb have faded.
+- `--note`, `--notes`, `--duration`, `--gate-ms`, `--strum-ms` and `--velocity`
+  do not apply. Unreadable files, or a silence over 10 minutes, exit with status 2.
 
 ### `--shot FILE.bmp`
 

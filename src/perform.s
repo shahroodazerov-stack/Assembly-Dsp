@@ -9,8 +9,10 @@
 .intel_syntax noprefix
 .include "celluloid.inc"
 
-.equ PF_MIDI,       256            /* key ids: 0 mouse, 8..255 X keycodes, 256+note MIDI */
-.equ PF_KEYS,       384
+.equ PF_MIDI,       256            /* key ids: 0 mouse, 8..255 X keycodes, 256 + channel*128 + note MIDI */
+.equ PF_KEYS,       256 + 16*128
+.equ PD_MIDI,       0xFFFF         /* pedal bits: one per MIDI channel, then Shift */
+.equ PD_SHIFT,      0x10000
 .equ PF_NONE,       0xFFFF
 .equ PF_VEL,        108            /* velocity of computer keys and mouse */
 .equ PF_SLOTS,      8
@@ -22,6 +24,16 @@
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
 .equ NR_pwrite64,   18
+.equ NR_lseek,      8
+.equ MF_TRACKS,     256
+.equ MF_BLOCK,      384
+.equ MF_MAX_GAP,    10*60*48000    /* no real song waits 10 min: a damaged delta must not fill the disk */
+.equ MF_QUIET,      48000          /* a song ends after 1 s of digital silence */
+.equ TK_PTR,        0              /* next byte; 0 = track finished */
+.equ TK_END,        8
+.equ TK_TICK,       16             /* absolute tick of the next event */
+.equ TK_ST,         24             /* running status */
+.equ TK_SIZE,       32
 .equ O_NONBLOCK,    2048
 .equ O_TAKE,        193            /* O_WRONLY | O_CREAT | O_EXCL: never overwrite a take */
 
@@ -43,9 +55,13 @@ perf_slots:     .space PF_SLOTS * SL_SIZE
 perf_slot_path: .space 256             /* empty = HOME unusable, slots last for the session */
 perf_midi_buf:  .space 64
 perf_wav:       .space WAV_HDR
+.balign 32
+perf_blk:       .space MF_BLOCK * 4
+perf_ui:        .space UI_SIZE         /* stand-in UI state for offline renders */
+perf_trk:       .space MF_TRACKS * TK_SIZE
 .balign 4
 perf_up_ms:     .space 4               /* X time of the last key release */
-perf_pedal:     .space 4               /* bit 0 MIDI CC64, bit 1 Shift */
+perf_pedal:     .space 4               /* PD_* bits currently down */
 perf_engine:    .space 4               /* preset loaded in the engine + 1 */
 .globl perf_nheld, perf_midi_fd1, perf_rec_on, perf_msg
 perf_nheld:     .space 4               /* keys held */
@@ -169,7 +185,7 @@ perf_key_down:
     cmp esi, KC_RECORD ; je perf_rec_toggle
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
-.Lkd_ped: mov edi, 2 ; mov esi, 1 ; call .Lpedal
+.Lkd_ped: mov edi, PD_SHIFT ; mov esi, 1 ; call .Lpedal
 .Lkd_0: xor eax, eax ; ret
 
 /* perf_key_up(esi = X keycode, edx = X time): only marks it. Auto-repeat sends release+press pairs,
@@ -185,7 +201,7 @@ perf_key_up:
 perf_focus_out:
     lea rdi, [rip + perf_kst] ; xor eax, eax ; mov ecx, 64 ; rep stosd
     xor edi, edi ; mov esi, PF_MIDI ; call .Lrelease_range
-    mov edi, 2 ; xor esi, esi ; jmp .Lpedal
+    mov edi, PD_SHIFT ; xor esi, esi ; jmp .Lpedal
 
 /* perf_tick(r12): once per main-loop pass. Returns eax = 1 when the UI should redraw. */
 .globl perf_tick
@@ -197,7 +213,7 @@ perf_tick:
     mov BYTE PTR [rcx + rbx], 0 ; mov r13d, 1
     cmp ebx, KC_SHIFT_L ; je .Ltk_p ; cmp ebx, KC_SHIFT_R ; je .Ltk_p
     mov edi, ebx ; call perf_release ; jmp .Ltk_n
-.Ltk_p: mov edi, 2 ; xor esi, esi ; call .Lpedal
+.Ltk_p: mov edi, PD_SHIFT ; xor esi, esi ; call .Lpedal
 .Ltk_n: inc ebx ; cmp ebx, 256 ; jb .Ltk_l
     call .Lmidi_poll ; or eax, r13d ; pop r13 ; pop rbx ; ret
 
@@ -239,9 +255,9 @@ perf_tick:
 .Lmidi_panic:
     mov edi, 8192 ; call dsp_set_bend
     mov edi, PF_MIDI ; mov esi, PF_KEYS ; call .Lrelease_range
-    mov edi, 1 ; xor esi, esi ; jmp .Lpedal
+    mov edi, PD_MIDI ; xor esi, esi ; jmp .Lpedal
 
-/* .Lmidi_byte(eax = byte): omni channel, running status; the caller drops real-time bytes */
+/* .Lmidi_byte(eax = byte): every channel plays, running status; the caller drops real-time bytes */
 .Lmidi_byte:
     test al, 0x80 ; jz .Lmb_d
     cmp eax, 0xF0 ; jb .Lmb_s ; xor eax, eax            /* SysEx and system common: skip their data */
@@ -253,7 +269,8 @@ perf_tick:
     mov ecx, [rip + perf_midi_d1] ; test ecx, ecx ; jnz .Lmb_2
     inc eax ; mov [rip + perf_midi_d1], eax ; ret
 .Lmb_2:
-    mov DWORD PTR [rip + perf_midi_d1], 0 ; dec ecx ; lea edi, [rcx + PF_MIDI]
+    mov DWORD PTR [rip + perf_midi_d1], 0 ; dec ecx ; mov r8d, [rip + perf_midi_st] ; and r8d, 15
+    mov edi, r8d ; shl edi, 7 ; lea edi, [rdi + rcx + PF_MIDI]
     cmp edx, 0x80 ; je perf_release
     cmp edx, 0x90 ; jne .Lmb_cc ; test eax, eax ; jz perf_release
     mov esi, ecx ; mov edx, eax ; jmp perf_press
@@ -261,12 +278,15 @@ perf_tick:
     cmp edx, 0xE0 ; jne .Lmb_ct ; shl eax, 7 ; lea edi, [rax + rcx] ; jmp dsp_set_bend   /* pitch bend */
 .Lmb_ct:
     cmp edx, 0xB0 ; jne .Lmb_r
-    cmp ecx, 64 ; jne .Lmb_c1 ; mov edi, 1 ; xor esi, esi ; cmp eax, 64 ; setae sil ; jmp .Lpedal
+    cmp ecx, 64 ; jne .Lmb_c1 ; xor edi, edi ; bts edi, r8d ; xor esi, esi ; cmp eax, 64 ; setae sil ; jmp .Lpedal
 .Lmb_c1:
     cmp ecx, 1 ; jne .Lmb_c2                            /* mod wheel -> Motion macro 0..+100 */
     imul eax, eax, 100 ; xor edx, edx ; mov ecx, 127 ; div ecx
     mov [r12 + UI_MACROS + 4], al ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1 ; ret
-.Lmb_c2: cmp ecx, 120 ; je .Lmidi_panic ; cmp ecx, 123 ; je .Lmidi_panic ; ret
+.Lmb_c2: cmp ecx, 120 ; je .Lmb_off ; cmp ecx, 123 ; jne .Lmb_r
+.Lmb_off:                                               /* this channel's notes and pedal only */
+    push r8 ; mov edi, r8d ; shl edi, 7 ; add edi, PF_MIDI ; lea esi, [rdi + 128] ; call .Lrelease_range
+    pop r8 ; xor edi, edi ; bts edi, r8d ; xor esi, esi ; jmp .Lpedal
 
 /* ------------------------------------------------------------------ */
 /* Live WAV takes                                                      */
@@ -288,15 +308,19 @@ perf_rec_sync:
     mov [rsp], rbx ; lea rdi, [rsp + 8] ; lea rsi, [rip + .Lfmt_take] ; mov rdx, rsp ; call io_fmt
     lea rdi, [rsp + 8] ; mov esi, O_TAKE ; mov edx, 420 ; mov eax, NR_open ; syscall
     cmp eax, -17 ; je .Lrs_l ; test eax, eax ; js .Lrs_f
-    mov ebx, eax ; inc eax ; mov [rip + perf_rec_fd1], eax
-    lea rsi, [rip + main_wav_tpl] ; lea rdi, [rip + perf_wav] ; mov ecx, WAV_HDR ; rep movsb
-    mov DWORD PTR [rip + perf_wav + 4], 36
-    mov edi, ebx ; lea rsi, [rip + perf_wav] ; mov edx, WAV_HDR ; call io_write_all
-    test rax, rax ; jns .Lrs_d
+    call .Lwav_begin ; jns .Lrs_d
 .Lrs_f: mov DWORD PTR [rip + perf_rec_on], 0
 .Lrs_d: add rsp, 48 ; pop rbx
 .Lrs_r: ret
 .Lrs_cl: test edi, edi ; jz .Lrs_r ; mov DWORD PTR [rip + perf_rec_fd1], 0 ; dec edi ; jmp io_close
+
+/* .Lwav_begin(eax = new file) -> SF set on write error */
+.Lwav_begin:
+    lea edx, [rax + 1] ; mov [rip + perf_rec_fd1], edx
+    lea rsi, [rip + main_wav_tpl] ; lea rdi, [rip + perf_wav] ; mov ecx, WAV_HDR ; rep movsb
+    mov DWORD PTR [rip + perf_wav + 4], 36
+    mov edi, eax ; lea rsi, [rip + perf_wav] ; mov edx, WAV_HDR ; call io_write_all
+    test rax, rax ; ret
 
 /* perf_rec_write(rdi = s16 stereo, esi = frames). The header is refreshed with every
  * block, so a take stays playable even if the program is killed. */
@@ -310,6 +334,154 @@ perf_rec_write:
     cmp DWORD PTR [rip + perf_wav + 40], 0xFFF00000 ; jb .Lrw_d   /* RIFF sizes are 32-bit (6.2 h) */
 .Lrw_f: mov DWORD PTR [rip + perf_rec_on], 0
 .Lrw_d: pop r13 ; pop rbx ; ret
+
+/* ------------------------------------------------------------------ */
+/* Standard MIDI file -> WAV                                           */
+/* ------------------------------------------------------------------ */
+/* Track readers: rbx = track. .Ltk_byte -> eax, CF = past the end. .Ltk_var -> eax (<= 28 bit). */
+.Ltk_byte:
+    mov rcx, [rbx + TK_PTR] ; cmp rcx, [rbx + TK_END] ; jae .Ltb_e
+    movzx eax, BYTE PTR [rcx] ; inc rcx ; mov [rbx + TK_PTR], rcx ; clc ; ret
+.Ltb_e: stc ; ret
+.Ltk_var:
+    xor edx, edx ; mov r8d, 4
+.Ltv_l: call .Ltk_byte ; jc .Ltb_e ; shl edx, 7 ; mov ecx, eax ; and ecx, 0x7F ; or edx, ecx
+    test al, 0x80 ; jz .Ltv_d ; dec r8d ; jnz .Ltv_l ; stc ; ret
+.Ltv_d: mov eax, edx ; clc ; ret
+.Ltk_delta:
+    call .Ltk_var ; jc .Ltk_stop ; add [rbx + TK_TICK], rax ; ret
+.Ltk_stop: mov QWORD PTR [rbx + TK_PTR], 0 ; ret
+
+/* .Lsong_render(r13 = frames, multiple of 8): synthesize and append to the WAV */
+.Lsong_render:
+    push rbx ; push r15
+.Lsr_l:
+    test r13, r13 ; jz .Lsr_d ; cmp DWORD PTR [rip + perf_rec_on], 0 ; je .Lsr_d
+    cmp DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; je .Lsr_m
+    mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
+.Lsr_m:
+    mov ebx, MF_BLOCK ; cmp r13, rbx ; cmovb rbx, r13 ; sub r13, rbx
+    lea r15, [rip + perf_blk] ; mov rdi, r15 ; mov esi, ebx ; call dsp_render_block
+    mov rdi, r15 ; mov esi, ebx ; call perf_rec_write ; jmp .Lsr_l
+.Lsr_d: pop r15 ; pop rbx ; ret
+
+/* .Lsong_event(rbx = track, rbp = song state): run one event, then read the next delta */
+.Lsong_event:
+    call .Ltk_byte ; jc .Ltk_stop
+    test al, 0x80 ; jnz .Lse_st
+    dec QWORD PTR [rbx + TK_PTR] ; mov eax, [rbx + TK_ST] ; test eax, eax ; jz .Ltk_stop ; jmp .Lse_ch
+.Lse_st:
+    cmp eax, 0xF0 ; jb .Lse_ns ; je .Lse_sx ; cmp eax, 0xF7 ; je .Lse_sx ; cmp eax, 0xFF ; jne .Ltk_stop
+    call .Ltk_byte ; jc .Ltk_stop ; cmp eax, 0x2F ; je .Ltk_stop ; push rax ; call .Ltk_var ; pop rdx ; jc .Ltk_stop
+    cmp edx, 0x51 ; jne .Lse_sk ; cmp eax, 3 ; jne .Lse_sk
+    mov rcx, [rbx + TK_PTR] ; lea rdx, [rcx + 3] ; cmp rdx, [rbx + TK_END] ; ja .Ltk_stop
+    movzx edx, WORD PTR [rcx] ; xchg dl, dh ; shl edx, 8 ; mov dl, [rcx + 2]
+    test edx, edx ; jz .Lse_sk ; cmp DWORD PTR [rbp + SG_SMPTE], 0 ; jne .Lse_sk ; mov [rbp + SG_TEMPO], edx ; jmp .Lse_sk
+.Lse_sx: call .Ltk_var ; jc .Ltk_stop
+.Lse_sk:                                                /* skip eax payload bytes */
+    mov rcx, [rbx + TK_END] ; sub rcx, [rbx + TK_PTR] ; cmp rax, rcx ; ja .Ltk_stop ; add [rbx + TK_PTR], rax ; jmp .Ltk_delta
+.Lse_ns: mov [rbx + TK_ST], eax
+.Lse_ch:
+    push r13 ; push r14 ; mov r13d, eax
+    call .Lmidi_byte_st ; call .Ltk_byte ; jc .Lse_x ; and eax, 0x7F ; mov r14d, eax
+    mov ecx, r13d ; and ecx, 0xE0 ; cmp ecx, 0xC0 ; je .Lse_ok     /* program and channel pressure: one byte, unused */
+    cmp ecx, 0x80 ; jne .Lse_go ; mov ecx, r13d ; and ecx, 15 ; cmp ecx, 9 ; jne .Lse_go
+    call .Ltk_byte ; jc .Lse_x ; jmp .Lse_ok                       /* channel 10 is a drum map, not pitches */
+.Lse_go:
+    call .Ltk_byte ; jc .Lse_x ; and eax, 0x7F
+    /* The engine bends all voices at once: ignore a bend while another channel holds notes (centring always counts) */
+    mov ecx, r13d ; and ecx, 0xF0 ; cmp ecx, 0xE0 ; jne .Lse_two ; mov ecx, eax ; shl ecx, 7 ; add ecx, r14d ; cmp ecx, 8192 ; je .Lse_two
+    mov ecx, r13d ; and ecx, 15 ; shl ecx, 8 ; lea rdx, [rip + perf_kn + PF_MIDI*2] ; add rdx, rcx
+    xor ecx, ecx ; mov r8d, [rip + perf_nheld]
+.Lse_own: cmp WORD PTR [rdx + rcx*2], PF_NONE ; je .Lse_on ; dec r8d
+.Lse_on: inc ecx ; cmp ecx, 128 ; jb .Lse_own ; test r8d, r8d ; jnz .Lse_ok
+.Lse_two:
+    xchg eax, r14d ; call .Lmidi_byte ; mov eax, r14d ; call .Lmidi_byte
+.Lse_ok: pop r14 ; pop r13 ; jmp .Ltk_delta
+.Lse_x:  pop r14 ; pop r13 ; jmp .Ltk_stop
+.Lmidi_byte_st: mov eax, r13d ; jmp .Lmidi_byte
+
+/* perf_render_midi(rdi = song path, rsi = WAV path, edx = cue, ecx = voicing, r8 = macros)
+ * -> eax = frames written, 0 on any error. The song is parsed before the WAV is created. */
+.equ SG_TEMPO,  0                  /* us per quarter note */
+.equ SG_SMPTE,  4
+.equ SG_ACC,    8                  /* time not yet turned into frames, in frames * SG_DEN */
+.equ SG_DEN,    16
+.equ SG_TICK,   24
+.equ SG_FRAC,   32                 /* frames held back so blocks stay multiples of 8 */
+.equ SG_OUT,    40
+.equ SG_SIZE,   56
+.globl perf_render_midi
+perf_render_midi:
+    push rbp ; push rbx ; push r12 ; push r13 ; push r14 ; push r15 ; sub rsp, SG_SIZE ; mov rbp, rsp
+    lea r12, [rip + perf_ui] ; mov [r12 + UI_CUR_PRESET], edx ; shr edx, 8 ; mov [r12 + UI_CATEGORY], edx
+    and ecx, 3 ; mov [r12 + UI_VOICING], ecx ; mov rax, [r8] ; mov [r12 + UI_MACROS], rax
+    mov [rbp + SG_OUT], rsi ; xor eax, eax ; mov [rbp + SG_ACC], rax ; mov [rbp + SG_TICK], rax ; mov [rbp + SG_FRAC], rax
+    mov [rbp + SG_SMPTE], eax ; mov DWORD PTR [rbp + SG_TEMPO], 500000
+
+    /* Read the whole file (a copy, so writing the WAV over the song cannot fault) */
+    xor esi, esi ; mov eax, NR_open ; syscall ; test eax, eax ; js .Lsg_e ; mov ebx, eax
+    mov edi, ebx ; xor esi, esi ; mov edx, 2 ; mov eax, NR_lseek ; syscall ; mov r13, rax
+    mov edi, ebx ; xor esi, esi ; xor edx, edx ; mov eax, NR_lseek ; syscall
+    lea rax, [r13 - 14] ; cmp rax, 0x10000000 ; ja .Lsg_ec                 /* 14 B header .. 256 MiB */
+    xor edi, edi ; mov rsi, r13 ; mov edx, PROT_READ|PROT_WRITE ; mov r10d, MAP_PRIVATE|MAP_ANONYMOUS
+    mov r8, -1 ; xor r9d, r9d ; mov eax, NR_mmap ; syscall ; test rax, rax ; js .Lsg_ec ; mov r14, rax
+    mov edi, ebx ; mov rsi, r14 ; mov rdx, r13 ; call io_read_all ; push rax ; mov edi, ebx ; call io_close ; pop rax
+    cmp rax, r13 ; jne .Lsg_e ; add r13, r14                               /* r14 = cursor, r13 = end */
+
+    /* Header: ticks per quarter, or SMPTE frames/s * ticks per frame */
+    cmp DWORD PTR [r14], 0x6468544D ; jne .Lsg_e                           /* "MThd" */
+    mov eax, [r14 + 4] ; bswap eax ; cmp eax, 6 ; jb .Lsg_e ; mov ecx, eax
+    movzx eax, WORD PTR [r14 + 12] ; xchg al, ah ; test ax, ax ; jz .Lsg_e ; jns .Lsg_dv
+    movzx edx, al ; movsx eax, ah ; neg eax ; cmp eax, 29 ; jne .Lsg_fp ; inc eax   /* 29.97 as 30 */
+.Lsg_fp: imul eax, edx ; test eax, eax ; jz .Lsg_e ; mov DWORD PTR [rbp + SG_TEMPO], 1000000 ; mov DWORD PTR [rbp + SG_SMPTE], 1
+.Lsg_dv: imul eax, eax, 125 ; mov [rbp + SG_DEN], rax                      /* frames = ticks * tempo * 6 / (div * 125) */
+    lea r14, [r14 + rcx + 8]
+
+    /* Collect tracks */
+    xor r15d, r15d ; lea rbx, [rip + perf_trk]
+.Lsg_t:
+    lea rax, [r14 + 8] ; cmp rax, r13 ; ja .Lsg_go
+    mov ecx, [r14 + 4] ; bswap ecx ; mov edx, [r14] ; mov r14, rax ; add r14, rcx
+    cmp edx, 0x6B72544D ; jne .Lsg_t                                       /* "MTrk"; skip foreign chunks */
+    cmp r15d, MF_TRACKS ; jae .Lsg_e
+    mov rdx, r14 ; cmp rdx, r13 ; cmova rdx, r13                           /* truncated file: play what is there */
+    mov [rbx + TK_PTR], rax ; mov [rbx + TK_END], rdx ; mov QWORD PTR [rbx + TK_TICK], 0 ; mov DWORD PTR [rbx + TK_ST], 0
+    call .Ltk_delta ; add rbx, TK_SIZE ; inc r15d ; jmp .Lsg_t
+.Lsg_go:
+    test r15d, r15d ; jz .Lsg_e
+    mov edi, -1 ; call perf_reset
+    mov rdi, [rbp + SG_OUT] ; call io_open_write ; test eax, eax ; js .Lsg_e
+    mov DWORD PTR [rip + perf_rec_on], 1 ; call .Lwav_begin ; js .Lsg_x
+
+.Lsg_l:                                                                    /* earliest track plays next */
+    cmp DWORD PTR [rip + perf_rec_on], 0 ; je .Lsg_x
+    lea rcx, [rip + perf_trk] ; mov edx, r15d ; xor ebx, ebx
+.Lsg_m:
+    cmp QWORD PTR [rcx + TK_PTR], 0 ; je .Lsg_mn
+    test rbx, rbx ; jz .Lsg_mt ; mov rax, [rcx + TK_TICK] ; cmp rax, [rbx + TK_TICK] ; jae .Lsg_mn
+.Lsg_mt: mov rbx, rcx
+.Lsg_mn: add rcx, TK_SIZE ; dec edx ; jnz .Lsg_m
+    test rbx, rbx ; jz .Lsg_end
+    mov rax, [rbx + TK_TICK] ; mov rcx, rax ; sub rax, [rbp + SG_TICK] ; mov [rbp + SG_TICK], rcx
+    mov ecx, [rbp + SG_TEMPO] ; imul rax, rcx ; lea rax, [rax + rax*2] ; add rax, rax
+    add rax, [rbp + SG_ACC] ; xor edx, edx ; div QWORD PTR [rbp + SG_DEN] ; mov [rbp + SG_ACC], rdx
+    add rax, [rbp + SG_FRAC] ; mov r13, rax ; and eax, 7 ; mov [rbp + SG_FRAC], rax ; and r13, -8
+    cmp r13, MF_MAX_GAP ; ja .Lsg_x ; call .Lsong_render
+    call .Lsong_event ; jmp .Lsg_l
+
+.Lsg_end:                                                                  /* let go of everything, then ring out */
+    call .Lmidi_panic ; xor r14d, r14d
+.Lsg_tl:
+    mov r13d, MF_BLOCK ; call .Lsong_render ; cmp DWORD PTR [rip + perf_rec_on], 0 ; je .Lsg_x
+    add r14d, MF_BLOCK ; lea rdi, [rip + perf_blk] ; xor eax, eax ; mov ecx, MF_BLOCK ; repe scasd ; je .Lsg_q ; xor r14d, r14d
+.Lsg_q: cmp r14d, MF_QUIET ; jae .Lsg_ok ; call dsp_is_active ; test eax, eax ; jnz .Lsg_tl
+.Lsg_ok: mov ebx, [rip + perf_wav + 40] ; shr ebx, 2 ; jmp .Lsg_c
+.Lsg_x: xor ebx, ebx
+.Lsg_c: xor edi, edi ; call perf_rec_sync ; mov eax, ebx ; jmp .Lsg_r
+.Lsg_ec: mov edi, ebx ; call io_close
+.Lsg_e: xor eax, eax
+.Lsg_r: add rsp, SG_SIZE ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; pop rbp ; ret
 
 /* ------------------------------------------------------------------ */
 /* User sound slots: F2..F9 recall, with Shift store (cue + voicing + DNA)  */

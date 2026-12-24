@@ -145,7 +145,11 @@ try:
     xdo("key", "Escape"); app.wait(5)
     check("clean exit", app.returncode == 0)
     app = launch()
-    xdo("key", "F3"); time.sleep(0.4)
+    xdo("key", "F3")
+    for _ in range(50):     # a loaded machine may need longer than usual
+        if title()[0] == saved:
+            break
+        time.sleep(0.1)
     check("slot survives a restart", saved != moved and title()[0] == saved, f"{saved} {moved} {title()[0]}")
     xdo("key", "F6"); time.sleep(0.3)
     check("empty slot is ignored", title()[0] == saved)

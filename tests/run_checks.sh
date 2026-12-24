@@ -319,6 +319,15 @@ fi
 sed 's/^/      /' "$OUT/filter.txt"
 
 # ---------------------------------------------------------------------------
+section "MIDI file rendering (tests/midi_file_test.py)"
+if python3 tests/midi_file_test.py "$BIN" >"$OUT/midi_file.txt" 2>&1; then
+    pass "MIDI songs render with correct timing, tracks and pedal"
+else
+    fail "MIDI file rendering"
+fi
+sed 's/^/      /' "$OUT/midi_file.txt"
+
+# ---------------------------------------------------------------------------
 section "UI screenshots (BMP from the assembly renderer)"
 SHOTS=(
     "default:screenshot_default.bmp:"
