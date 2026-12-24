@@ -45,17 +45,28 @@ with tempfile.TemporaryDirectory() as d:
     good = late * 30 < early
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  piano C6 decays: {10 * math.log10(late / early):.1f} dB in 2.3 s")
+    # Mean partial levels over a held choir note: the singers drift apart, so one window says little.
+    def choir(preset, note):
+        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note),
+                        "--duration", "5", "--gate-ms", "5000"], check=True, stdout=subprocess.DEVNULL)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))[0::2]
+        f0, windows = 440 * 2 ** ((note - 69) / 12), []
+        for start in range(48000, 192000, 24000):
+            x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[start:start + N])]
+            windows.append([peak_db(x, f0 * n, f0) for n in range(1, 14)])
+        return [10 * math.log10(sum(10 ** (v / 10) for v in col) / len(col)) for col in zip(*windows)]
     # Recorded C4 'ah': H4 (~1050 Hz) well above H1, then a valley near H8-H9 below the ~3 kHz singer's formant.
-    subprocess.run([BIN, "--render", path, "--preset", "3590", "--note", "60", "--duration", "3"],
-                   check=True, stdout=subprocess.DEVNULL)
-    with wave.open(path) as w:
-        pcm = array("h", w.readframes(w.getnframes()))[0::2][72000:72000 + N]
-    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
-    h = [peak_db(x, 261.63 * n, 261.63) for n in range(1, 10)]
-    sung = max(peak_db(x, 261.63 * n, 261.63) for n in (11, 12, 13))
+    h = choir(3590, 60)
+    sung = max(h[10:13])
     good = h[0] < h[3] - 5 and max(h[7:9]) < min(sung - 3, h[3] - 20)
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir 'ah' C4: H1 {h[0] - h[3]:.1f}, H2 {h[1] - h[3]:.1f}, H8-H9 {max(h[7:9]) - h[3]:.1f}, H11-H13 {sung - h[3]:.1f} dB from H4")
+    # A hum has closed lips: recorded at C#4 its H2 is 33 dB and its H3 43 dB below H1.
+    h = choir(582, 61)
+    good = h[1] < h[0] - 19 and h[2] < h[0] - 31
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  choir hum C#4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
     # No high choir note may drop out: 'oo' and 'oh' formants used to cancel around D6.
     def rms_db(preset, note):
         subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note),
