@@ -117,7 +117,7 @@ try:
     send(0x90, 60, 100, 0xE0, 127, 127); time.sleep(1)
     x = tail(0.4); c, d = level(x, 60), level(x, 62)
     check("pitch wheel up plays C two semitones higher", d > 4 * c, f"C {c:.0f} D {d:.0f}")
-    send(0xE0, 0, 64); time.sleep(0.8)
+    send(0xE0, 0, 64); time.sleep(2)     # let the reverb and echo of the bent note fade
     x = tail(0.4); c, d = level(x, 60), level(x, 62)
     check("pitch wheel centred plays C again", c > 4 * d, f"C {c:.0f} D {d:.0f}")
     send(0x80, 60, 0); time.sleep(2.5)
