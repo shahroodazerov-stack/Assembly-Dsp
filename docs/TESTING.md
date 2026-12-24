@@ -164,7 +164,7 @@ release (`40,838 B` packed / `109,664 B` raw).
 | Packed ELF (`build/celluloid86`) | **`40,838 B`** (`39.9 KiB`: `ELF=176 S0=178 LDR=2494 C0=26596 C1=3633 C2=7761`), byte-reproducible |
 | Unpacked ELF (`build/celluloid86.raw`) | **`109,664 B`** (`107.1 KiB`: `.text=64923 .rodata=13244 .chunk2.rodata=26366 .bss=532224`) |
 | W^X, zero-libc & ISA purity | Packed: single `PT_LOAD (R E)` + `PT_GNU_STACK (RW)`; no `DYNAMIC`/`INTERP`; **0** EVEX / AVX-512 ops across all 15 targets |
-| Chunk window & `uint16` bounds | `c0_t=59,024 / 65,536 B` (`6,512 B` spare), `C0 raw=70,648, bss=520,437` (`146/192` pages); `C1 raw=7,544, bss=11,776` (`5/16` pages); `W_TMP=78,192 / 98,304 B`; `C2=26,366`; `LDR=2,955` |
+| Chunk window & `uint16` bounds | `c0_t=59,024 / 65,536 B` (`6,512 B` spare), `C0 raw=70,648, bss=520,437` (`146/192` pages); `C1 raw=7,544, bss=11,776` (`5/192` pages); `W_TMP=78,192 / 98,304 B`; `C2=26,366`; `LDR=2,955` |
 | Steady-state `VmRSS` / `VmData` | CLI Packed: **`644 KB` / `696 KB`** (`VmHWM 20,096 KB` transient PAQ arena); CLI Raw: **`632 KB` / `520 KB`**; GUI Xvfb: **`4,184` / `4,128 KB`** |
 | CLI edge tests (incl. `>16` notes, `>8` macros, invalid flags) | **28/28 PASS** on both packed & raw (clean `rc=2` on invalid input, zero overflow) |
 | Determinism (7 presets + 3 BMP shots) | **7/7 WAVs** (`0, 11, 173, 741, 2192, 2937, 4095`) + **3/3 BMPs** byte-identical (`packed#1 == packed#2 == raw`) |
