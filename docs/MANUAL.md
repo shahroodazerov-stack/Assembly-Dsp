@@ -99,7 +99,8 @@ result of the last WAV export until the next action.
   `CELLULOID_MIDI=/dev/snd/midiC2D0` to choose a port. Your user needs read access
   to it (usually the `audio` group). Handled: note on/off with velocity, sustain
   pedal (CC64), mod wheel (CC1, moves the Motion macro) and all notes off
-  (CC120/123). Pitch bend is ignored. ALSA sequencer-only software ports are not seen.
+  (CC120/123). Pitch bend moves
+  every sounding note by up to ±2 semitones. ALSA sequencer-only software ports are not seen.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
 
 ### Live audio backend

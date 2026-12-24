@@ -586,6 +586,7 @@ fc_1_33: .long 0X42055555
 fc_steal_r1: .long 0X3F7C7812
 fc_mac_s96: .long 0X3DC2E49A
 fc_mac_s8: .long 0X3C07F74D
+fc_bend_oct: .float 2.034505e-5  /* 1 / (6 * 8192) */
 fc_poly_a96: .long 0X3E1D33E5
 fc_n10: .long 0XC1200000
 fc_25: .long 0X41C80000
@@ -932,6 +933,9 @@ fe_tex_rfenv_m: .byte 3, 1, 0, 0, 1, 2, 1, 1, 1, 1, 1, 0, 2, 1, 0, 1
 
 /* Max chord micro-onset stagger in 8-sample sub-blocks (0 = rhythm/bass locked) */
 fe_tex_onset_m8:.byte 8, 18, 8, 8, 0, 12, 18, 8, 12, 12, 16, 12, 0, 0, 18, 0
+
+/* Extra filter octaves per unit velocity, for textures whose tone barely followed the touch */
+fe_tex_soft_oct:.byte 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 4, 3, 0, 3
 
 /* Max per-note intonation error in half-cents: bowed/blown/sung wander, fixed-pitch stays put */
 fe_tex_int_hc:  .byte 1, 5, 1, 1, 0, 5, 6, 1, 4, 1, 3, 1, 0, 0, 3, 0
@@ -1372,6 +1376,10 @@ dsp_steal_lr:   .zero 8
 dsp_poly_g:     .zero 4
 dsp_tail:       .zero 4
 dsp_rng:        .zero 4
+    .globl dsp_bend_tgt
+dsp_bend_tgt:   .zero 4      /* pitch ratio - 1, so zeroed memory means no bend */
+dsp_bend_cur:   .zero 4
+dsp_bend_step:  .zero 4
 .balign 8
 vq_ptr:         .zero 4 * 8     /* voices waiting to nest into the current ladder batch */
 lad_ctx:        .zero 4 * 32    /* {VR_OS buffer, fe_blk, voice + V_BIAS, pad} per pending ladder */
@@ -1874,6 +1882,14 @@ dsp_fe_note_on:
     vmovss xmm2, [r15 + V_VEL]
     vsubss xmm2, xmm2, [rip + fe_062]
     vmulss xmm1, xmm1, xmm2
+    /* Extra softening per texture: a light touch closes the filter further. Zero at vel 108, so the tuned sound stays. */
+    mov eax, [rbx + PO_TEXTURE]
+    lea rdx, [rip + fe_tex_soft_oct]
+    movzx eax, BYTE PTR [rdx + rax]
+    vcvtsi2ss xmm2, xmm2, eax
+    vmovss xmm3, [r15 + V_VEL]
+    vsubss xmm3, xmm3, [rdi - 36]           /* vel - 0.85 */
+    vfmadd231ss xmm1, xmm2, xmm3
     vmovss [r15 + V_VEL_OCT], xmm1
 
     /* Deterministic micro-humanization & analog component tolerances */
@@ -2060,6 +2076,7 @@ dsp_fe_note_on:
     vmovss xmm0, [r15 + V_PENV_AMT]
     vmulss xmm0, xmm0, [r15 + V_VEL]
     call dsp_exp2
+    vfmadd231ss xmm0, xmm0, [rip + dsp_bend_cur] /* start in tune with a wheel that is already bent */
     vmovss [r15 + V_PITCH_PREV], xmm0
 
     /* Exact f32 1/12 pitch tuning + chord micro-intonation hum_pit */
@@ -2733,6 +2750,9 @@ dsp_fe_block_env:
     vmovss xmm0, [rdi - 128]
     vfmadd231ss xmm0, xmm3, [r14 + FEB_LFO_ARR + r13*4] /* vib_mul */
     vmulss xmm0, xmm0, [rsp + 28]           /* vib_mul * drift_p */
+    lea eax, [r13 + 1] ; vcvtsi2ss xmm1, xmm1, eax
+    vmulss xmm1, xmm1, [rip + dsp_bend_step] ; vaddss xmm1, xmm1, [rip + dsp_bend_cur]
+    vfmadd231ss xmm0, xmm0, xmm1            /* * (1 + bend) */
     vmovss [rsp + 56], xmm0
 
     /* Exact 6 kHz pitch envelope */
@@ -5855,7 +5875,7 @@ dsp_phys2_block_prep:
     mov DWORD PTR [r14 + VR_P2_VIB_SC], 0
     /* 1) w0 at start (m1_start, m2_start) -> VR_DRN_W0 */
     vmovss xmm6, [r15 + V_DRN_MOD1] ; vmovss xmm7, [r15 + V_DRN_MOD2]
-    vmovaps xmm0, xmm6 ; vmovaps xmm1, xmm7 ; call .Lp2_drn_weights6
+    vmovaps xmm0, xmm6 ; vmovaps xmm1, xmm7 ; call .Ldrn_touch
     vmovups [r14 + VR_DRN_W0], ymm0 ; vmovaps ymm8, ymm0
     /* 2) Advance m1, m2 by clamp(0.75*lfo_inc, 0.09/fs, 0.42/fs) * lfo_rmul * frames */
     vmovss xmm0, [rbx + PO_LFO_INC] ; vmulss xmm0, xmm0, [rbp - 72]
@@ -5866,10 +5886,17 @@ dsp_phys2_block_prep:
     vfmadd231ss xmm7, xmm0, [rip + p2_fc_61803] ; vroundss xmm2, xmm7, xmm7, 9 ; vsubss xmm7, xmm7, xmm2
     vmovss [r15 + V_DRN_MOD2], xmm7
     /* 3) w1 at end -> dw = (w1 - w0) / n8 -> VR_DRN_DW */
-    vmovaps xmm0, xmm6 ; vmovaps xmm1, xmm7 ; call .Lp2_drn_weights6
+    vmovaps xmm0, xmm6 ; vmovaps xmm1, xmm7 ; call .Ldrn_touch
     vsubps ymm0, ymm0, ymm8 ; vbroadcastss ymm1, xmm10 ; vdivps ymm0, ymm0, ymm1
     vmovups [r14 + VR_DRN_DW], ymm0
     jmp .Lbp_ret
+
+/* Weights of partial k scaled by 1 + 0.25*k*(vel - 0.85): a soft drone keeps fewer overtones */
+.Ldrn_touch:
+    call .Lp2_drn_weights6
+    vmovss xmm1, [r15 + V_VEL] ; vsubss xmm1, xmm1, [rbp - 36] ; vmulss xmm1, xmm1, [rbp - 116]
+    vbroadcastss ymm1, xmm1 ; vmulps ymm1, ymm1, [rip + v_ramp07]
+    vfmadd231ps ymm0, ymm0, ymm1 ; ret
 
 /* --- Tex 11 (Noise Textures): Dual Sweeping Wind Formant TPT-SVF Coeffs --- */
 .Lbp_t11:
@@ -7408,6 +7435,10 @@ dsp_render_block:
     mov rdi, [rip + dsp_preset] ; call dsp_apply_params
 .Lrb_nm:
 
+    /* Pitch bend: ~12 ms slew, ramped linearly per 8-sample sub-block */
+    vmovss xmm0, [rip + dsp_bend_tgt] ; vsubss xmm0, xmm0, [rip + dsp_bend_cur]
+    vmulss xmm0, xmm0, [rip + fc_poly_a96] ; vmulss xmm0, xmm0, [rip + fc_inv12] ; vmovss [rip + dsp_bend_step], xmm0
+
     lea rdi, [rip + mix_buf] ; xor eax, eax ; mov ecx, MIX_BUF_FRAMES * 2 ; rep stosd
     lea rbx, [rip + dsp_voices] ; xor eax, eax ; mov [rsp], eax ; mov DWORD PTR [rsp + 4], 16
     vxorps xmm0, xmm0, xmm0 ; vmovss [rsp + 384], xmm0
@@ -7421,6 +7452,8 @@ dsp_render_block:
     cmp DWORD PTR [rip + p_base + PO_BIAS + PO_FTYPE], 0 ; je .Lrb_vn   /* only the ladder batches */
 .Lrb_vf: call .Lrb_flush
 .Lrb_vn: add rbx, V_SIZE ; dec DWORD PTR [rsp + 4] ; jnz .Lrb_vl
+    mov eax, ebp ; shr eax, 3 ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_bend_cur]
+    vfmadd231ss xmm1, xmm0, [rip + dsp_bend_step] ; vmovss [rip + dsp_bend_cur], xmm1
     call .Lrb_flush
 
     vmovq xmm0, QWORD PTR [rip + dsp_steal_lr]
@@ -7503,6 +7536,12 @@ dsp_init:
 .globl dsp_f16_unpack
 dsp_f16_unpack: vcvtph2ps ymm0, XMMWORD PTR [rsi] ; vmovaps [rdi], ymm0 ; add rsi, 16 ; add rdi, 32 ; dec ecx ; jnz dsp_f16_unpack ; ret
 .Li_bc: vbroadcastss ymm0, [rsi] ; vmovaps [rdi], ymm0 ; add rsi, 4 ; add rdi, 32 ; dec ecx ; jnz .Li_bc ; ret
+
+/* dsp_set_bend(edi = 14-bit MIDI value, 8192 = centre): +-2 semitones on every sounding voice */
+.globl dsp_set_bend
+dsp_set_bend:
+    sub edi, 8192 ; vcvtsi2ss xmm0, xmm0, edi ; vmulss xmm0, xmm0, [rip + fc_bend_oct] ; call dsp_exp2
+    vsubss xmm0, xmm0, [rip + fc_1_f] ; vmovss [rip + dsp_bend_tgt], xmm0 ; vzeroupper ; ret
 
 .globl dsp_set_macros
 dsp_set_macros:

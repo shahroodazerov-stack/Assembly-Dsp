@@ -253,6 +253,7 @@ perf_tick:
 .Lmp_r: mov eax, r14d ; pop r14 ; pop r13 ; pop rbx ; ret
 
 .Lmidi_panic:
+    mov edi, 8192 ; call dsp_set_bend
     mov edi, PF_MIDI ; mov esi, PF_KEYS ; call .Lrelease_range
     mov edi, PD_MIDI ; xor esi, esi ; jmp .Lpedal
 
@@ -274,6 +275,8 @@ perf_tick:
     cmp edx, 0x90 ; jne .Lmb_cc ; test eax, eax ; jz perf_release
     mov esi, ecx ; mov edx, eax ; jmp perf_press
 .Lmb_cc:
+    cmp edx, 0xE0 ; jne .Lmb_ct ; shl eax, 7 ; lea edi, [rax + rcx] ; jmp dsp_set_bend   /* pitch bend */
+.Lmb_ct:
     cmp edx, 0xB0 ; jne .Lmb_r
     cmp ecx, 64 ; jne .Lmb_c1 ; xor edi, edi ; bts edi, r8d ; xor esi, esi ; cmp eax, 64 ; setae sil ; jmp .Lpedal
 .Lmb_c1:

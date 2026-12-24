@@ -383,6 +383,7 @@ main_export_cue_wav:
     mov [rsp], rbx ; lea rdi, [rip + main_exp_path] ; lea rsi, [rip + .Lfmt_exp] ; mov rdx, rsp ; call io_fmt
     push r12 ; push r12
     lea rdi, [rip + main_exp_path] ; mov esi, ebx ; mov edx, 288000 ; mov ecx, 201600 ; xor r8d, r8d ; mov r9d, 108
-    call .Lrender_wav ; mov WORD PTR [rip + dsp_cur_preset], -1 ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret
+    mov rbp, [rip + dsp_bend_tgt] ; and QWORD PTR [rip + dsp_bend_tgt], 0   /* the pitch wheel (target + current) stays out of exports */
+    call .Lrender_wav ; mov [rip + dsp_bend_tgt], rbp ; mov WORD PTR [rip + dsp_cur_preset], -1 ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret
 
 .section .note.GNU-stack,"",@progbits

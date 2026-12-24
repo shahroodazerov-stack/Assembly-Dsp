@@ -114,6 +114,13 @@ try:
     send(0xB0, 64, 0); time.sleep(3)
     e2 = level(tail(0.5), 64)
     check("pedal up releases", e2 < e / 4, f"E {e:.0f} -> {e2:.0f}")
+    send(0x90, 60, 100, 0xE0, 127, 127); time.sleep(1)
+    x = tail(0.4); c, d = level(x, 60), level(x, 62)
+    check("pitch wheel up plays C two semitones higher", d > 4 * c, f"C {c:.0f} D {d:.0f}")
+    send(0xE0, 0, 64); time.sleep(0.8)
+    x = tail(0.4); c, d = level(x, 60), level(x, 62)
+    check("pitch wheel centred plays C again", c > 4 * d, f"C {c:.0f} D {d:.0f}")
+    send(0x80, 60, 0); time.sleep(2.5)
     def peak(vel):
         send(0x90, 60, vel); time.sleep(0.9); p = level(tail(0.4), 60)
         send(0x80, 60, 0); time.sleep(2.5); return p
