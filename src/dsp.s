@@ -113,6 +113,7 @@
 .equ VE4X,          16 * V_SIZE        /* voice -> dsp_e4x (must directly follow dsp_voices) */
 .equ VE4X_HP,       VE4X + 384         /* body-radiation high-pass state, 2 x (L, R) */
 .equ VE4X_LP,       VE4X + 400         /* bowed-body low-pass state, 2 x (L, R) */
+.equ VE4X_WD,       VE4X               /* bowed strings: wood modes, 8-wide a1, a2, a3, m1, then ic1, ic2 for L and R */
 .equ VE4_PAMP,      0
 .equ VE4_BEAT_A,    32
 .equ VE4_BEAT_B,    36
@@ -388,6 +389,7 @@
 .equ VR_BM_S0,      1652
 .equ VR_BM_SUBSC,   1656
 .equ VR_BM_ELO0,    1660
+.equ VR_BM_REG,     1696              /* shares VR_P1CTX, which only tex 0, 1, 5, 6, 7 use */
 .equ VR_BM_EHIV,    1664
 .equ VR_FL_DP_S,    1632
 .equ VR_FL_DP_ST8,  1636
@@ -703,6 +705,9 @@ p1_rad_g:    .long 0x3C9EECC0  /* 2*pi*150/48000 */
 p1_e4_sbk:   .long 0x41555555
 p1_e4_reg:   .long 0x3F4CCCCD  /* piano hammer brightness at C4 */
 p1_e4_knock: .long 0x42340000  /* hammer/keybed knock level */
+p1_wd_f:     .float 640, 860, 1090, 1390, 1710, 2230, 2790, 3540          /* violin wood modes, Hz: peaks and dips alternate */
+p1_wd_g:     .float -.65, 0.9, -.65, 1.0, -.65, 1.0, -.65, 1.2
+p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
 p2_fl_hiss:  .long 0x3F000000  /* broadband breath, added after the filter */
@@ -710,10 +715,11 @@ p1_e4_felt:  .long 0x3963F389
 p1_br_mute_g: .long 0x40800000  /* mute: bass roll-off moves to ~600 Hz ... */
 p1_br_mute_l: .long 0x3EA3D70A  /* ... and the top closes, leaving a 1-2 kHz nasal peak */
 fe_spk_org: .long 0x40000000  /* organ speech time at C4 relative to the preset attack */
-p2_bl_reg:   .float 0.0055       /* C4: above it the ringing upper modes shrink as 1/f */
+p2_bl_reg:   .float 0.0055       /* C4: above it the ringing upper modes shrink as 1/f^2 */
 p2_bl_dkt:   .float 0.75
+p2_bl_hi:    .float 5.0
 p2_bl_lift:  .long 0x3FACCCCD
-p2_bl_hold:  .long 0x3ECCCCCD  /* bell prime left after the strike energy has gone */
+p2_bl_hold:  .long 0x3EB851EC  /* bell prime left after the strike energy has gone */
 p1_br_gn:    .float 0.0417       /* muted brass makeup gain per semitone below C4 */
 p1_br_spk_lo: .float -18.0      /* treble brass speaks at most ~2x faster than the cue's attack */
 p1_br_steep: .float 0.0015    /* brass steepening lost per semitone above C2 */
@@ -1012,11 +1018,11 @@ p1_str_body_gkm:
     /* Anchor 2: Viola (MIDI == 56) — A0=218, B1-=358, B1+=432, BH=2180 Hz */
     .long 0x3C69C8AC, 0x3CBFFB75, 0x3CE7AF62, 0x3E131AC7
     .long 0x3E638E39, 0x3E73CF3D, 0x3E800000, 0x3F25294A
-    .long 0x3E0D0736, 0x3DE0CB98, 0x3DDCDF57, 0x3F266666
+    .long 0x3E0D4FDF, 0x3DE147AE, 0x3DDD2F1B, 0x3ED81062
     /* Anchor 3: Violin (MIDI >= 67) — A0=278, B1-=460, B1+=540, BH=2760 Hz */
     .long 0x3C951203, 0x3CF6B5E4, 0x3D10D32C, 0x3E3B03FF
     .long 0x3E555555, 0x3E68BA2F, 0x3E73CF3D, 0x3F25294A
-    .long 0x3E0B77B9, 0x3DC8CB09, 0x3DE0CB98, 0x3F666666
+    .long 0x3E99999A, 0x3E800000, 0x3E800000, 0x3E19999A
 
 /* Bowed Strings (tex 1) 1/n^2 Chebyshev Additive Table (n = 1..20, 80 B) */
 p1_str_inv_n2:
@@ -4133,6 +4139,22 @@ dsp_phys1_note_on:
     vmovaps [r12 + VS_BODY_A3], xmm7
     vmovaps [r12 + VS_BODY_M1], xmm3
 
+    /* Wood modes: fixed in Hz, so every note gets its own colour; lower for the larger instruments below D4 */
+    lea     r8, [r15 - V_BIAS + VE4X_WD] ; lea rdx, [rip + p1_wd_f]
+    lea     ecx, [r13 - 62] ; xor eax, eax ; test ecx, ecx ; cmovg ecx, eax
+    vcvtsi2ss xmm0, xmm0, ecx ; vmulss xmm0, xmm0, [rip + fc_1_24] ; call dsp_exp2
+    vmulss  xmm4, xmm0, [rbp - 76] ; vmovss xmm6, [rip + p1_wd_k] ; xor eax, eax
+.Lp1no_wd:
+    vmulss  xmm0, xmm4, [rdx + rax*4] ; call dsp_tan_x                      /* g */
+    vaddss  xmm1, xmm0, xmm6 ; vfmadd213ss xmm1, xmm0, [rbp - 128]
+    vmovss  xmm2, [rbp - 128] ; vdivss xmm2, xmm2, xmm1 ; vmovss [r8 + rax*4], xmm2
+    vmulss  xmm2, xmm2, xmm0 ; vmovss [r8 + rax*4 + 32], xmm2
+    vmulss  xmm2, xmm2, xmm0 ; vmovss [r8 + rax*4 + 64], xmm2
+    vmulss  xmm1, xmm6, [rdx + rax*4 + 32] ; vmovss [r8 + rax*4 + 96], xmm1
+    inc     eax ; cmp eax, 8 ; jb .Lp1no_wd
+    vxorps  ymm0, ymm0, ymm0
+    vmovaps [r8 + 128], ymm0 ; vmovaps [r8 + 160], ymm0 ; vmovaps [r8 + 192], ymm0 ; vmovaps [r8 + 224], ymm0
+
     /* True Symphonic Orchestral Seating Panning (Violins LEFT, Cellos/Basses RIGHT!) */
     mov     eax, 58 ; sub eax, r13d
     cmp     eax, -24 ; jge .Lsp_lo ; mov eax, -24
@@ -4666,8 +4688,8 @@ dsp_phys1_osc_subblock:
     vmaxss  xmm1, xmm1, xmm9 ; vminss xmm1, xmm1, xmm10
     vmulss  xmm1, xmm1, [rbx + PO_SUB_G] ; vmovss [r14 + STS_SUB_EFF], xmm1
 
-    /* ros_hi_fade = clamp((92 - note)/20, 0.006, 1.0) -> xmm13 */
-    mov     ecx, 92 ; sub ecx, eax ; vcvtsi2ss xmm13, xmm13, ecx ; vmulss xmm13, xmm13, [rbp - 60]
+    /* ros_hi_fade = clamp((104 - note)/20, 0.006, 1.0) -> xmm13 */
+    mov     ecx, 104 ; sub ecx, eax ; vcvtsi2ss xmm13, xmm13, ecx ; vmulss xmm13, xmm13, [rbp - 60]
     vmaxss  xmm13, xmm13, [rip + p1_str_ros_hifl] ; vminss xmm13, xmm13, xmm10
 
     /* Dynamic bow pressure dyn = clamp(0.68*vel + 0.32*env1, 0, 1) -> xmm14 */
@@ -4725,6 +4747,7 @@ dsp_phys1_osc_subblock:
     vmovss  xmm1, [rbp - 116] ; vfmadd231ss xmm1, xmm4, [rbp - 72]
     vmovss  xmm2, [rbp - 112] ; vmovss xmm3, [rdx + P1C_ENV1] ; vfmadd231ss xmm2, xmm3, [rbp - 100]
     vmulss  xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rip + p1_012]
+    vaddss  xmm1, xmm1, xmm1
     vaddss  xmm0, xmm0, xmm1 ; vmulss xmm0, xmm0, xmm13 ; vmovss [r14 + STS_ROS_G], xmm0
 
     vmovss  xmm1, [r15 + V_LFO_PH]
@@ -5538,6 +5561,24 @@ dsp_phys1_post_body:
 
 .Lpb_str:
     test    r8d, r8d ; jle .Lpb_ret1
+    /* Wood modes, left then right: x += sum(m1 * bandpass) */
+    lea     r9, [rdi + VE4X_WD] ; lea r10, [r9 + 128] ; mov r11, rdx
+    vmovaps ymm12, [r9] ; vmovaps ymm13, [r9 + 32] ; vmovaps ymm14, [r9 + 64] ; vmovaps ymm15, [r9 + 96]
+.Lpbs_wc:
+    vmovaps ymm8, [r10] ; vmovaps ymm9, [r10 + 32] ; xor eax, eax
+.Lpbs_wl:
+    vbroadcastss ymm1, DWORD PTR [r11 + rax*4]
+    vsubps  ymm3, ymm1, ymm9
+    vmulps  ymm5, ymm8, ymm12 ; vfmadd231ps ymm5, ymm3, ymm13
+    vmovaps ymm6, ymm9 ; vfmadd231ps ymm6, ymm8, ymm13 ; vfmadd231ps ymm6, ymm3, ymm14
+    vaddps  ymm7, ymm5, ymm5 ; vsubps ymm8, ymm7, ymm8
+    vaddps  ymm7, ymm6, ymm6 ; vsubps ymm9, ymm7, ymm9
+    vmulps  ymm5, ymm5, ymm15 ; vextractf128 xmm6, ymm5, 1 ; vaddps xmm5, xmm5, xmm6
+    vhaddps xmm5, xmm5, xmm5 ; vhaddps xmm5, xmm5, xmm5 ; vaddss xmm1, xmm1, xmm5
+    vmovss  [r11 + rax*4], xmm1
+    inc     eax ; cmp eax, r8d ; jb .Lpbs_wl
+    vmovaps [r10], ymm8 ; vmovaps [r10 + 32], ymm9
+    add     r10, 64 ; mov rax, r11 ; mov r11, rcx ; cmp rax, rdx ; je .Lpbs_wc
     vmovaps ymm8,  [rdi + 128]                /* V_AUX: ic1[8] (32-B aligned) */
     vmovups ymm9,  [rdi + 336]                /* VF_EQ_ST: ic2[8] (16-B aligned -> vmovups!) */
     vbroadcastss ymm10, [rip + p1_str_g_dry]
@@ -6020,9 +6061,10 @@ dsp_phys2_block_prep:
     vmovss xmm3, [rbp - 112] ; vfmadd231ss xmm3, xmm0, [rbp - 100] ; vmovss [r14 + VR_BM_HLO], xmm3
     vmovss xmm3, [rbp - 112] ; vfmadd231ss xmm3, xmm1, [rbp - 100] ; vmovss [r14 + VR_BM_HMD], xmm3
     vmovss xmm3, [rbp - 96] ; vfmadd231ss xmm3, xmm2, [rbp - 88] ; vmovss [r14 + VR_BM_HHI], xmm3
+    mov ecx, [rbp - 128] ; mov [r14 + VR_BM_REG], ecx
     cmp eax, 3 ; jne .Lbp_bm_sm                 /* small metal bells: nearly pure strike note, only the click is rich */
     vmovss xmm0, [rip + p2_bl_reg] ; vdivss xmm0, xmm0, [r15 + V_INC1] ; vminss xmm0, xmm0, [rbp - 128]
-    vmulss xmm3, xmm0, [r14 + VR_BM_HLO] ; vmovss [r14 + VR_BM_HLO], xmm3
+    vmulss xmm3, xmm0, xmm0 ; vmovss [r14 + VR_BM_REG], xmm3
     vmovss xmm3, [r14 + VR_BM_HHI] ; vdivss xmm3, xmm3, xmm0 ; vmovss [r14 + VR_BM_HHI], xmm3
 .Lbp_bm_sm:
     vmovss xmm3, [rip + p2_fc_68] ; vmovss xmm4, [rbx + PO_DET]
@@ -6306,7 +6348,7 @@ dsp_phys2_osc_subblock:
     vmovss xmm1, [rbp + 60] ; vsubss xmm1, xmm1, xmm0 ; vmulss xmm1, xmm1, [rbp - 44]
     vmaxss xmm1, xmm1, [rbp - 124] ; vminss xmm1, xmm1, [rbp - 128]
     vucomiss xmm1, [rbp - 124] ; jbe .Lbm_m13_nx
-    vmulss xmm4, xmm1, [r11 + rcx*4]
+    vmulss xmm4, xmm1, [r11 + rcx*4] ; vmulss xmm4, xmm4, [r14 + VR_BM_REG]
     lea rdi, [r15 + V_BM_PH + rcx*4] ; call dsp_phase_ramp8 ; vmovaps ymm10, ymm0
     test ecx, ecx ; jnz .Lbm_k12
     vmulss xmm4, xmm4, [r14 + VR_BM_HLO] ; vmulss xmm4, xmm4, [r14 + VR_BM_ELO0] ; vbroadcastss ymm8, xmm4 ; jmp .Lbm_ev
@@ -6333,6 +6375,9 @@ dsp_phys2_osc_subblock:
     vmovss xmm1, [rbp + 60] ; vsubss xmm1, xmm1, xmm0 ; vmulss xmm1, xmm1, [rbp - 44]
     vmaxss xmm1, xmm1, [rbp - 124] ; vminss xmm1, xmm1, [rbp - 128]
     vucomiss xmm1, [rbp - 124] ; jbe .Lbm_m45_nx
+    vmovss xmm0, [rdx + rcx*4] ; vucomiss xmm0, [rip + p2_bl_hi] ; ja .Lbm_hi    /* partials below ~5x belong to large bells */
+    vmulss xmm1, xmm1, [r14 + VR_BM_REG]
+.Lbm_hi:
     vmulss xmm1, xmm1, [r11 + rcx*4] ; vmulss xmm1, xmm1, [r14 + VR_BM_HHI]
     vbroadcastss ymm8, xmm1
     lea rdi, [r15 + V_BM_PH + rcx*4] ; call dsp_sin_ramp8
