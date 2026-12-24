@@ -167,7 +167,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
     5-mode metallic Anvil + 140→42 Hz Taiko Hybrid Hit.
 - **2× `HIIR-4c` oversampled nonlinear filter & ADAA1 saturation:**
   - Per-stage soft-saturated ZDF **4-pole OTA ladder** (`LP24`) with Zavalishin
-    bass compensation (`alpha = 0.90`) or soft-damped **Oberheim-SEM Cytomic
+    bass compensation (`alpha = 0.90`) or OTA-saturated, soft-damped **Oberheim-SEM Cytomic
     TPT SVF** (`LP12/BP/HP/Notch`), Hz-domain cutoff ramped at 96 kHz.
   - 8-wide AVX2 cancellation-free **conjugate 1st-order ADAA tube/tape waveshaper**
     (static + 96 kHz live Grit slew, zero DC) and 11.5 Hz DF2T DC blocker.

@@ -1,6 +1,6 @@
 /* Drives the assembly voice filter block directly and guards two analog traits:
  * the LP24 ladder keeps bass clean far below cutoff, and 2x oversampling keeps
- * folded harmonics out of the audible band.  Also checks that the 4-voice ladder
+ * folded harmonics out of the audible band, and the SVF saturates like OTAs.  Also checks that the 4-voice ladder
  * batch matches the single-voice loop bit for bit.  Built by tests/run_checks.sh. */
 #include <math.h>
 #include <stdio.h>
@@ -79,6 +79,11 @@ int main(void) {
     int same = !memcmp(solo, y, sizeof y);
     printf("%s 4-voice ladder batch is bit-identical to solo\n", same ? "PASS" : "FAIL");
     bad += !same;
+
+    /* A hot tone at cutoff must saturate the SVF's OTA integrators (circuit model: -37.7 dB). */
+    render(1, 1000, 0.6f, 0.05f, 1.5f, 0, 1000);
+    double h3 = 20 * log10(level(3000) / level(1000));
+    bad += expect("SVF OTA saturation short of circuit model", fabs(h3 + 37.7), 1.5);
 
     /* 48k - 4*7019 = 19924 Hz: 4th harmonic leaking through the halfband. */
     render(1, 18000, 0.2f, 1.0f, 0.7f, 0.5f, 7019);
