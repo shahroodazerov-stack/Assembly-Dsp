@@ -28,7 +28,7 @@
  *    * Noise Foley (T11): 4-layer foley + post-filter 85 Hz mono sub-thunder
  *    * Hybrid Hit (T15): Brass Slam + 5-mode metallic anvil + Taiko 140->42 Hz + crack/dust
  *  - Nonlinear Filter, ADAA1 & Zero-Zipper Modulation (filtenv):
- *    * Per-stage soft-saturated OTA 4-pole ZDF ladder (alpha=0.90 bass comp) & soft-damped
+ *    * Transistor-style (sat(in) - sat(out)) 4-pole ZDF ladder (alpha=0.90 bass comp) & soft-damped
  *      Oberheim-SEM Cytomic TPT SVF @ 2x HIIR-4c OS (fixed dsp_tan_x 45.0f Pade denom!)
  *    * 8-wide AVX2 cancellation-free ADAA1 waveshaper (static + 96 kHz live Grit slew, 0 DC)
  *    * 6 kHz/48 kHz zero-zipper envelopes, quadratic dsp_phase_ramp8_q, 16-tex release damper,
@@ -421,10 +421,11 @@ sc_7:        .long 0xBF19367C
 sc_9:        .long 0x3D9FD824
 fc_e5:       .long 0x3AF61906, 0x3C134806, 0x3D64AA23, 0x3E75EAD4, 0x3F31727B, 0x3F7FFFFF
 
-/* HIIR-4c polyphase allpass halfband coeffs [a,a,b,b] */
+/* HIIR-4c polyphase allpass halfband coeffs [a,a,b,b]: flat to 20 kHz, -64.9 dB from 28 kHz,
+   so everything folding into the audible band is rejected */
 .balign 16
-hiir_c0:     .long 0x3D3A9CE2, 0x3D3A9CE2, 0x3E77975B, 0x3E77975B
-hiir_c1:     .long 0x3F0D350D, 0x3F0D350D, 0x3F5A1994, 0x3F5A1994
+hiir_c0:     .long 0x3DB7BF50, 0x3DB7BF50, 0x3E9F38C0, 0x3E9F38C0
+hiir_c1:     .long 0x3F13D1CE, 0x3F13D1CE, 0x3F59C7C4, 0x3F59C7C4
 
 /* Wave 3B calibrated engine trims (tight 3.5-4.5 dB parity across all 16 textures & feels!) */
 .balign 32
@@ -2804,7 +2805,7 @@ dsp_fe_filter_nl_block:
     xor r13d, r13d
     test ecx, ecx ; jnz .Lfn_svf
 
-    /* --- FTYPE == 0: 4-Stage Per-Stage Soft-Saturated OTA ZDF Ladder --- */
+    /* --- FTYPE == 0: 4-Stage Transistor-Style Saturated ZDF Ladder --- */
     vbroadcastss xmm14, xmm0 ; vmovq xmm14, xmm14           /* k_cur [L, R, 0, 0] */
     vbroadcastss xmm15, [rip + fe_lad_alpha]
     vfmadd213ps xmm15, xmm14, [rip + v_one]
@@ -2831,11 +2832,6 @@ dsp_fe_filter_nl_block:
     vaddps xmm12, xmm12, xmm13              /* g += dg */
     vaddps xmm14, xmm14, [rsp + 1568]       /* k += dk */
     vaddps xmm15, xmm15, [rsp + 1584]       /* comp_in += 0.36*dk */
-    /* inv1pg = rcp_nr(1 + g), G = g * inv1pg */
-    vmovaps xmm7, [rip + v_one]
-    vaddps xmm2, xmm7, xmm12
-    vrcpps xmm6, xmm2 ; vfnmadd213ps xmm2, xmm6, xmm7 ; vfmadd213ps xmm6, xmm2, xmm6
-    vmulps xmm5, xmm12, xmm6                /* G */
     /* u_eff = x * comp_in; u_est = u_eff - k * s3 */
     vmulps xmm4, xmm0, xmm15
     vmovaps xmm0, xmm4 ; vfnmadd231ps xmm0, xmm14, xmm11
@@ -2846,13 +2842,24 @@ dsp_fe_filter_nl_block:
     vrsqrtps ymm1, ymm0 ; vmulps ymm2, ymm0, [rip + v_half]
     vmulps ymm3, ymm1, ymm1 ; vbroadcastss ymm0, [rip + fe_1_5]
     vfnmadd231ps ymm0, ymm2, ymm3 ; vmulps ymm1, ymm1, ymm0
-    /* h = G * t; p = inv1pg * [s0, s1, s2, s3] */
-    vmovlhps xmm2, xmm5, xmm5 ; vinsertf128 ymm2, ymm2, xmm2, 1
-    vmulps ymm1, ymm1, ymm2                 /* [h0, h1, h2, h3] */
+    /* t3 = rsqrt_nr(1 + s3^2); tO = [t0, t1, t2, t3] */
+    vmovaps xmm0, xmm11 ; vfmadd213ps xmm0, xmm0, [rip + v_one]
+    vrsqrtps xmm2, xmm0 ; vmulps xmm3, xmm0, [rip + v_half]
+    vmulps xmm5, xmm2, xmm2 ; vbroadcastss xmm0, [rip + fe_1_5]
+    vfnmadd231ps xmm0, xmm3, xmm5 ; vmulps xmm2, xmm2, xmm0
+    vperm2f128 ymm2, ymm1, ymm2, 0x21 ; vshufpd ymm2, ymm1, ymm2, 0x5
+    /* Each stage integrates g*(sat(in) - sat(out)) like a transistor ladder pair, so the
+       passband stays clean and distortion concentrates around and above cutoff.
+       inv = rcp_nr(1 + g*tO); h = g*[tu, t0, t1, t2]*inv; p = [s0, s1, s2, s3]*inv */
+    vmovlhps xmm5, xmm12, xmm12 ; vinsertf128 ymm5, ymm5, xmm5, 1
+    vmovaps ymm7, [rip + v_one]
+    vfmadd213ps ymm2, ymm5, ymm7
+    vrcpps ymm6, ymm2 ; vfnmadd213ps ymm2, ymm6, ymm7 ; vfmadd213ps ymm6, ymm2, ymm6
+    vmulps ymm1, ymm1, ymm5 ; vmulps ymm1, ymm1, ymm6 /* [h0, h1, h2, h3] */
+    vmovaps ymm5, ymm1                      /* keep h for the forward cascade */
     vmovlhps xmm0, xmm8, xmm9 ; vmovlhps xmm3, xmm10, xmm11
     vinsertf128 ymm0, ymm0, xmm3, 1
-    vmovlhps xmm2, xmm6, xmm6 ; vinsertf128 ymm2, ymm2, xmm2, 1
-    vmulps ymm0, ymm0, ymm2                 /* ymm0 = [p0, p1, p2, p3] */
+    vmulps ymm0, ymm0, ymm6                 /* [p0, p1, p2, p3] */
     vextractf128 xmm3, ymm1, 1              /* [h2, h3] */
     vextractf128 xmm6, ymm0, 1              /* [p2, p3] */
     /* Mystran-pivot ZDF feedback solve */
@@ -2868,39 +2875,19 @@ dsp_fe_filter_nl_block:
     vfmadd213ps xmm1, xmm14, xmm7           /* 1 + k*G_nl */
     vrcpps xmm3, xmm1 ; vfnmadd213ps xmm1, xmm3, xmm7 ; vfmadd213ps xmm3, xmm1, xmm3
     vmulps xmm1, xmm2, xmm3                 /* y3_piv */
-    /* Exact bounded 4-stage OTA forward cascade (20c/stage parallel rsqrt NR) */
+    /* Forward cascade: y[i] = h[i]*y[i-1] + p[i]; s[i] = 2*y[i] - s[i] */
     vextractf128 xmm6, ymm0, 1              /* [p2, p3] */
-    vmovaps xmm7, xmm0                      /* [p0, p1] */
-    /* Stage 0 */
-    vfnmadd231ps xmm4, xmm14, xmm1
-    vmovaps xmm0, xmm4 ; vfmadd213ps xmm0, xmm0, [rip + v_one]
-    vrsqrtps xmm1, xmm0 ; vmulps xmm2, xmm0, [rip + v_half]
-    vmulps xmm3, xmm1, xmm1 ; vmulps xmm4, xmm4, xmm1
-    vbroadcastss xmm0, [rip + fe_1_5] ; vfnmadd231ps xmm0, xmm2, xmm3
-    vmulps xmm0, xmm4, xmm0 ; vfmadd213ps xmm0, xmm5, xmm7
-    vaddps xmm1, xmm0, xmm0 ; vsubps xmm1, xmm1, xmm8 ; vmovq xmm8, xmm1
-    /* Stage 1 */
-    vmovhlps xmm7, xmm7, xmm7
-    vmovaps xmm4, xmm0 ; vfmadd213ps xmm4, xmm4, [rip + v_one]
-    vrsqrtps xmm1, xmm4 ; vmulps xmm2, xmm4, [rip + v_half]
-    vmulps xmm3, xmm1, xmm1 ; vmulps xmm0, xmm0, xmm1
-    vbroadcastss xmm4, [rip + fe_1_5] ; vfnmadd231ps xmm4, xmm2, xmm3
-    vmulps xmm0, xmm0, xmm4 ; vfmadd213ps xmm0, xmm5, xmm7
-    vaddps xmm1, xmm0, xmm0 ; vsubps xmm1, xmm1, xmm9 ; vmovq xmm9, xmm1
-    /* Stage 2 */
-    vmovaps xmm4, xmm0 ; vfmadd213ps xmm4, xmm4, [rip + v_one]
-    vrsqrtps xmm1, xmm4 ; vmulps xmm2, xmm4, [rip + v_half]
-    vmulps xmm3, xmm1, xmm1 ; vmulps xmm0, xmm0, xmm1
-    vbroadcastss xmm4, [rip + fe_1_5] ; vfnmadd231ps xmm4, xmm2, xmm3
-    vmulps xmm0, xmm0, xmm4 ; vfmadd213ps xmm0, xmm5, xmm6
-    vaddps xmm1, xmm0, xmm0 ; vsubps xmm1, xmm1, xmm10 ; vmovq xmm10, xmm1
-    /* Stage 3 */
-    vmovhlps xmm6, xmm6, xmm6
-    vmovaps xmm4, xmm0 ; vfmadd213ps xmm4, xmm4, [rip + v_one]
-    vrsqrtps xmm1, xmm4 ; vmulps xmm2, xmm4, [rip + v_half]
-    vmulps xmm3, xmm1, xmm1 ; vmulps xmm0, xmm0, xmm1
-    vbroadcastss xmm4, [rip + fe_1_5] ; vfnmadd231ps xmm4, xmm2, xmm3
-    vmulps xmm0, xmm0, xmm4 ; vfmadd213ps xmm0, xmm5, xmm6
+    vextractf128 xmm7, ymm5, 1              /* [h2, h3] */
+    vfnmadd231ps xmm4, xmm14, xmm1          /* u = u_eff - k*y3 */
+    vfmadd213ps xmm4, xmm5, xmm0
+    vaddps xmm1, xmm4, xmm4 ; vsubps xmm1, xmm1, xmm8 ; vmovq xmm8, xmm1
+    vmovhlps xmm5, xmm5, xmm5 ; vmovhlps xmm0, xmm0, xmm0
+    vfmadd213ps xmm4, xmm5, xmm0
+    vaddps xmm1, xmm4, xmm4 ; vsubps xmm1, xmm1, xmm9 ; vmovq xmm9, xmm1
+    vfmadd213ps xmm4, xmm7, xmm6
+    vaddps xmm1, xmm4, xmm4 ; vsubps xmm1, xmm1, xmm10 ; vmovq xmm10, xmm1
+    vmovhlps xmm7, xmm7, xmm7 ; vmovhlps xmm0, xmm6, xmm6
+    vfmadd231ps xmm0, xmm7, xmm4            /* y3 */
     vaddps xmm1, xmm0, xmm0 ; vsubps xmm1, xmm1, xmm11 ; vmovq xmm11, xmm1
     vbroadcastss xmm1, [rip + fe_2_5] ; vmulps xmm0, xmm0, xmm1
     vmovq QWORD PTR [rsp + r13], xmm0
