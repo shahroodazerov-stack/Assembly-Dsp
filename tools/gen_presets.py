@@ -1661,9 +1661,9 @@ GUARDS = [
     (1 << 10, 36,  0, 168),
     # Tex 11 Noise Texture (zero screech or muffled box)
     (1 << 11, 16, 24, 160),
-    (1 << 11, 11, 160, 255),
+    (1 << 11, 11, 224, 255),  # even bed level across cues
     (1 << 11, 13,  0,  72),
-    (1 << 11, 12, 128, 186),
+    (1 << 11, 12, 128, 160),  # ~1.7 kHz; higher cues were thin and quiet
     # Tex 12 Arp Pulse (fixed sustain/sub floors -> no MIRTH RMS collapse!)
     (1 << 12, 16,  3,  10),
     (1 << 12, 18, 112, 210),
