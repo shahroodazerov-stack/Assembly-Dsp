@@ -1395,8 +1395,8 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
 dsp_trem_ph:    .zero 4
 .balign 8
-vq_ptr:         .zero 4 * 8     /* voices waiting to nest into the current ladder batch */
-lad_ctx:        .zero 4 * 32    /* {VR_OS buffer, fe_blk, voice + V_BIAS, pad} per pending ladder */
+vq_ptr:         .zero 4 * 8     /* voices waiting to nest into the current filter batch */
+lad_ctx:        .zero 4 * 32    /* {VR_OS buffer, fe_blk, voice + V_BIAS, pad} per pending filter */
 vq_n:           .zero 4
 lad_n:          .zero 4
 
@@ -2918,10 +2918,9 @@ dsp_fe_filter_nl_block:
     /* ============================================================== */
     /* PASS 2A: Nonlinear ZDF Filter @ 96 kHz (in-place on [rsp])     */
     /* ============================================================== */
-    /* The ladder is latency-bound, so up to 4 voices share one 8-lane pass (bit-identical to solo).
+    /* Both filters are latency-bound, so up to 4 voices share one 8-lane pass (bit-identical to solo).
      * Each voice queues its buffer here, then renders the next waiting voice nested on its own
      * stack; the innermost voice runs the batch and every outer voice resumes already filtered. */
-    cmp DWORD PTR [rbx + PO_FTYPE], 0 ; jne .Lfn_2a
     mov eax, [rip + lad_n] ; inc DWORD PTR [rip + lad_n]
     shl eax, 5 ; lea rdx, [rip + lad_ctx] ; add rdx, rax
     mov [rdx], rsp ; mov [rdx + 8], r14 ; mov [rdx + 16], r15
@@ -3038,8 +3037,43 @@ dsp_fe_filter_nl_block:
     vmovq QWORD PTR [r15 + V_SVF2],     xmm10 ; vmovq QWORD PTR [r15 + V_SVF2 + 8], xmm11
     jmp .Lfn_save_g
 
-    /* --- 2..4 voices: same arithmetic as .Lfn_lad_lp in lanes [L,R] x 4 ---
+    /* --- 2..4 voices: same arithmetic as .Lfn_lad_lp (or SVFSTEP) in lanes [L,R] x 4 ---
      * Keep both loops in step. Spills: [0]=dk [32]=dcomp [64]=h0..h3 [192]=p0..p3 [320]=1.5 */
+/* One SVF step on w = x (one voice) or y (four voices): input and output in mm0 */
+.macro SVFSTEP w, dk
+    vaddps \w\()mm10, \w\()mm10, \w\()mm11              /* g += dg */
+    vaddps \w\()mm12, \w\()mm12, [rsp + \dk]       /* k += dk */
+    /* Passive SEM damping: k_eff = k + 0.35*(1 - rsqrt_nr(1 + 0.25*ic1^2)) */
+    vmulps \w\()mm1, \w\()mm8, \w\()mm8 ; vfmadd213ps \w\()mm1, \w\()mm15, \w\()mm14
+    vrsqrtps \w\()mm2, \w\()mm1 ; vmulps \w\()mm3, \w\()mm1, [rip + v_half]
+    vmulps \w\()mm4, \w\()mm2, \w\()mm2 ; vbroadcastss \w\()mm1, [rip + fe_1_5] ; vfnmadd231ps \w\()mm1, \w\()mm3, \w\()mm4
+    vmulps \w\()mm7, \w\()mm2, \w\()mm1 ; vsubps \w\()mm2, \w\()mm14, \w\()mm7  /* \w\()mm7 = OTA 2 gain at ic1 */
+    vmovaps \w\()mm3, \w\()mm12 ; vfmadd231ps \w\()mm3, \w\()mm13, \w\()mm2 /* k_eff */
+    /* OTA integrators: v1 += g*sat(hp), v2 += g*sat(v1), sat(x) = x*rsqrt(1 + 0.25*x^2).
+       hp pivot = linear solve (x - (k+g)*ic1 - ic2) / (1 + g*(k+g)) */
+    vsubps \w\()mm4, \w\()mm0, \w\()mm9                 /* x - ic2 */
+    vaddps \w\()mm1, \w\()mm10, \w\()mm3
+    vmovaps \w\()mm5, \w\()mm4 ; vfnmadd231ps \w\()mm5, \w\()mm1, \w\()mm8
+    vfmadd213ps \w\()mm1, \w\()mm10, \w\()mm14 ; vdivps \w\()mm5, \w\()mm5, \w\()mm1
+    vmulps \w\()mm1, \w\()mm5, \w\()mm5 ; vfmadd213ps \w\()mm1, \w\()mm15, \w\()mm14
+    vrsqrtps \w\()mm2, \w\()mm1 ; vmulps \w\()mm5, \w\()mm1, [rip + v_half]
+    vmulps \w\()mm6, \w\()mm2, \w\()mm2 ; vbroadcastss \w\()mm1, [rip + fe_1_5] ; vfnmadd231ps \w\()mm1, \w\()mm5, \w\()mm6
+    vmulps \w\()mm6, \w\()mm2, \w\()mm1
+    vmulps \w\()mm6, \w\()mm10, \w\()mm6 ; vmulps \w\()mm7, \w\()mm10, \w\()mm7 /* ga, gb */
+    vaddps \w\()mm2, \w\()mm3, \w\()mm7 ; vfmadd213ps \w\()mm2, \w\()mm6, \w\()mm14
+    vmovaps \w\()mm1, \w\()mm8 ; vfmadd231ps \w\()mm1, \w\()mm4, \w\()mm6
+    vdivps \w\()mm1, \w\()mm1, \w\()mm2                 /* v1 = (ic1 + ga*(x - ic2)) / (1 + ga*(k + gb)) */
+    vmovaps \w\()mm2, \w\()mm9 ; vfmadd231ps \w\()mm2, \w\()mm1, \w\()mm7   /* v2 = ic2 + gb*v1 */
+    vaddps \w\()mm4, \w\()mm1, \w\()mm1 ; vsubps \w\()mm8, \w\()mm4, \w\()mm8
+    vaddps \w\()mm4, \w\()mm2, \w\()mm2 ; vsubps \w\()mm9, \w\()mm4, \w\()mm9
+    cmp DWORD PTR [rbx + PO_FTYPE], 1 ; jne .Lfn_sf2\w ; vmovaps \w\()mm0, \w\()mm2 ; jmp .Lfn_sf_st\w
+.Lfn_sf2\w: cmp DWORD PTR [rbx + PO_FTYPE], 2 ; jne .Lfn_sf3\w ; vmulps \w\()mm0, \w\()mm1, \w\()mm12 ; jmp .Lfn_sf_st\w
+.Lfn_sf3\w: cmp DWORD PTR [rbx + PO_FTYPE], 3 ; jne .Lfn_sf4\w
+    vfnmadd231ps \w\()mm0, \w\()mm1, \w\()mm3 ; vsubps \w\()mm0, \w\()mm0, \w\()mm2 ; jmp .Lfn_sf_st\w
+.Lfn_sf4\w:
+    vfnmadd231ps \w\()mm0, \w\()mm1, \w\()mm3
+.Lfn_sf_st\w:
+.endm
 .macro Q4LOAD y, x, xt, ofs
     mov rax, [rcx + 16]  ; vmovsd \x,  QWORD PTR [rax + \ofs]
     mov rax, [rcx + 48]  ; vmovhps \x, \x, QWORD PTR [rax + \ofs]
@@ -3080,6 +3114,26 @@ dsp_fe_filter_nl_block:
     vmovaps ymm1, [rsp + 64 + 32*\i] ; vfmadd213ps ymm0, ymm1, [rsp + 192 + 32*\i]
     vaddps ymm1, ymm0, ymm0 ; vsubps \s, ymm1, \s
 .endm
+.macro Q4DG dg, g                                /* dg = (g_tgt[s] - g_cur) / 16; clobbers ymm1, ymm2 */
+    mov edx, r13d ; shr edx, 5                  /* 4 * sub-block */
+    mov rax, [rcx + 8]   ; vmovss xmm1, [rax + FEB_GL_ARR + rdx] ; vinsertps xmm1, xmm1, [rax + FEB_GR_ARR + rdx], 0x10
+    mov rax, [rcx + 40]  ; vinsertps xmm1, xmm1, [rax + FEB_GL_ARR + rdx], 0x20 ; vinsertps xmm1, xmm1, [rax + FEB_GR_ARR + rdx], 0x30
+    mov rax, [rcx + 72]  ; vmovss xmm2, [rax + FEB_GL_ARR + rdx] ; vinsertps xmm2, xmm2, [rax + FEB_GR_ARR + rdx], 0x10
+    mov rax, [rcx + 104] ; vinsertps xmm2, xmm2, [rax + FEB_GL_ARR + rdx], 0x20 ; vinsertps xmm2, xmm2, [rax + FEB_GR_ARR + rdx], 0x30
+    vinsertf128 ymm1, ymm1, xmm2, 1
+    vsubps \dg, ymm1, \g
+    vbroadcastss ymm2, [rip + fe_inv16] ; vmulps \dg, \dg, ymm2
+.endm
+.macro Q4IN y, x                                 /* next sample pair of each voice; clobbers xmm1 */
+    vmovsd \x, QWORD PTR [r8 + r13]  ; vmovhps \x, \x, QWORD PTR [r9 + r13]
+    vmovsd xmm1, QWORD PTR [r11 + r13] ; vmovhps xmm1, xmm1, QWORD PTR [rdi + r13]
+    vinsertf128 \y, \y, xmm1, 1
+.endm
+.macro Q4OUT                                     /* ymm0 -> buffers; clobbers xmm1 */
+    vextractf128 xmm1, ymm0, 1
+    vmovlps QWORD PTR [r8 + r13], xmm0  ; vmovhps QWORD PTR [r9 + r13], xmm0
+    vmovlps QWORD PTR [r11 + r13], xmm1 ; vmovhps QWORD PTR [rdi + r13], xmm1
+.endm
 .Lfn_quad:
     lea rcx, [rip + lad_ctx]
 .Lq4_fill:                                      /* unused slots mirror slot 0 (identical stores) */
@@ -3093,6 +3147,7 @@ dsp_fe_filter_nl_block:
     vbroadcastss ymm0, [rip + fe_1_5] ; vmovaps [rsp + 320], ymm0
     Q4LOAD ymm8,  xmm8,  xmm0, V_SVF1
     Q4LOAD ymm9,  xmm9,  xmm0, V_SVF1+8
+    cmp DWORD PTR [rbx + PO_FTYPE], 0 ; jne .Lq4_svf
     Q4LOAD ymm10, xmm10, xmm0, V_SVF2
     Q4LOAD ymm11, xmm11, xmm0, V_SVF2+8
     Q4LOAD ymm12, xmm12, xmm0, V_G_PREV_LR      /* g_cur */
@@ -3107,18 +3162,9 @@ dsp_fe_filter_nl_block:
     xor r13d, r13d
 .Lq4_lp:
     test r13d, 127 ; jnz .Lq4_nog
-    mov edx, r13d ; shr edx, 5                  /* 4 * sub-block */
-    mov rax, [rcx + 8]   ; vmovss xmm1, [rax + FEB_GL_ARR + rdx] ; vinsertps xmm1, xmm1, [rax + FEB_GR_ARR + rdx], 0x10
-    mov rax, [rcx + 40]  ; vinsertps xmm1, xmm1, [rax + FEB_GL_ARR + rdx], 0x20 ; vinsertps xmm1, xmm1, [rax + FEB_GR_ARR + rdx], 0x30
-    mov rax, [rcx + 72]  ; vmovss xmm2, [rax + FEB_GL_ARR + rdx] ; vinsertps xmm2, xmm2, [rax + FEB_GR_ARR + rdx], 0x10
-    mov rax, [rcx + 104] ; vinsertps xmm2, xmm2, [rax + FEB_GL_ARR + rdx], 0x20 ; vinsertps xmm2, xmm2, [rax + FEB_GR_ARR + rdx], 0x30
-    vinsertf128 ymm1, ymm1, xmm2, 1
-    vsubps ymm13, ymm1, ymm12
-    vbroadcastss ymm2, [rip + fe_inv16] ; vmulps ymm13, ymm13, ymm2
+    Q4DG ymm13, ymm12
 .Lq4_nog:
-    vmovsd xmm4, QWORD PTR [r8 + r13]  ; vmovhps xmm4, xmm4, QWORD PTR [r9 + r13]
-    vmovsd xmm1, QWORD PTR [r11 + r13] ; vmovhps xmm1, xmm1, QWORD PTR [rdi + r13]
-    vinsertf128 ymm4, ymm4, xmm1, 1
+    Q4IN  ymm4, xmm4
     vaddps ymm12, ymm12, ymm13
     vaddps ymm14, ymm14, [rsp]
     vaddps ymm15, ymm15, [rsp + 32]
@@ -3147,14 +3193,34 @@ dsp_fe_filter_nl_block:
     Q4STAGE 2, ymm10
     Q4STAGE 3, ymm11
     vbroadcastss ymm1, [rip + fe_2_5] ; vmulps ymm0, ymm0, ymm1
-    vextractf128 xmm1, ymm0, 1
-    vmovlps QWORD PTR [r8 + r13], xmm0  ; vmovhps QWORD PTR [r9 + r13], xmm0
-    vmovlps QWORD PTR [r11 + r13], xmm1 ; vmovhps QWORD PTR [rdi + r13], xmm1
+    Q4OUT
     add r13d, 8 ; cmp r13d, r10d ; jb .Lq4_lp
     Q4SAVE ymm8,  xmm8,  xmm0, V_SVF1
     Q4SAVE ymm9,  xmm9,  xmm0, V_SVF1+8
     Q4SAVE ymm10, xmm10, xmm0, V_SVF2
     Q4SAVE ymm11, xmm11, xmm0, V_SVF2+8
+    mov rsp, rsi
+    jmp .Lfn_save_g
+
+.Lq4_svf:
+    Q4LOAD ymm10, xmm10, xmm0, V_G_PREV_LR      /* g_cur */
+    Q4FEB  ymm12, xmm12, xmm0, FEB_K_CUR        /* k_cur */
+    Q4FEB  ymm1,  xmm1,  xmm0, FEB_K_STEP
+    vmovaps [rsp], ymm1
+    vbroadcastss ymm13, [rip + fe_035]
+    vmovaps ymm14, [rip + v_one] ; vmovaps ymm15, [rip + v_qtr]
+    mov r10d, r12d ; shl r10d, 4
+    xor r13d, r13d
+.Lq4s_lp:
+    test r13d, 127 ; jnz .Lq4s_nog
+    Q4DG ymm11, ymm10
+.Lq4s_nog:
+    Q4IN  ymm0, xmm0
+    SVFSTEP y, 0
+    Q4OUT
+    add r13d, 8 ; cmp r13d, r10d ; jb .Lq4s_lp
+    Q4SAVE ymm8,  xmm8,  xmm0, V_SVF1
+    Q4SAVE ymm9,  xmm9,  xmm0, V_SVF1+8
     mov rsp, rsi
     jmp .Lfn_save_g
 
@@ -3176,38 +3242,7 @@ dsp_fe_filter_nl_block:
     vmulps xmm11, xmm11, xmm2               /* dg */
 .Lfn_svf_nog:
     vmovq xmm0, QWORD PTR [rsp + r13]
-    vaddps xmm10, xmm10, xmm11              /* g += dg */
-    vaddps xmm12, xmm12, [rsp + 1568]       /* k += dk */
-    /* Passive SEM damping: k_eff = k + 0.35*(1 - rsqrt_nr(1 + 0.25*ic1^2)) */
-    vmulps xmm1, xmm8, xmm8 ; vfmadd213ps xmm1, xmm15, xmm14
-    vrsqrtps xmm2, xmm1 ; vmulps xmm3, xmm1, [rip + v_half]
-    vmulps xmm4, xmm2, xmm2 ; vbroadcastss xmm1, [rip + fe_1_5] ; vfnmadd231ps xmm1, xmm3, xmm4
-    vmulps xmm7, xmm2, xmm1 ; vsubps xmm2, xmm14, xmm7  /* xmm7 = OTA 2 gain at ic1 */
-    vmovaps xmm3, xmm12 ; vfmadd231ps xmm3, xmm13, xmm2 /* k_eff */
-    /* OTA integrators: v1 += g*sat(hp), v2 += g*sat(v1), sat(x) = x*rsqrt(1 + 0.25*x^2).
-       hp pivot = linear solve (x - (k+g)*ic1 - ic2) / (1 + g*(k+g)) */
-    vsubps xmm4, xmm0, xmm9                 /* x - ic2 */
-    vaddps xmm1, xmm10, xmm3
-    vmovaps xmm5, xmm4 ; vfnmadd231ps xmm5, xmm1, xmm8
-    vfmadd213ps xmm1, xmm10, xmm14 ; vdivps xmm5, xmm5, xmm1
-    vmulps xmm1, xmm5, xmm5 ; vfmadd213ps xmm1, xmm15, xmm14
-    vrsqrtps xmm2, xmm1 ; vmulps xmm5, xmm1, [rip + v_half]
-    vmulps xmm6, xmm2, xmm2 ; vbroadcastss xmm1, [rip + fe_1_5] ; vfnmadd231ps xmm1, xmm5, xmm6
-    vmulps xmm6, xmm2, xmm1
-    vmulps xmm6, xmm10, xmm6 ; vmulps xmm7, xmm10, xmm7 /* ga, gb */
-    vaddps xmm2, xmm3, xmm7 ; vfmadd213ps xmm2, xmm6, xmm14
-    vmovaps xmm1, xmm8 ; vfmadd231ps xmm1, xmm4, xmm6
-    vdivps xmm1, xmm1, xmm2                 /* v1 = (ic1 + ga*(x - ic2)) / (1 + ga*(k + gb)) */
-    vmovaps xmm2, xmm9 ; vfmadd231ps xmm2, xmm1, xmm7   /* v2 = ic2 + gb*v1 */
-    vaddps xmm4, xmm1, xmm1 ; vsubps xmm8, xmm4, xmm8
-    vaddps xmm4, xmm2, xmm2 ; vsubps xmm9, xmm4, xmm9
-    cmp ecx, 1 ; jne .Lfn_sf2 ; vmovaps xmm0, xmm2 ; jmp .Lfn_sf_st
-.Lfn_sf2: cmp ecx, 2 ; jne .Lfn_sf3 ; vmulps xmm0, xmm1, xmm12 ; jmp .Lfn_sf_st
-.Lfn_sf3: cmp ecx, 3 ; jne .Lfn_sf4
-    vfnmadd231ps xmm0, xmm1, xmm3 ; vsubps xmm0, xmm0, xmm2 ; jmp .Lfn_sf_st
-.Lfn_sf4:
-    vfnmadd231ps xmm0, xmm1, xmm3
-.Lfn_sf_st:
+    SVFSTEP x, 1568
     vmovq QWORD PTR [rsp + r13], xmm0
     add r13d, 8 ; jmp .Lfn_svf_lp
 .Lfn_svf_dn:
@@ -4238,8 +4273,10 @@ dsp_phys1_osc_subblock:
 .equ E4S_DTS,       512             /* 12 x f32: per-sub-block dt */
 .equ E4S_BAS,       576             /* 13 x f32: per-sub-block unison phases */
 .equ E4S_BBS,       640             /* 13 x f32 */
+.equ E4S_ROTS,      704             /* 32 B: sin, cos of one phase step */
+.equ E4S_ROTC,      736
 
-    mov     rax, rsp ; and rsp, -32 ; sub rsp, 864 ; lea r14, [rsp + 128] ; mov [r14 + E4S_OLDRSP], rax
+    mov     rax, rsp ; and rsp, -32 ; sub rsp, 896 ; lea r14, [rsp + 128] ; mov [r14 + E4S_OLDRSP], rax
     mov     rax, [rdx + P1C_PREL] ; mov [r14 + E4S_PREL], rax
     mov     rax, [rdx + P1C_PRER] ; mov [r14 + E4S_PRER], rax
     mov     eax, [rdx + P1C_FIRST_BLK] ; mov [r14 + E4S_FIRST], eax
@@ -4345,8 +4382,8 @@ dsp_phys1_osc_subblock:
     lea     rdi, [r14 + E4S_ACL_N] ; call .Lp1_e4_cs
 
     /* Register-resident 8-sample inner loop writing DIRECTLY to ctx->preL/R! */
-    vmovaps ymm4, [r15 + V_AUX]
     vbroadcastss ymm5, [r14 + E4S_DT1] ; vmulps ymm5, ymm5, [r14 + E4S_RAT]
+    lea     rdi, [r15 + V_AUX] ; call .Lp1_e4_rot
     vbroadcastss ymm0, [rbp - 68]
     vmovaps ymm6,  [r14 + E4S_ACL]
     vmovaps ymm10, [r14 + E4S_ACL_N] ; vsubps ymm10, ymm10, ymm6 ; vmulps ymm10, ymm10, ymm0
@@ -4364,12 +4401,9 @@ dsp_phys1_osc_subblock:
     mov     r9, [r14 + E4S_PRER]
     mov     eax, r13d ; mov ecx, 8
 .Le4_k:
-    vaddps  ymm4, ymm4, ymm5 ; vroundps ymm0, ymm4, 9 ; vsubps ymm4, ymm4, ymm0
-    vmovaps ymm0, ymm4 ; call dsp_sin8 ; vmovaps ymm14, ymm0
-    vaddps  ymm0, ymm4, [rip + v_qtr] ; call dsp_sin8
-    vmulps  ymm1, ymm6, ymm14 ; vfmadd231ps ymm1, ymm7, ymm0
+    vmulps  ymm1, ymm6, ymm14 ; vfmadd231ps ymm1, ymm7, ymm4
     vextractf128 xmm2, ymm1, 1 ; vaddps xmm1, xmm1, xmm2 ; vhaddps xmm1, xmm1, xmm1 ; vhaddps xmm1, xmm1, xmm1
-    vmulps  ymm3, ymm8, ymm14 ; vfmadd231ps ymm3, ymm9, ymm0
+    vmulps  ymm3, ymm8, ymm14 ; vfmadd231ps ymm3, ymm9, ymm4
     vextractf128 xmm2, ymm3, 1 ; vaddps xmm3, xmm3, xmm2 ; vhaddps xmm3, xmm3, xmm3 ; vhaddps xmm3, xmm3, xmm3
     vmovss  xmm0, [r14 + E4S_WTHUD] ; vmovss xmm2, [r14 + E4S_RTHUD]
     vfmadd231ss xmm15, xmm0, [r14 + E4S_TV] ; vmulss xmm15, xmm15, xmm2
@@ -4379,9 +4413,11 @@ dsp_phys1_osc_subblock:
     vaddss  xmm3, xmm3, xmm15 ; vmovss [r9 + rax*4], xmm3
     vaddps  ymm6, ymm6, ymm10 ; vaddps ymm7, ymm7, ymm11
     vaddps  ymm8, ymm8, ymm12 ; vaddps ymm9, ymm9, ymm13
+    vmulps  ymm0, ymm14, [r14 + E4S_ROTC] ; vfmadd231ps ymm0, ymm4, [r14 + E4S_ROTS]     /* rotate by one step */
+    vmulps  ymm4, ymm4, [r14 + E4S_ROTC] ; vfnmadd231ps ymm4, ymm14, [r14 + E4S_ROTS]
+    vmovaps ymm14, ymm0
     inc     eax ; dec ecx ; jnz .Le4_k
 
-    vmovaps [r15 + V_AUX], ymm4
     vmovss  [rsi + VE4_THUD_X], xmm15
     mov     eax, [r14 + E4S_TV] ; mov [rsi + VE4_THUD_V], eax
     vmovaps ymm0, [r14 + E4S_ACL_N] ; vmovaps [r14 + E4S_ACL], ymm0
@@ -4457,7 +4493,8 @@ dsp_phys1_osc_subblock:
     vmovss  xmm5, [r14 + rcx + E4S_BAS + 4] ; vmovss xmm6, [r14 + rcx + E4S_BBS + 4]
     vbroadcastss ymm15, [r14 + rcx + E4S_DTS] ; vmulps ymm15, ymm15, [r14 + E4S_RAT]
     lea     rdi, [r14 + E4S_ACL_N] ; call .Lp1_e4_cs
-    vmovaps ymm4, [rsi]
+    vmovaps ymm5, ymm15 ; mov rdi, rsi ; call .Lp1_e4_rot
+    lea     rdi, [r14 + E4S_ACL_N]
     vbroadcastss ymm0, [rbp - 68]
     vmovaps ymm6, [r14 + E4S_ACL] ; vmovaps ymm1, [rdi] ; vmovaps [r14 + E4S_ACL], ymm1
     vsubps  ymm10, ymm1, ymm6 ; vmulps ymm10, ymm10, ymm0
@@ -4469,25 +4506,37 @@ dsp_phys1_osc_subblock:
     vsubps  ymm13, ymm1, ymm9 ; vmulps ymm13, ymm13, ymm0
     mov     ecx, 8
 .Le4x_k:
-    vaddps  ymm4, ymm4, ymm15 ; vroundps ymm0, ymm4, 9 ; vsubps ymm4, ymm4, ymm0
-    vmovaps ymm0, ymm4 ; call dsp_sin8 ; vmovaps ymm14, ymm0
-    vaddps  ymm0, ymm4, [rip + v_qtr] ; call dsp_sin8
-    vmulps  ymm1, ymm6, ymm14 ; vfmadd231ps ymm1, ymm7, ymm0
-    vmulps  ymm3, ymm8, ymm14 ; vfmadd231ps ymm3, ymm9, ymm0
+    vmulps  ymm1, ymm6, ymm14 ; vfmadd231ps ymm1, ymm7, ymm4
+    vmulps  ymm3, ymm8, ymm14 ; vfmadd231ps ymm3, ymm9, ymm4
     vhaddps ymm1, ymm1, ymm3 ; vhaddps ymm1, ymm1, ymm1
     vextractf128 xmm2, ymm1, 1 ; vaddps xmm1, xmm1, xmm2 ; vshufps xmm2, xmm1, xmm1, 0x55
     vaddss  xmm1, xmm1, [r8 + rax*4] ; vmovss [r8 + rax*4], xmm1
     vaddss  xmm2, xmm2, [r9 + rax*4] ; vmovss [r9 + rax*4], xmm2
     vaddps  ymm6, ymm6, ymm10 ; vaddps ymm7, ymm7, ymm11
     vaddps  ymm8, ymm8, ymm12 ; vaddps ymm9, ymm9, ymm13
+    vmulps  ymm0, ymm14, [r14 + E4S_ROTC] ; vfmadd231ps ymm0, ymm4, [r14 + E4S_ROTS]     /* rotate by one step */
+    vmulps  ymm4, ymm4, [r14 + E4S_ROTC] ; vfnmadd231ps ymm4, ymm14, [r14 + E4S_ROTS]
+    vmovaps ymm14, ymm0
     inc     eax ; dec ecx ; jnz .Le4x_k
-    vmovaps [rsi], ymm4
     cmp     eax, r12d ; jb .Le4x_sub
 .Le4x_nx:
     add     rsi, 64 ; dec r13d ; jnz .Le4x_bk
 
     mov     rsp, [r14 + E4S_OLDRSP]
     jmp     .Losc_ret1
+
+/* Partial oscillators for 8 samples: exact sine and cosine at the first sample and of the step, the
+ * loop rotates in between. In: ymm5 = step, [rdi] = phases (advanced by 8 steps).
+ * Out: ymm14 = sin, ymm4 = cos, E4S_ROTS/ROTC. Clobbers ymm0-ymm3 */
+.Lp1_e4_rot:
+    vmovaps ymm0, ymm5 ; call dsp_sin8 ; vmovaps [r14 + E4S_ROTS], ymm0
+    vaddps  ymm0, ymm5, [rip + v_qtr] ; call dsp_sin8 ; vmovaps [r14 + E4S_ROTC], ymm0
+    vaddps  ymm4, ymm5, [rdi]
+    vbroadcastss ymm0, [rip + fc_8_f] ; vfmadd213ps ymm0, ymm5, [rdi]
+    vroundps ymm1, ymm0, 9 ; vsubps ymm0, ymm0, ymm1 ; vmovaps [rdi], ymm0
+    vmovaps ymm0, ymm4 ; call dsp_sin8 ; vmovaps ymm14, ymm0
+    vaddps  ymm0, ymm4, [rip + v_qtr] ; call dsp_sin8 ; vmovaps ymm4, ymm0
+    ret
 
 /* Piano/Harp quadrature helper: compute (aCL,aSL,aCR,aSR) -> [rdi] */
 .Lp1_e4_cs:
@@ -7575,9 +7624,8 @@ dsp_render_block:
     mov DWORD PTR [rsp], 1 ; mov DWORD PTR [rip + dsp_tail], 432000
     mov eax, [rip + vq_n] ; lea rdx, [rip + vq_ptr] ; mov [rdx + rax*8], rbx
     inc eax ; mov [rip + vq_n], eax
-    cmp eax, 4 ; je .Lrb_vf
-    cmp DWORD PTR [rip + p_base + PO_BIAS + PO_FTYPE], 0 ; je .Lrb_vn   /* only the ladder batches */
-.Lrb_vf: call .Lrb_flush
+    cmp eax, 4 ; jb .Lrb_vn
+    call .Lrb_flush
 .Lrb_vn: add rbx, V_SIZE ; dec DWORD PTR [rsp + 4] ; jnz .Lrb_vl
     mov eax, ebp ; shr eax, 3 ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_bend_cur]
     vfmadd231ss xmm1, xmm0, [rip + dsp_bend_step] ; vmovss [rip + dsp_bend_cur], xmm1

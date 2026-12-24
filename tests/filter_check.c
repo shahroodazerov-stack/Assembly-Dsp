@@ -1,6 +1,6 @@
 /* Drives the assembly voice filter block directly and guards two analog traits:
  * the LP24 ladder keeps bass clean far below cutoff, and 2x oversampling keeps
- * folded harmonics out of the audible band, and the SVF saturates like OTAs.  Also checks that the 4-voice ladder
+ * folded harmonics out of the audible band, and the SVF saturates like OTAs.  Also checks that the 4-voice
  * batch matches the single-voice loop bit for bit.  Built by tests/run_checks.sh. */
 #include <math.h>
 #include <stdio.h>
@@ -11,7 +11,7 @@ void dsp_fe_apply_params_filt_drv(void *params, float reso, float drive);
 void dsp_fe_filter_nl_block(void *voice, void *params, void *feb, float *in_l, float *in_r,
                             float *out_l, float *out_r, int frames);
 
-extern struct { void *buf, *feb, *voice, *pad; } lad_ctx[4]; /* pending ladder batch */
+extern struct { void *buf, *feb, *voice, *pad; } lad_ctx[4]; /* pending filter batch */
 extern int lad_n;
 
 enum { FS = 48000, BLK = 96 };
@@ -21,7 +21,7 @@ static _Alignas(64) char voice[512], params[1024], feb[2048], preset[256];
 static _Alignas(64) char peer[512];
 static _Alignas(64) float peer_buf[4 * BLK];
 static float y[FS], solo[FS];
-static int batch; /* queue a second voice so the ladder takes the 4-wide path */
+static int batch; /* queue a second voice so the filter takes the 4-wide path */
 
 static void put(char *b, int off, float v) { memcpy(b + off, &v, 4); }
 
@@ -42,6 +42,7 @@ static void render(int ftype, float fc, float reso, float drive, float amp, floa
         }
         if (batch) {
             lad_ctx[0].buf = peer_buf; lad_ctx[0].feb = feb; lad_ctx[0].voice = peer + 128;
+            peer_buf[0] = 1;
             lad_n = 1;
         }
         dsp_fe_filter_nl_block(voice, params, feb, in, in, l, r, BLK);
@@ -72,13 +73,20 @@ int main(void) {
     for (int k = 2; k < 12; k++) h = hypot(h, level(110 * k));
     bad += expect("ladder THD, 110 Hz into 4 kHz cutoff", 20 * log10(h / level(110)), -30);
 
-    memcpy(solo, y, sizeof y);
-    batch = 1;
-    render(0, 4000, 0.3f, 0.05f, 2.0f, 0, 110);
-    batch = 0;
-    int same = !memcmp(solo, y, sizeof y);
-    printf("%s 4-voice ladder batch is bit-identical to solo\n", same ? "PASS" : "FAIL");
-    bad += !same;
+    for (int ftype = 0; ftype < 5; ftype++) {
+        render(ftype, 4000, 0.3f, 0.05f, 2.0f, 0, 110);
+        memcpy(solo, y, sizeof y);
+        memset(peer, 0, sizeof peer);
+        batch = 1;
+        render(ftype, 4000, 0.3f, 0.05f, 2.0f, 0, 110);
+        batch = 0;
+        /* The peer only gets filter state if the batch really ran. */
+        int ran = 0;
+        for (size_t i = 0; i < sizeof peer; i++) ran |= peer[i];
+        int same = ran && !memcmp(solo, y, sizeof y);
+        printf("%s filter type %d: 4-voice batch runs and is bit-identical to solo\n", same ? "PASS" : "FAIL", ftype);
+        bad += !same;
+    }
 
     /* A hot tone at cutoff must saturate the SVF's OTA integrators (circuit model: -37.7 dB). */
     render(1, 1000, 0.6f, 0.05f, 1.5f, 0, 1000);
