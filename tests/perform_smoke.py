@@ -131,17 +131,23 @@ try:
     check("take is a valid WAV", d[:4] == b"RIFF" and n == len(d) - 44 and n > 192000 * 0.8
           and int.from_bytes(d[4:8], "little") == n + 36 and any(d[44:]), f"{n} bytes")
 
-    xdo("key", "v"); xdo("key", "F2"); time.sleep(0.3)
+    xdo("key", "v"); xdo("key", "shift+F3"); time.sleep(0.3)
     saved = title()[0]
     xdo("key", "Down"); time.sleep(0.3)
     moved = title()[0]
     xdo("key", "Escape"); app.wait(5)
     check("clean exit", app.returncode == 0)
     app = launch()
-    xdo("key", "2"); time.sleep(0.4)
+    xdo("key", "F3"); time.sleep(0.4)
     check("slot survives a restart", saved != moved and title()[0] == saved, f"{saved} {moved} {title()[0]}")
-    xdo("key", "5"); time.sleep(0.3)
+    xdo("key", "F6"); time.sleep(0.3)
     check("empty slot is ignored", title()[0] == saved)
+    xdo("key", "--delay", "10", "space", "space", "space"); time.sleep(0.4)
+    check("quick taps all count", title()[1] & 1 == 1, title())
+    xdo("key", "space"); time.sleep(0.3)
+    xdo("key", "slash"); xdo("type", "--delay", "40", "choir ac"); time.sleep(0.4)
+    check("typing in search neither plays nor records", title()[1] & 1 == 0 and title()[2] == 60 and not os.path.exists(take[:-5] + "2.wav"), title())
+    xdo("key", "Escape")
     xdo("key", "Escape"); app.wait(5)
 finally:
     for p in reversed(procs):

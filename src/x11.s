@@ -7,7 +7,7 @@
 
 .equ X11_IOBUF_SIZE,    4096
 .equ X11_AUDIO_FRAMES,  384
-.equ X11_CW_EVENT_MASK, 0x0022804F
+.equ X11_CW_EVENT_MASK, 0x0022806F
 
 .equ XS_FD,       0
 .equ XS_WID,      4
@@ -140,22 +140,25 @@ x11_title_req: .zero 192
     lea r13, [rip + x11_io_buf] ; mov ebx, 1 ; test r14d, r14d ; jz .Lp_tl
 .Lp_pk:
     movzx eax, BYTE PTR [r13] ; and eax, 0x7f
-    cmp eax, 2 ; je .Lp_k ; cmp eax, 3 ; je .Lp_ku ; cmp eax, 10 ; je .Lp_fo ; cmp eax, 4 ; je .Lp_b ; cmp eax, 5 ; je .Lp_rl ; cmp eax, 6 ; je .Lp_mt
+    cmp eax, 2 ; je .Lp_k ; cmp eax, 3 ; je .Lp_ku ; cmp eax, 10 ; je .Lp_fo ; cmp eax, 4 ; je .Lp_b ; cmp eax, 5 ; je .Lp_rl ; cmp eax, 6 ; je .Lp_mt ; cmp eax, 8 ; je .Lp_mt
     cmp eax, 17 ; je .Lp_q ; mov edx, 0x00481000 ; bt edx, eax ; jc .Lp_d ; cmp eax, 33 ; jne .Lp_nx
 .Lp_d: mov BYTE PTR [rbp + XS_DIRTY], 1 ; jmp .Lp_nx
 .Lp_k:
-    movzx esi, BYTE PTR [r13 + 1] ; cmp esi, 9 ; je .Lp_q ; cmp esi, 24 ; je .Lp_q
-    call perf_key_down ; test eax, eax ; jns .Lp_ck
-    movzx esi, BYTE PTR [r13 + 1] ; mov rdi, r12 ; call ui_key ; jmp .Lp_ck
-.Lp_ku: movzx esi, BYTE PTR [r13 + 1] ; call perf_key_up ; jmp .Lp_nx
+    movzx esi, BYTE PTR [r13 + 1] ; mov edx, [r13 + 4] ; call perf_key_down ; test eax, eax ; jns .Lp_ck
+    movzx esi, BYTE PTR [r13 + 1] ; mov rdi, r12 ; call ui_key ; cmp eax, 2 ; je .Lp_q ; jmp .Lp_ck
+.Lp_ku: movzx esi, BYTE PTR [r13 + 1] ; mov edx, [r13 + 4] ; call perf_key_up ; jmp .Lp_nx
 .Lp_fo: call perf_focus_out ; jmp .Lp_d
 .Lp_b:
-    cmp BYTE PTR [r13 + 1], 1 ; jne .Lp_nx ; mov BYTE PTR [rbp + XS_BTN], 1
-    call .Lp_xy ; call ui_click
+    call .Lp_xy ; movzx ecx, BYTE PTR [r13 + 1] ; cmp ecx, 1 ; je .Lp_b1
+    lea ecx, [rcx*2 - 9] ; lea eax, [rcx + 1] ; test eax, -3 ; jnz .Lp_nx     /* 4 = wheel up, 5 = down */
+    call ui_wheel ; jmp .Lp_ck
+.Lp_b1: mov BYTE PTR [rbp + XS_BTN], 1 ; call ui_click
 .Lp_ck: test eax, eax ; jz .Lp_nx ; mov WORD PTR [rbp + XS_DIRTY], 0x0101 ; jmp .Lp_nx
-.Lp_rl: mov BYTE PTR [rbp + XS_BTN], 0 ; mov rdi, r12 ; call ui_release ; xor edi, edi ; call perf_release ; jmp .Lp_d
-.Lp_mt: cmp BYTE PTR [rbp + XS_BTN], 0 ; je .Lp_nx
-    call .Lp_xy ; call ui_drag ; test eax, eax ; jnz .Lp_d
+.Lp_rl: cmp BYTE PTR [r13 + 1], 1 ; jne .Lp_nx ; mov BYTE PTR [rbp + XS_BTN], 0 ; mov rdi, r12 ; call ui_release ; xor edi, edi ; call perf_release ; jmp .Lp_d
+.Lp_mt: call .Lp_xy ; cmp BYTE PTR [rbp + XS_BTN], 0 ; je .Lp_hv
+    call ui_drag ; jmp .Lp_mr
+.Lp_hv: call ui_hover
+.Lp_mr: test eax, eax ; jnz .Lp_d
 .Lp_nx: add r13, 32 ; dec r14d ; jnz .Lp_pk
 .Lp_tl:
     mov [rbp + XS_INLEN], r15d ; test r15d, r15d ; jz .Lp_r
@@ -175,7 +178,7 @@ x11_title_req: .zero 192
     mov BYTE PTR [rbp + XS_ENGON], 1 ; cmp WORD PTR [rbp + XS_AUDOK], 0 ; jne .Lsu_r   /* AUDOK | AUDFAIL */
     call audio_live_start ; mov WORD PTR [rbp + XS_DIRTY], 0x0101 ; test eax, eax ; jz .Lsu_f
     mov BYTE PTR [rbp + XS_AUDOK], 1 ; mov DWORD PTR [r12 + UI_AUDIO_LIVE], 1 ; ret
-.Lsu_f: mov BYTE PTR [rbp + XS_AUDFAIL], 1
+.Lsu_f: mov BYTE PTR [rbp + XS_AUDFAIL], 1 ; mov DWORD PTR [r12 + UI_STATUS], 1
 .Lsu_r: ret
 
 .Lload_vargs:
@@ -200,7 +203,7 @@ x11_run:
 
     xor eax, eax ; cmp [r12 + UI_EXPORT_REQ], eax ; je .Lsa_m
     mov [r12 + UI_EXPORT_REQ], eax
-    call .Lload_vargs ; call main_export_cue_wav ; mov edi, -1 ; call perf_reset ; mov DWORD PTR [rbp + XS_LASTKEY], -1 ; mov BYTE PTR [rbp + XS_DIRTY], 1
+    call .Lload_vargs ; call main_export_cue_wav ; mov ecx, 2 ; sub ecx, eax ; mov [r12 + UI_EXPORT_FLASH], ecx ; mov edi, -1 ; call perf_reset ; mov DWORD PTR [rbp + XS_LASTKEY], -1 ; mov BYTE PTR [rbp + XS_DIRTY], 1
 .Lsa_m:
     xor eax, eax ; cmp [r12 + UI_MACROS_DIRTY], eax ; je .Lsa_p
     mov [r12 + UI_MACROS_DIRTY], eax ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros ; mov BYTE PTR [rbp + XS_DIRTY], 1
@@ -229,7 +232,7 @@ x11_run:
     mov rdi, rbx ; mov esi, eax ; call audio_live_write ; test eax, eax ; jz .Las_bk
     mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call perf_rec_write
     inc DWORD PTR [r12 + UI_TICK] ; test DWORD PTR [r12 + UI_TICK], 7 ; jnz .Las_dn ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; jmp .Las_dn
-.Las_bk: call .Lstop_aud ; mov BYTE PTR [rbp + XS_AUDFAIL], 1
+.Las_bk: call .Lstop_aud ; mov BYTE PTR [rbp + XS_AUDFAIL], 1 ; mov DWORD PTR [r12 + UI_STATUS], 1
 .Las_d2: mov WORD PTR [rbp + XS_DIRTY], 0x0101 ; jmp .Las_dn
 .Las_an:
     cmp DWORD PTR [rip + perf_nheld], 0 ; jne .Las_a1 ; and DWORD PTR [r12 + UI_PLAYING], 1

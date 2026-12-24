@@ -101,7 +101,7 @@ top-down 32-bit BMP to PNG. No HTML mockups, no design tool, no compositing.
 Each feel unifies its accent color across the entire instrument — Play button,
 8 studio vertical macro faders, live oscilloscope, calibrated L/R meters, ADSR/FLT
 telemetry bars, voicing pill, active cue card, and keyboard highlight. The 1280×800
-interface is drawn using crisp 1px-chamfered hardware-rack panels and small-caps
+interface is drawn using crisp 1px-chamfered hardware-rack panels and antialiased
 vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
 
 ---
@@ -235,7 +235,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
 - `make check` (`tests/run_checks.sh`): **45/45 checks pass** on `build/celluloid86` (`40,838 B`),
   including CLI basics, `verify_presets.py` (4,096/4,096 unique names/descriptions/em-dashes),
   `quality_lab.py` (`--selftest` **28/28**, 17-cue batch **17/17**, pitch guards `+1.42 c` / `+1.53 c`,
-  render determinism), 3 distinct BMP screenshots, and the 13-step **Xvfb + xdotool** X11 smoke test
+  render determinism), 3 distinct BMP screenshots, and the 23-step **Xvfb + xdotool** X11 smoke test
   (`13,824 B` mock `aplay` PCM streaming + clean `Escape` exit).
 - `python3 tools/gen_presets.py --check`: **PASS** (`163,840 / 163,840` ASM↔Python byte parity,
   **110 guards**, verbatim text parity).
@@ -292,8 +292,8 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | <kbd>V</kbd> | Cycle feel-matched chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
-| <kbd>C</kbd> or click `REC` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
-| <kbd>F1</kbd>..<kbd>F10</kbd> / <kbd>1</kbd>..<kbd>0</kbd> | Save / recall your sound (cue, voicing and DNA tweaks); kept in `~/.celluloid86` |
+| <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
+| <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | MIDI keyboard | Plugged-in USB/ALSA keyboards work with velocity, sustain pedal and mod wheel (see the manual) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Play C · C♯ · D · D♯ · E · F · F♯ · G · G♯ · A · A♯ · B · C from the current octave |

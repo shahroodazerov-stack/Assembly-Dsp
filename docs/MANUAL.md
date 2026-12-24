@@ -54,38 +54,40 @@ The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
 
 | Input | Result |
 |---|---|
-| <kbd>←</kbd> / <kbd>→</kbd> | Previous / next cue inside the selected feel (respects active texture filter) |
-| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16) |
-| <kbd>[</kbd> / <kbd>]</kbd> | Cycle cue-library texture filter (`ALL TEXTURES` or any of the 16 archetypes) |
+| <kbd>F1</kbd> | Show or hide the shortcut sheet |
+| <kbd>←</kbd> / <kbd>→</kbd> | Previous / next cue in the visible list (wraps) |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16, clears the search) |
+| <kbd>PgUp</kbd> / <kbd>PgDn</kbd>, <kbd>Home</kbd> / <kbd>End</kbd> | Jump 8 cues, first / last cue |
+| <kbd>/</kbd> | Search all 4,096 cues by feel, name, scene, texture or sound. Every word must match, in any order. <kbd>Return</kbd> keeps the results, <kbd>Esc</kbd> clears them |
+| <kbd>[</kbd> / <kbd>]</kbd> | Cycle the sound filter (`All sounds` or one of the 16 archetypes) |
+| <kbd>N</kbd> | Random cue from the visible list |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); a running audition moves with it |
-| <kbd>V</kbd> | Cycle chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
+| <kbd>V</kbd> | Cycle chord voicing (`1`, `5th`, `Triad`, `Open`) |
+| <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a macro, then lower / raise / reset it |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
-| <kbd>C</kbd> or click `REC` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
-| <kbd>F1</kbd>..<kbd>F10</kbd> / <kbd>1</kbd>..<kbd>0</kbd> | Save / recall your sound (cue, voicing and DNA tweaks); kept in `~/.celluloid86` |
+| <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
+| <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
-| Drag knob / double-click knob | Adjust live Timbre DNA macro offset (−100..+100) / reset single knob |
-| Mouse click | Feel rows, texture filter arrows, cue cards, `RANDOM`, `EXPORT WAV`, `RESET`, prev/next, Play button, octave −/+, voicing pills, piano keys |
-| <kbd>Esc</kbd> / <kbd>Q</kbd> | Quit; stops audio and closes the display |
+| Drag / wheel / double-click a macro | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
+| Wheel or scrollbar on the cue list | Scroll without changing the selected cue |
+| <kbd>Esc</kbd> / <kbd>Q</kbd> | Close the sheet or clear the search first, then quit; stops audio and closes the display |
+
+Letter keys follow US QWERTY positions, both for notes and in the search box.
 
 Live Timbre DNA macro tweaks slew smoothly (`tau = 20 ms`, zero zipper clicks)
 without cutting active voices or reverb tails, and persist across cue browsing
-until cleared with <kbd>R</kbd>, double-click, or the `RESET` button.
+until cleared with <kbd>R</kbd>, double-click, or the `Reset all` button.
 
 The keyboard's C labels reflect the selected octave (for example C4/C5 at
 octave 4, C5/C6 at octave 5). Note numbers are MIDI: `note = (octave+1)*12 +
 semitone`, so octave 4 starts at MIDI 60 (C4).
 
-The top-right status pill shows:
-
-- **LIVE AUDIO** — the `aplay` backend is connected and PCM is flowing.
-- **OFFLINE · WAV READY** — no audio backend is attached; the UI still works for
-  browsing, tweaking macros, and exporting WAVs via `EXPORT WAV`, <kbd>P</kbd>, or `--render`.
-
-The Play button reads **AUDITION** while stopped and **PLAYING** while
-auditioning (including during the release tail).
+The top-right status field shows `Live audio` while PCM is flowing, `Ready` when
+idle, `No audio player - export works` when no backend could start, and the
+result of the last WAV export until the next action.
 
 ### Playing live
 

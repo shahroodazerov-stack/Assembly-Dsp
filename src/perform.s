@@ -1,7 +1,7 @@
 /*
  * CELLULOID 86 — live performance layer (Chunk 1).
  * Polyphonic key/mouse/MIDI notes, sustain pedal, raw ALSA MIDI input,
- * live WAV takes and ten user sound slots.
+ * live WAV takes and eight user sound slots.
  *
  * Convention shared with ui.s / x11.s: r12 = UI state (UI_* offsets).
  * Everything runs on the single UI/audio thread, so no locking is needed.
@@ -13,14 +13,13 @@
 .equ PF_KEYS,       384
 .equ PF_NONE,       0xFFFF
 .equ PF_VEL,        108            /* velocity of computer keys and mouse */
-.equ PF_SLOTS,      10
+.equ PF_SLOTS,      8
 .equ SL_SIZE,       16             /* u32 preset+1 (0 = empty), u32 voicing, s8 macros[8] */
 .equ KC_SHIFT_L,    50
 .equ KC_SHIFT_R,    62
 .equ KC_RECORD,     54             /* C */
-.equ KC_DIGIT1,     10
-.equ KC_F1,         67
-.equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat */
+.equ KC_F2,         68
+.equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
 .equ NR_pwrite64,   18
 .equ O_NONBLOCK,    2048
@@ -45,6 +44,7 @@ perf_slot_path: .space 256             /* empty = HOME unusable, slots last for 
 perf_midi_buf:  .space 64
 perf_wav:       .space WAV_HDR
 .balign 4
+perf_up_ms:     .space 4               /* X time of the last key release */
 perf_pedal:     .space 4               /* bit 0 MIDI CC64, bit 1 Shift */
 perf_engine:    .space 4               /* preset loaded in the engine + 1 */
 .globl perf_nheld, perf_midi_fd1, perf_rec_on, perf_msg
@@ -152,26 +152,32 @@ perf_release:
 .Lrr_l: mov edi, ebx ; call perf_release ; inc ebx ; cmp ebx, r13d ; jb .Lrr_l
     pop r13 ; pop rbx ; ret
 
-/* perf_key_down(esi = X keycode) -> eax = 1 redraw, 0 handled silently, -1 not ours */
+/* perf_key_down(esi = X keycode, edx = X time) -> eax = 1 redraw, 0 handled silently, -1 not ours */
 .globl perf_key_down
 perf_key_down:
     mov DWORD PTR [rip + perf_msg], 0
     lea rcx, [rip + perf_kst] ; movzx eax, BYTE PTR [rcx + rsi] ; mov BYTE PTR [rcx + rsi], 1
-    test eax, eax ; jz .Lkd_new ; cmp esi, KC_REPEATS ; jb .Lkd_0
+    cmp eax, 2 ; jb .Lkd_m ; sub edx, [rip + perf_up_ms] ; cmp edx, 2 ; jbe .Lkd_m ; xor eax, eax
+.Lkd_m:
+    cmp WORD PTR [rip + ui_smode], 0 ; jne .Lkd_ui         /* ui_smode or ui_help: typing, not playing */
+    test eax, eax ; jz .Lkd_new ; cmp esi, KC_REPEATS ; jae .Lkd_ui
+    lea eax, [rsi - 20] ; cmp eax, 2 ; jb .Lkd_ui           /* and so do - = [ ] */
+    lea eax, [rsi - 34] ; cmp eax, 2 ; jae .Lkd_0
+.Lkd_ui: mov eax, -1 ; ret
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
     cmp esi, KC_RECORD ; je perf_rec_toggle
-    lea eax, [rsi - KC_DIGIT1] ; cmp eax, PF_SLOTS ; jb .Lrecall
-    lea eax, [rsi - KC_F1] ; cmp eax, PF_SLOTS ; jb .Lstore
-    mov eax, -1 ; ret
+    lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
+    mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
 .Lkd_ped: mov edi, 2 ; mov esi, 1 ; call .Lpedal
 .Lkd_0: xor eax, eax ; ret
 
-/* perf_key_up(esi = X keycode): only marks it. Auto-repeat sends release+press pairs,
- * so perf_tick releases the note once a full audio block passed without a press. */
+/* perf_key_up(esi = X keycode, edx = X time): only marks it. Auto-repeat sends release+press pairs,
+ * with one timestamp, so perf_tick releases the note once a full loop pass brought no
+ * press, and perf_key_down tells a quick second tap from a repeat by its later time. */
 .globl perf_key_up
 perf_key_up:
-    lea rcx, [rip + perf_kst] ; cmp BYTE PTR [rcx + rsi], 0 ; je .Lku_r ; mov BYTE PTR [rcx + rsi], 2
+    lea rcx, [rip + perf_kst] ; cmp BYTE PTR [rcx + rsi], 0 ; je .Lku_r ; mov BYTE PTR [rcx + rsi], 2 ; mov [rip + perf_up_ms], edx
 .Lku_r: ret
 
 /* perf_focus_out: key releases now go to another window, so let go of everything. */
@@ -303,7 +309,7 @@ perf_rec_write:
 .Lrw_d: pop r13 ; pop rbx ; ret
 
 /* ------------------------------------------------------------------ */
-/* User sound slots: F1..F10 store, 1..0 recall (cue + voicing + DNA)  */
+/* User sound slots: F2..F9 recall, with Shift store (cue + voicing + DNA)  */
 /* ------------------------------------------------------------------ */
 .Lslot: shl eax, 4 ; lea rdx, [rip + perf_slots] ; add rdx, rax ; ret
 
@@ -327,7 +333,7 @@ perf_rec_write:
     movsx eax, BYTE PTR [rbx + 8 + rsi] ; mov ecx, -100 ; mov edx, 100 ; call io_clamp
     mov [r12 + UI_MACROS + rsi], al ; inc esi ; cmp esi, 8 ; jb .Lrc_l
     mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1
-    mov esi, r13d ; mov eax, esi ; shr eax, 8 ; mov [r12 + UI_CATEGORY], eax ; call ui_set_cue
+    mov eax, r13d ; call ui_set_cue
     pop r13 ; pop rbx ; mov eax, 1 ; ret
 .Lrc_0: xor eax, eax ; ret
 
