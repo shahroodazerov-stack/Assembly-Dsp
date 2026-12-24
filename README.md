@@ -181,13 +181,16 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
     ducking, and 200 Hz Side HPF.
   - *Stage 1.5 — Native 48 kHz True-Stereo 4-Grain WSOLA Velvet Shimmer*: 240 Hz
     HPF, 6-pole Chebyshev-II 8.2 kHz pre-AA, Niemitalo `Opt-6p5o-2x`, `+12 st`
-    octave + feel-aware `+7 st` cathedral fifth, and 4-stage prime velvet allpass.
+    octave + feel-aware `+7 st` cathedral fifth (a trace of octave and no fifth on
+    acoustic instruments), and 4-stage prime velvet allpass.
   - *Stage 2 — 48 kHz Scoring-Stage Reverb*: 24-tap 3-zone AIR Lyndhurst / Abbey
     Road Early Reflections (`9.5 / 5.2 / 2.6 kHz` distance-progressive LP, LR4
     280 Hz ER Side monoizer), 85 Hz HPF + 4-stage mod-gain cross-coupled stereo
     diffuser, and a **16-line split-bank prime FDN** (`[1181..4019]`) with
     paraunitary velvet scattering, 3-band proportional TPT shelving, and LR4
-    275 Hz Late Side HPF.
+    275 Hz Late Side HPF. Each cue gets its own room: reverb time and wall distance
+    follow the instrument (close stage for piano, cathedral for organ and choir), and
+    chorus and echoes feed the room too.
   - *Stages 3–4 — Abbey Road / Sterling Mastering Console*: NaN/Inf guard, 25 Hz
     sub HPF, **LR4 185 Hz M/S bass rescue** + 2.8 kHz Side air, 4-band Pultec /
     Sterling EQ (`+0.9 dB` @ 80 Hz, `-1.4 dB` @ 320 Hz, `+1.4 dB` @ 3.8 kHz,
