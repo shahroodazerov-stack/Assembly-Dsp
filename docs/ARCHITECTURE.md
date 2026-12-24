@@ -170,7 +170,7 @@ denormal stalls.
       integrates `g*(sat(in) - sat(out))`, so bass below cutoff stays clean and
       distortion gathers around cutoff. Zavalishin bass compensation
       (`alpha = 0.90`), `k` capped `4.02`. Up to 4 voices share one 8-lane pass
-      (`.Lfn_quad`), bit-identical to the solo loop. `LP12/BP/HP/Notch`: soft-damped **Oberheim-SEM Cytomic
+      (`.Lfn_quad`), bit-identical to the solo loop. `LP12/BP/HP/Notch`: OTA-saturated, soft-damped **Oberheim-SEM Cytomic
       TPT SVF** (`k_min = 0.14` on BP/HP/Notch), with Hz-domain cutoff ramped at
       96 kHz.
     - **Conjugate 1st-order ADAA tube/tape waveshaper** (8-wide AVX2

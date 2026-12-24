@@ -3097,7 +3097,7 @@ dsp_fe_filter_nl_block:
     mov rsp, rsi
     jmp .Lfn_save_g
 
-    /* --- FTYPE 1..4: Soft Nonlinear Oberheim-SEM Cytomic TPT SVF --- */
+    /* --- FTYPE 1..4: Oberheim-SEM TPT SVF with OTA-Saturated Integrators --- */
 .Lfn_svf:
     vmovaps xmm10, xmm12                    /* g_cur [L, R, 0, 0] */
     vbroadcastss xmm12, xmm0 ; vmovq xmm12, xmm12 /* k_cur [L, R, 0, 0] */
@@ -3121,15 +3121,23 @@ dsp_fe_filter_nl_block:
     vmulps xmm1, xmm8, xmm8 ; vfmadd213ps xmm1, xmm15, xmm14
     vrsqrtps xmm2, xmm1 ; vmulps xmm3, xmm1, [rip + v_half]
     vmulps xmm4, xmm2, xmm2 ; vbroadcastss xmm1, [rip + fe_1_5] ; vfnmadd231ps xmm1, xmm3, xmm4
-    vmulps xmm2, xmm2, xmm1 ; vsubps xmm2, xmm14, xmm2
+    vmulps xmm7, xmm2, xmm1 ; vsubps xmm2, xmm14, xmm7  /* xmm7 = OTA 2 gain at ic1 */
     vmovaps xmm3, xmm12 ; vfmadd231ps xmm3, xmm13, xmm2 /* k_eff */
-    /* Cytomic TPT SVF */
-    vaddps xmm2, xmm10, xmm3 ; vfmadd213ps xmm2, xmm10, xmm14
-    vrcpps xmm5, xmm2 ; vfnmadd213ps xmm2, xmm5, xmm14 ; vfmadd213ps xmm5, xmm2, xmm5
-    vmulps xmm6, xmm10, xmm5 ; vmulps xmm7, xmm10, xmm6
-    vsubps xmm4, xmm0, xmm9
-    vmulps xmm1, xmm8, xmm5 ; vfmadd231ps xmm1, xmm4, xmm6
-    vmovaps xmm2, xmm9 ; vfmadd231ps xmm2, xmm8, xmm6 ; vfmadd231ps xmm2, xmm4, xmm7
+    /* OTA integrators: v1 += g*sat(hp), v2 += g*sat(v1), sat(x) = x*rsqrt(1 + 0.25*x^2).
+       hp pivot = linear solve (x - (k+g)*ic1 - ic2) / (1 + g*(k+g)) */
+    vsubps xmm4, xmm0, xmm9                 /* x - ic2 */
+    vaddps xmm1, xmm10, xmm3
+    vmovaps xmm5, xmm4 ; vfnmadd231ps xmm5, xmm1, xmm8
+    vfmadd213ps xmm1, xmm10, xmm14 ; vdivps xmm5, xmm5, xmm1
+    vmulps xmm1, xmm5, xmm5 ; vfmadd213ps xmm1, xmm15, xmm14
+    vrsqrtps xmm2, xmm1 ; vmulps xmm5, xmm1, [rip + v_half]
+    vmulps xmm6, xmm2, xmm2 ; vbroadcastss xmm1, [rip + fe_1_5] ; vfnmadd231ps xmm1, xmm5, xmm6
+    vmulps xmm6, xmm2, xmm1
+    vmulps xmm6, xmm10, xmm6 ; vmulps xmm7, xmm10, xmm7 /* ga, gb */
+    vaddps xmm2, xmm3, xmm7 ; vfmadd213ps xmm2, xmm6, xmm14
+    vmovaps xmm1, xmm8 ; vfmadd231ps xmm1, xmm4, xmm6
+    vdivps xmm1, xmm1, xmm2                 /* v1 = (ic1 + ga*(x - ic2)) / (1 + ga*(k + gb)) */
+    vmovaps xmm2, xmm9 ; vfmadd231ps xmm2, xmm1, xmm7   /* v2 = ic2 + gb*v1 */
     vaddps xmm4, xmm1, xmm1 ; vsubps xmm8, xmm4, xmm8
     vaddps xmm4, xmm2, xmm2 ; vsubps xmm9, xmm4, xmm9
     cmp ecx, 1 ; jne .Lfn_sf2 ; vmovaps xmm0, xmm2 ; jmp .Lfn_sf_st
