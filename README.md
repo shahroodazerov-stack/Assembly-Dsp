@@ -135,7 +135,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
   quadratic 48 kHz phase ramps (`dsp_phase_ramp8_q`), chord micro-onset stagger,
   96 kHz live macro slew, 16-texture release damper, and `-96 dBFS` ramp-to-0 tails.
 - **Dedicated physical & acoustic voice models across all 16 textures:**
-  - *Felt Piano (`tex 0`) & Concert Harp (`tex 7`)*: 24-partial stereo stiff-wire
+  - *Felt Piano (`tex 0`) & Concert Harp (`tex 7`)*: 32-partial stereo stiff-wire
     Fletcher dispersion with Weinreich 2-stage trichord unison, velocity-nonlinear
     felt hammer / pluck-point comb, coupled keybed & click-free key-off wool damper
     thump, and 3-mode spruce soundboard EQ.
