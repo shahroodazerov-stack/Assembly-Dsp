@@ -69,7 +69,13 @@
 .equ CUE_H,         590
 .equ FIND_X,        946
 .equ FIND_Y,        70
-.equ FIND_W,        302
+.equ FIND_W,        194
+.equ VFAV_X,        1146
+.equ VFAV_W,        34
+.equ VSIM_X,        1184
+.equ VSIM_W,        64
+.equ STAR_X,        1202
+.equ STAR_S,        28
 .equ FIND_H,        30
 .equ FILT_Y,        106
 .equ FILT_H,        24
@@ -132,9 +138,9 @@
 .equ BLACK_W,       31
 .equ BLACK_H,       60
 .equ HB_X,          330
-.equ HB_Y,          110
+.equ HB_Y,          80
 .equ HB_W,          620
-.equ HB_H,          580
+.equ HB_H,          640
 
 .equ F_DISP,  0
 .equ F_ITAL,  1
@@ -189,7 +195,8 @@
 .equ US_OY,     56
 .equ US_SHR,    60
 
-.equ QUERY_MAX, 28
+.equ QUERY_MAX, 20
+.equ SIM_MAX,   64
 
 .section .rodata.str,"a",@progbits
 .set SN, 0
@@ -209,8 +216,9 @@
     str S_PLAY "Play" ; str S_STOP "Stop" ; str S_SCOPE "Scope" ; str S_PREVIEW "Preview"
     str S_FHERO "%s / Cue %u / %s" ; str S_FTEL "%s / %s   Reverb %u  Delay %u  Air %u"
     str S_FCUE "%3 %s" ; str S_FKEY "C%u" ; str S_FCNT "%u/%u"
-    str S_FIND "Search 4096 cues" ; str S_ALLTEX "All sounds"
-    str S_NONE1 "No cues match" ; str S_NONE2 "Esc clears the search"
+    str S_FIND "Search all cues" ; str S_ALLTEX "All sounds"
+    str S_STAR "`" ; str S_SIM "Similar" ; str S_NOFAV1 "No favourites yet" ; str S_NOFAV2 "Click the star on any cue"
+    str S_NONE1 "No cues match" ; str S_NONE2 "Esc goes back"
     str SP_KNOBS "Warmth" ; str S_K1 "Air" ; str S_K2 "Grit" ; str S_K3 "Width"
     str S_K4 "Motion" ; str S_K5 "Tension" ; str S_K6 "Space" ; str S_K7 "Bloom"
     str SP_TEX "Felt piano" ; str S_T1 "Strings" ; str S_T2 "Glass" ; str S_T3 "FM bell"
@@ -227,6 +235,8 @@
     str S_h5 "PgUp or PgDn" ; str S_h6 "Jump 8 cues"
     str S_h7 "Home or End" ; str S_h8 "First or last cue"
     str S_h9 "N" ; str S_ha "Random cue"
+    str S_ib "B" ; str S_ic "Favourite this cue (or click its star)"
+    str S_id "M" ; str S_ie "Show the 64 most similar sounds"
     str S_hb "/" ; str S_hc "Search names, scenes and sounds"
     str S_hd "[ or ]" ; str S_he "Filter cues by sound"
     str S_hf "A to K" ; str S_hg "Play notes (letters on the keys)"
@@ -238,7 +248,7 @@
     str S_hr "P" ; str S_hs "Export WAV"
     str S_ht "Mouse wheel" ; str S_hu "Scroll cues or move a macro"
     str S_hv "Double-click" ; str S_hw "Reset one macro"
-    str S_hx "Esc" ; str S_hy "Clear search, then quit"
+    str S_hx "Esc" ; str S_hy "Leave a search or list, then quit"
     str S_hz "C" ; str S_i0 "Record what you play to a WAV"
     str S_i1 "Shift" ; str S_i2 "Hold to sustain notes"
     str S_i3 "F2 to F9" ; str S_i4 "Recall a saved sound (or click it)"
@@ -246,7 +256,7 @@
     str S_REC "Rec" ; str S_RECT "%u:%2" ; str S_SLOT "Sound saved" ; str S_TAKE "Saved celluloid86-take-%3.wav" ; str S_TAKEBAD "Cannot write here"
     str S_SLOTS "My sounds" ; str S_FSLOT "F%u" ; str S_HFULL "F%u: %s / click to recall, right-click to replace"
     str S_HEMPTY "F%u is empty / click to save this sound" ; str S_MIDI "MIDI on" ; str S_NOMIDI "No MIDI"
-.equ N_HELP, 22
+.equ N_HELP, 24
 .Lellip: .asciz "..."
 .Lkeycap_w: .byte 38,39,40,41,42,43,44,45        /* X keycodes */
 .Lkeycap_b: .byte 25,26,28,29,30
@@ -358,9 +368,12 @@ ui_accents:
     .word RAND_X, CTRL_Y, RAND_W, CTRL_H, ONE, ONE, 1, 1, 14, 0
     .word RESET_X, RESET_Y, RESET_W, RESET_H, ONE, ONE, 1, 1, 4, 0
     .word FIND_X, FIND_Y, FIND_W, FIND_H, ONE, ONE, 1, 1, 16, 0
+    .word VFAV_X, FIND_Y, VFAV_W, FIND_H, ONE, ONE, 1, 1, 25, 0
+    .word VSIM_X, FIND_Y, VSIM_W, FIND_H, ONE, ONE, 1, 1, 26, 0
     .word FILT_L, FILT_Y, FILT_B, FILT_H, ONE, ONE, 1, 1, 15, -1
     .word FILT_L+FILT_B+2, FILT_Y, FILT_R-FILT_L-FILT_B-4, FILT_H, ONE, ONE, 1, 1, 15, 1
     .word FILT_R, FILT_Y, FILT_B, FILT_H, ONE, ONE, 1, 1, 15, 1
+    .word STAR_X, CUE_ROW_Y+3, STAR_S, STAR_S, ONE, CUE_ROW_PITCH, 1, 8, 23, 0
     .word CUE_ROW_X, CUE_ROW_Y, CUE_ROW_W, CUE_ROW_H, ONE, CUE_ROW_PITCH, 1, 8, 8, 0
     .word BAR_X-2, CUE_ROW_Y, BAR_W+6, BAR_H, ONE, ONE, 1, 1, 20, 0
     .word KNOB_X0-KNOB_CELL_W/2, KNOB_CELL_Y, KNOB_CELL_W, KNOB_CELL_H, KNOB_DX, ONE, 8, 1, 9, 0
@@ -374,7 +387,8 @@ ui_accents:
     .word .La0-.La0, .La1-.La0, .La2-.La0, .La3-.La0, .La4-.La0, .La5-.La0
     .word .La6-.La0, .La7-.La0, .La8-.La0, .La9-.La0, .La10-.La0, .La11-.La0
     .word .La12-.La0, .La13-.La0, .La14-.La0, .La15-.La0, .La16-.La0, .La17-.La0
-    .word .La18-.La0, .La19-.La0, .La20-.La0, .La21-.La0, .La22-.La0
+    .word .La18-.La0, .La19-.La0, .La20-.La0, .La21-.La0, .La22-.La0, .La23-.La0
+    .word .La24-.La0, .La25-.La0, .La26-.La0
 
 .Lmini_x:    .word 286, 308, 330, 352, 412, 456
 .Lmini_par:  .byte PR_ATTACK, PR_DECAY, PR_SUSTAIN, PR_RELEASE, PR_CUTOFF, PR_RESO
@@ -386,13 +400,13 @@ ui_accents:
 .macro kc act, dir
     .byte 0x80 | (\act<<1) | \dir
 .endm
-.equ N_KC, 36
+.equ N_KC, 38
 .Lkc_k: .byte 38,25,39,26,40,41,28,42,29,43,30,44,45
         .byte 113,114,111,116,65,36,52,53,27,55,33
-        .byte 112,117,110,115,57,34,35,61,67,20,21,19
+        .byte 112,117,110,115,57,34,35,61,67,20,21,19,56,58
 .Lkc_v: .byte 0,1,2,3,4,5,6,7,8,9,10,11,12
         kc 0,0 ; kc 0,1 ; kc 1,0 ; kc 1,1 ; kc 2,0 ; kc 2,0 ; kc 3,0 ; kc 3,1 ; kc 4,0 ; kc 5,0 ; kc 6,0
-        kc 12,0 ; kc 12,1 ; kc 13,0 ; kc 13,1 ; kc 14,0 ; kc 15,0 ; kc 15,1 ; kc 16,0 ; kc 17,0 ; kc 18,0 ; kc 18,1 ; kc 19,0
+        kc 12,0 ; kc 12,1 ; kc 13,0 ; kc 13,1 ; kc 14,0 ; kc 15,0 ; kc 15,1 ; kc 16,0 ; kc 17,0 ; kc 18,0 ; kc 18,1 ; kc 19,0 ; kc 24,0 ; kc 26,0
 
 .section .bss
 .balign 16
@@ -405,6 +419,8 @@ ui_glyph_off:   .space 95 * 2
 ui_soff:        .space 672 * 2        /* preset_text string offsets */
 ui_list:        .space PRESET_COUNT * 2
 .balign 4
+ui_sim:         .space SIM_MAX * 4    /* distance << 12 | cue, ascending */
+ui_anchor:      .space PRESET_SIZE    /* the sound others are compared with */
 ui_count:       .space 4
 ui_lkey:        .space 4              /* what ui_list was built from */
 ui_qgen:        .space 4
@@ -413,6 +429,7 @@ ui_query:       .space QUERY_MAX + 4
 .globl ui_smode, ui_help
 ui_smode:       .space 1              /* 1 = typing in the search box */
 ui_help:        .space 1              /* 1 = shortcut sheet open */
+ui_view:        .space 1              /* cue list: 0 feel or search, 1 favourites, 2 similar sounds */
 ui_hslot:       .space 1              /* hovered sound slot + 1 */
 ui_ktxt:        .space 256            /* keycode -> search character, 0 = none */
 ui_kcap:        .space 256            /* keycode -> printed key cap */
@@ -618,7 +635,7 @@ ui_text_ex:
 .Lut_dn: mov eax, r14d ; sar eax, 4 ; add rsp, 32 ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; ret
 
 /* ------------------------------------------------------------------ */
-/* Visible cue list: one feel, or the whole library while searching    */
+/* Visible cue list: one feel, or a search, favourites or similar sounds */
 /* ------------------------------------------------------------------ */
 /* Position of the current cue in ui_list -> eax (-1 = absent) */
 .Lpos:
@@ -657,9 +674,22 @@ ui_text_ex:
 .Lmt_y: clc ; ret
 .Lmt_a: push rax ; movzx eax, WORD PTR [r8 + rax*2] ; lea r9, [rip + preset_text_base] ; add rax, r9 ; stosq ; pop rax ; ret
 
+/* Insert cue ebx (record r15) into ui_sim by its distance to ui_anchor: the summed difference of
+ * its 32 sound parameters, plus a step when it is another instrument. */
+.Lsimilar:
+    movdqu xmm0, [r15 + 8] ; movdqu xmm1, [rip + ui_anchor + 8] ; psadbw xmm0, xmm1
+    movdqu xmm2, [r15 + 24] ; movdqu xmm1, [rip + ui_anchor + 24] ; psadbw xmm2, xmm1 ; paddq xmm0, xmm2
+    pshufd xmm1, xmm0, 0xEE ; paddq xmm0, xmm1 ; movd eax, xmm0
+    mov cl, [r15 + PR_TEXTURE] ; cmp cl, [rip + ui_anchor + PR_TEXTURE] ; je .Lsm_k ; add eax, 300
+.Lsm_k:
+    shl eax, 12 ; or eax, ebx ; lea r8, [rip + ui_sim] ; mov ecx, SIM_MAX - 1 ; cmp eax, [r8 + rcx*4] ; jae .Lsm_r
+.Lsm_l: test ecx, ecx ; jz .Lsm_p ; mov edx, [r8 + rcx*4 - 4] ; cmp edx, eax ; jbe .Lsm_p ; mov [r8 + rcx*4], edx ; dec ecx ; jmp .Lsm_l
+.Lsm_p: mov [r8 + rcx*4], eax
+.Lsm_r: ret
+
 /* Rebuild ui_list when the feel, sound filter or query changed; keep the selection inside it */
 .Lsync:
-    mov eax, [r12 + UI_CATEGORY] ; cmp DWORD PTR [rip + ui_qlen], 0 ; je .Lsy_k ; mov eax, [rip + ui_qgen] ; add eax, 256
+    mov eax, [r12 + UI_CATEGORY] ; movzx ecx, BYTE PTR [rip + ui_view] ; or ecx, [rip + ui_qlen] ; jz .Lsy_k ; mov eax, [rip + ui_qgen] ; add eax, 256
 .Lsy_k: shl eax, 8 ; mov al, [r12 + UI_TEX_FILTER] ; cmp eax, [rip + ui_lkey] ; je .Lsy_r
     push rbx ; push r13 ; push r14 ; push r15 ; mov [rip + ui_lkey], eax
     lea rbx, [rip + ui_soff] ; cmp WORD PTR [rbx + 2], 0 ; jne .Lsy_o
@@ -669,13 +699,20 @@ ui_text_ex:
 .Lsy_u: lodsb ; test al, al ; jnz .Lsy_u ; inc ecx ; cmp ecx, 672 ; jb .Lsy_t
 .Lsy_o:
     mov ebx, [r12 + UI_CATEGORY] ; shl ebx, 8 ; lea r13d, [rbx + 256] ; xor r14d, r14d
-    cmp DWORD PTR [rip + ui_qlen], 0 ; je .Lsy_l ; xor ebx, ebx ; mov r13d, PRESET_COUNT
+    movzx ecx, BYTE PTR [rip + ui_view] ; or ecx, [rip + ui_qlen] ; jz .Lsy_l ; xor ebx, ebx ; mov r13d, PRESET_COUNT
+    lea rdi, [rip + ui_sim] ; mov eax, -1 ; mov ecx, SIM_MAX ; rep stosd
 .Lsy_l:
     mov edi, ebx ; call preset_get ; mov r15, rax
     mov ecx, [r12 + UI_TEX_FILTER] ; test ecx, ecx ; js .Lsy_f ; cmp [r15 + PR_TEXTURE], cl ; jne .Lsy_n
-.Lsy_f: cmp DWORD PTR [rip + ui_qlen], 0 ; je .Lsy_a ; call .Lmatch ; jc .Lsy_n
+.Lsy_f: cmp BYTE PTR [rip + ui_view], 1 ; jb .Lsy_q ; ja .Lsy_s ; lea rcx, [rip + perf_favs] ; bt DWORD PTR [rcx], ebx ; jnc .Lsy_n ; jmp .Lsy_q
+.Lsy_s: call .Lsimilar ; jmp .Lsy_n
+.Lsy_q: cmp DWORD PTR [rip + ui_qlen], 0 ; je .Lsy_a ; call .Lmatch ; jc .Lsy_n
 .Lsy_a: lea rcx, [rip + ui_list] ; mov [rcx + r14*2], bx ; inc r14d
 .Lsy_n: inc ebx ; cmp ebx, r13d ; jb .Lsy_l
+    cmp BYTE PTR [rip + ui_view], 2 ; jne .Lsy_c
+.Lsy_g: lea rcx, [rip + ui_sim] ; mov eax, [rcx + r14*4] ; cmp eax, -1 ; je .Lsy_c      /* nearest first */
+    and eax, PRESET_COUNT - 1 ; lea rcx, [rip + ui_list] ; mov [rcx + r14*2], ax ; inc r14d ; cmp r14d, SIM_MAX ; jb .Lsy_g
+.Lsy_c:
     mov [rip + ui_count], r14d ; test r14d, r14d ; jz .Lsy_v
     call .Lpos ; test eax, eax ; jns .Lsy_v
     movzx eax, WORD PTR [rip + ui_list] ; mov [r12 + UI_CUR_PRESET], eax ; shr eax, 8 ; mov [r12 + UI_CATEGORY], eax
@@ -720,7 +757,7 @@ ui_text_ex:
 .Ld_hs:
     mov esi, HERO_X ; mov edx, 30 ; mov ecx, (P_MUTED<<8)|F_UI|T_CLIP ; mov r9d, REC_X-14 ; call ui_text_ex
 
-    mov eax, [r12 + UI_CUR_PRESET] ; mov ebx, S_SAVED ; cmp DWORD PTR [rip + perf_msg], 2 ; jne .Ld_sf ; mov eax, [rip + perf_take] ; mov ebx, S_TAKE
+    mov eax, [r12 + UI_EXPORT_CUE] ; mov ebx, S_SAVED ; cmp DWORD PTR [rip + perf_msg], 2 ; jne .Ld_sf ; mov eax, [rip + perf_take] ; mov ebx, S_TAKE
 .Ld_sf: mov [rsp], rax ; mov edi, ebx ; mov rsi, rsp ; call .Lfmt
     mov ebx, S_TAKEBAD ; mov r14d, P_HOT ; mov eax, [rip + perf_msg] ; cmp eax, 3 ; je .Ld_st
     mov ebx, S_SAVED ; mov r14d, P_OK ; cmp eax, 2 ; je .Ld_st ; mov ebx, S_SLOT ; cmp eax, 1 ; je .Ld_st
@@ -872,6 +909,12 @@ ui_text_ex:
     mov edi, S_FIND ; mov esi, FIND_X+12 ; mov edx, FIND_Y+20 ; mov ecx, (P_FAINT<<8)|F_UI ; call .Ltxt_s
     movzx eax, BYTE PTR [rip + ui_kcap + 61] ; mov [rip + ui_tmp], ax ; mov esi, FIND_X+FIND_W-18 ; mov edx, FIND_Y+20 ; mov ecx, (P_FAINT<<8)|F_UI ; call .Ltxt_t
 .Ld_f2:
+    mov ebx, 2
+.Ld_vb: /* favourites and similar buttons, lit while their list is shown */
+    mov r8d, B_BTN ; mov r14d, (P_IDIM<<8)|F_LBL|T_CTR ; cmp [rip + ui_view], bl ; jne .Ld_v0 ; mov r8d, BX_CH|P_ACC ; mov r14d, (P_DARK<<8)|F_LBL|T_CTR
+.Ld_v0: mov edi, VSIM_X ; mov edx, VSIM_W ; cmp ebx, 2 ; je .Ld_v1 ; mov edi, VFAV_X ; mov edx, VFAV_W
+.Ld_v1: mov esi, edx ; shr esi, 1 ; add esi, edi ; push rsi ; mov esi, FIND_Y ; mov ecx, FIND_H ; call .Lbox ; pop rsi
+    lea edi, [rbx + S_STAR - 1] ; mov edx, FIND_Y+20 ; mov ecx, r14d ; call .Ltxt_s ; dec ebx ; jnz .Ld_vb
     mov edi, [r12 + UI_TEX_FILTER] ; mov ecx, (P_ACC<<8)|F_LBL|T_CTR ; add edi, SP_TEX ; cmp edi, SP_TEX ; jge .Ld_f3
     mov edi, S_ALLTEX ; mov ecx, (P_IDIM<<8)|F_LBL|T_CTR
 .Ld_f3: mov esi, (FILT_L+FILT_R+FILT_B)/2 ; mov edx, FILT_Y+17 ; call .Ltxt_s
@@ -879,8 +922,9 @@ ui_text_ex:
     mov edi, S_FCNT ; mov rsi, rsp ; call .Lfmt ; mov esi, 1203 ; mov edx, FILT_Y+17 ; mov ecx, (P_ACC<<8)|F_LBL|T_CTR ; call .Ltxt_t
 
     cmp DWORD PTR [rip + ui_count], 0 ; jne .Ld_c0
-    mov edi, S_NONE1 ; mov esi, CUE_X+CUE_W/2 ; mov edx, 340 ; mov ecx, (P_IDIM<<8)|F_CUE|T_CTR ; call .Ltxt_s
-    mov edi, S_NONE2 ; mov esi, CUE_X+CUE_W/2 ; mov edx, 366 ; mov ecx, (P_MUTED<<8)|F_UI|T_CTR ; call .Ltxt_s
+    mov ebx, S_NONE1 ; mov eax, [rip + ui_qlen] ; test eax, eax ; jnz .Ld_nf ; cmp DWORD PTR [r12 + UI_TEX_FILTER], 0 ; jge .Ld_nf ; mov ebx, S_NOFAV1
+.Ld_nf: mov edi, ebx ; mov esi, CUE_X+CUE_W/2 ; mov edx, 340 ; mov ecx, (P_IDIM<<8)|F_CUE|T_CTR ; call .Ltxt_s
+    lea edi, [rbx + 1] ; mov esi, CUE_X+CUE_W/2 ; mov edx, 366 ; mov ecx, (P_MUTED<<8)|F_UI|T_CTR ; call .Ltxt_s
 .Ld_c0:
     xor ebx, ebx
 .Ld_c1:
@@ -893,10 +937,12 @@ ui_text_ex:
     mov r8d, B_SEL ; mov DWORD PTR [rsp], (((P_ACC<<8)|F_LBL|T_CLIP)<<16) | ((P_IVORY<<8)|F_CUE|T_CLIP)
 .Ld_ci: mov edi, CUE_ROW_X ; mov esi, r15d ; mov edx, CUE_ROW_W ; mov ecx, CUE_ROW_H ; call .Lbox
     mov edi, CUE_ROW_X+3 ; lea esi, [r15+10] ; mov edx, 3 ; mov ecx, CUE_ROW_H-20 ; mov r8d, P_ACC ; call .Lbox
+    mov ecx, (P_FAINT<<8)|F_LBL|T_CTR ; lea rax, [rip + perf_favs] ; bt DWORD PTR [rax], r14d ; jnc .Ld_cs ; mov ecx, (P_GOLD<<8)|F_CUE|T_CTR
+.Ld_cs: mov edi, S_STAR ; mov esi, STAR_X+STAR_S/2 ; lea edx, [r15+22] ; call .Ltxt_s
     mov rdi, [rsp+8] ; lea rsi, [rip + ui_tmp2] ; call preset_build_name
     mov eax, r14d ; and eax, 255 ; inc eax ; mov [rsp+16], rax ; lea rax, [rip + ui_tmp2] ; mov [rsp+24], rax
     mov edi, S_FCUE ; lea rsi, [rsp+16] ; call .Lfmt
-    lea edx, [r15+24] ; movzx ecx, WORD PTR [rsp] ; call .Lcue_t
+    lea edx, [r15+24] ; movzx ecx, WORD PTR [rsp] ; mov esi, CUE_ROW_X+14 ; mov r9d, STAR_X ; call .Ltxt_t
     mov rdi, [rsp+8] ; lea rsi, [rip + ui_tmp] ; lea rax, [rip + preset_build_texture]
     cmp DWORD PTR [r12 + UI_TEX_FILTER], 0 ; jl .Ld_ct ; lea rax, [rip + preset_build_scene]   /* one sound: scenes tell cues apart */
 .Ld_ct: call rax
@@ -1055,7 +1101,7 @@ ui_render_band:
     and eax, 15 ; mov [r12 + UI_CATEGORY], eax ; shl eax, 8 ; mov [r12 + UI_CUR_PRESET], eax
     mov DWORD PTR [r12 + UI_LIST_SCROLL], 0
 .Lq_clear:
-    xor eax, eax ; mov [rip + ui_qlen], eax ; mov [rip + ui_query], al ; mov [rip + ui_smode], al ; jmp .La_y
+    xor eax, eax ; mov [rip + ui_qlen], eax ; mov [rip + ui_query], al ; mov [rip + ui_smode], al ; mov [rip + ui_view], al ; jmp .La_y
 .La2: xor DWORD PTR [r12 + UI_PLAYING], 1 ; jmp .La_y
 .La3:
     mov eax, [r12 + UI_OCTAVE] ; add eax, esi ; cmp eax, 2 ; jl .La_n ; cmp eax, 6 ; jg .La_n
@@ -1089,7 +1135,16 @@ ui_render_band:
 .La14: call io_clock_us ; mov ecx, [rip + ui_count] ; test ecx, ecx ; jz .La_n ; xor edx, edx ; div rcx ; mov eax, edx ; jmp .Lgo
 .La15: /* -1 (all) .. 15, wrapping */
     mov eax, [r12 + UI_TEX_FILTER] ; lea eax, [rax + rsi + 18] ; mov ecx, 17 ; call .Ldiv_u ; dec edx ; mov [r12 + UI_TEX_FILTER], edx ; jmp .La_y
-.La16: mov BYTE PTR [rip + ui_smode], 1 ; jmp .La_y
+.La16: mov BYTE PTR [rip + ui_smode], 1 ; cmp BYTE PTR [rip + ui_view], 2 ; jne .La_y ; mov BYTE PTR [rip + ui_view], 0 ; jmp .La_y
+.La23: lea eax, [r10] ; add eax, [r12 + UI_LIST_SCROLL] ; cmp eax, [rip + ui_count] ; jae .La_n
+    lea rcx, [rip + ui_list] ; movzx eax, WORD PTR [rcx + rax*2] ; jmp .Lfav
+.La24: mov eax, [r12 + UI_CUR_PRESET]                  /* the favourites list keeps an unmarked cue until reopened */
+.Lfav: call perf_fav_toggle ; jmp .La_y
+.La25: mov ecx, 1 ; jmp .Lview
+.La26: mov edi, [r12 + UI_CUR_PRESET] ; call preset_get ; mov rsi, rax ; lea rdi, [rip + ui_anchor] ; mov ecx, PRESET_SIZE ; rep movsb ; mov ecx, 2
+.Lview: /* open list ecx, or leave it */
+    movzx edx, BYTE PTR [rip + ui_view] ; push rcx ; push rdx ; call .Lq_clear ; pop rdx ; pop rcx ; cmp ecx, edx ; je .La_y
+    mov [rip + ui_view], cl ; inc DWORD PTR [rip + ui_qgen] ; mov DWORD PTR [r12 + UI_LIST_SCROLL], 0 ; jmp .La_y
 .La17: xor BYTE PTR [rip + ui_help], 1 ; jmp .La_y
 .La18: /* move the selected macro by 5 * dir */
     mov r8d, [r12 + UI_LAST_KNOB] ; cmp r8d, 7 ; ja .La_n
@@ -1191,7 +1246,7 @@ ui_key:
 .Lk_cl: call .Lq_clear
 .Lk_y:  call .La_y ; call .Lapply ; jmp .Lkr
 .Lk_n:
-    cmp esi, 24 ; je .Lk_x ; cmp esi, 9 ; jne .Lk_d ; test ecx, ecx ; jnz .Lk_cl
+    cmp esi, 24 ; je .Lk_x ; cmp esi, 9 ; jne .Lk_d ; or cl, [rip + ui_view] ; jnz .Lk_cl
 .Lk_x:  mov eax, 2 ; jmp .Lkr
 .Lk_d:  lea eax, [rsi - 10] ; cmp eax, 8 ; jae .Lk_t ; mov [r12 + UI_LAST_KNOB], eax ; jmp .Lk_y
 .Lk_t:  lea r8, [rip + .Lkc_k] ; xor ecx, ecx
