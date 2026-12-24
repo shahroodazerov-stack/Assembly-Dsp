@@ -184,6 +184,13 @@ denormal stalls.
       (`PR_GLIDE`), analog component tolerances, wired `PR_VEL_SENS` / `PR_PENV`,
       zero-zipper 96 kHz live macro slew (`tau = 20 ms`), and `dsp_tail = 432,000`
       (9.0 s).
+- **Playing response (`dsp_fe_note_on`, `dsp_trigger_voicing`):** every note draws its
+  own touch (±6 % velocity, moving level, brightness and attack together), envelope
+  timing (±6 %), intonation (up to ±3 cents for strings, brass, choir and flute;
+  ±0.5 cent for fixed-pitch instruments), scoop depth (±35 %) and LFO start phase.
+  Vibrato depth wanders ±35 %. Replaying a loaded cue live keeps the reverb, release
+  tails and random state; loading another cue fades the old one over 8 ms. A key
+  restruck while held releases its previous voice. `--render` stays deterministic.
 - **Throughput:** **`47.6–63.1× realtime`** single-voice packed (`54.0–62.9× RT`
   raw; `--bench --seconds 4`; 120 s sustained `p2937: 62.01× RT` packed), and
   **`25.8–37.3× RT`** 4-voice 10 s chord WAV render on `.raw` (`268.2–387.7 ms`

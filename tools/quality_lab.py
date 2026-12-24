@@ -1163,7 +1163,8 @@ def analyze_samples(left, right, sr: int, gate_s: float | None,
         max_k2 = int((sr * 0.5 - 20.0) / f0_ref)
         for k in range(1, min(max_k2, 80) + 1):
             fh = k * f0_ref
-            tol = 3.0 * bin2 + 0.003 * fh
+            # +-3 % (51 c) keeps real vibrato from counting as aliasing; the cap keeps 70 % of each harmonic gap visible
+            tol = 3.0 * bin2 + max(0.003 * fh, min(0.03 * fh, 0.15 * f0_ref))
             b0 = max(1, int(math.floor((fh - tol) / bin2)))
             b1 = min(half2, int(math.ceil((fh + tol) / bin2)))
             for b in range(b0, b1 + 1):
