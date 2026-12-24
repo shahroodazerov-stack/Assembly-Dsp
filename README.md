@@ -292,6 +292,8 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16 feels) |
 | <kbd>Space</kbd> / <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2–6) |
+| <kbd>B</kbd> or a cue's star | Mark / unmark a favourite (`~/.celluloid86.fav`). The star button beside the search box lists all favourites |
+| <kbd>M</kbd> or `Similar` | List the 64 cues whose sound settings are closest to the selected cue, nearest first |
 | <kbd>V</kbd> | Cycle feel-matched chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |

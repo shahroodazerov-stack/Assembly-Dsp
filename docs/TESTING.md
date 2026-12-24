@@ -145,7 +145,7 @@ top-down BMPs (`4,096,054 B`), byte-identical between packed and raw binaries.
 ### 8. X11 smoke test (`tests/x11_smoke.sh`)
 
 Verified under **Xvfb + xdotool** with `CELLULOID_APLAY=tests/mock_aplay.sh`:
-**27/27 PASS** (cue search, sound filter, wheel, shortcut sheet, 1280×800 window map, `WM_NAME` state updates on `Right`/`Down`/
+**35/35 PASS** (favourites, similar sounds, audio during an export and a stalled display, cue search, sound filter, wheel, shortcut sheet, 1280×800 window map, `WM_NAME` state updates on `Right`/`Down`/
 `a`/`x`/`z`/`Space`/click at `(640, 760)`, `13,824 B` PCM streamed to mock
 `aplay`, clean `Escape` exit).
 
