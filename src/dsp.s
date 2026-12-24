@@ -1395,8 +1395,8 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
 dsp_trem_ph:    .zero 4
 .balign 8
-vq_ptr:         .zero 4 * 8     /* voices waiting to nest into the current ladder batch */
-lad_ctx:        .zero 4 * 32    /* {VR_OS buffer, fe_blk, voice + V_BIAS, pad} per pending ladder */
+vq_ptr:         .zero 4 * 8     /* voices waiting to nest into the current filter batch */
+lad_ctx:        .zero 4 * 32    /* {VR_OS buffer, fe_blk, voice + V_BIAS, pad} per pending filter */
 vq_n:           .zero 4
 lad_n:          .zero 4
 
@@ -7624,9 +7624,8 @@ dsp_render_block:
     mov DWORD PTR [rsp], 1 ; mov DWORD PTR [rip + dsp_tail], 432000
     mov eax, [rip + vq_n] ; lea rdx, [rip + vq_ptr] ; mov [rdx + rax*8], rbx
     inc eax ; mov [rip + vq_n], eax
-    cmp eax, 4 ; je .Lrb_vf
-    cmp DWORD PTR [rip + p_base + PO_BIAS + PO_FTYPE], 0 ; je .Lrb_vn   /* only the ladder batches */
-.Lrb_vf: call .Lrb_flush
+    cmp eax, 4 ; jb .Lrb_vn
+    call .Lrb_flush
 .Lrb_vn: add rbx, V_SIZE ; dec DWORD PTR [rsp + 4] ; jnz .Lrb_vl
     mov eax, ebp ; shr eax, 3 ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_bend_cur]
     vfmadd231ss xmm1, xmm0, [rip + dsp_bend_step] ; vmovss [rip + dsp_bend_cur], xmm1
