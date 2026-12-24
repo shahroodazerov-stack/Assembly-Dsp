@@ -81,6 +81,8 @@ shimmer and pitch drift start near zero, so only the feel adds them, within caps
 `CUE_VOICES` in `tools/gen_presets.py` then makes a cue play its own texture
 phrase: "pizzicato-like strings" are short plucks, "humming" choirs are closed
 and small, chapel organs lose their upperwork, walking basses are fingered notes.
+Rain, wind and surf cues drop their second oscillator and sub so mostly noise is
+left, and the arp tempo follows the phrase, from slow mourning to racing fury.
 
 The feel shifts each archetype across cutoff, resonance, drive, envelope,
 detune, chorus, LFO, filter-env, and FX space: AWE/HOPE/MIRTH/TRIUMPH lift air
