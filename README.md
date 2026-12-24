@@ -238,7 +238,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
 - `make check` (`tests/run_checks.sh`): **45/45 checks pass** on `build/celluloid86` (`40,838 B`),
   including CLI basics, `verify_presets.py` (4,096/4,096 unique names/descriptions/em-dashes),
   `quality_lab.py` (`--selftest` **28/28**, 17-cue batch **17/17**, pitch guards `+1.42 c` / `+1.53 c`,
-  render determinism), 3 distinct BMP screenshots, and the 23-step **Xvfb + xdotool** X11 smoke test
+  render determinism), 3 distinct BMP screenshots, and the 27-step **Xvfb + xdotool** X11 smoke test
   (`13,824 B` mock `aplay` PCM streaming + clean `Escape` exit).
 - `python3 tools/gen_presets.py --check`: **PASS** (`163,840 / 163,840` ASM↔Python byte parity,
   **116 guards**, verbatim text parity).

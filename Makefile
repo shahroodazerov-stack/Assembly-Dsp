@@ -36,8 +36,8 @@ $(RAW_BIN): $(OBJS)
 $(BIN): $(OBJS) $(PACK_CM) src/stage0.s src/loader.s tools/pack.py
 	python3 tools/pack.py $@
 
-run: $(BIN)
-	./$(BIN)
+run: $(RAW_BIN)
+	./$(RAW_BIN)
 
 render: $(BIN)
 	./$(BIN) --render $(BUILD)/preview.wav --preset 173 --note 60 --duration 8

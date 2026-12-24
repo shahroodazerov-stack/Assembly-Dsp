@@ -273,6 +273,9 @@ All UI code lives in **Chunk 1** (`0x600000`, `12,777 B` raw / `5,930 B` packed,
 - **Cue list:** `ui_list` holds the visible cue ids: one feel, or the whole library
   during a search, narrowed by the sound filter. `.Lsync` rebuilds it only when one
   of those inputs changes and keeps the selection inside it.
+- **Resizing (`src/x11.s`):** `.Lfit` centres the largest 8:5 frame in the window and
+  `.Lscale` stretches canvas rows bilinearly. A checksum per canvas row skips rows
+  the window already shows, so a playing frame sends little beyond the scope.
 - **Lazy canvas + 1-scanline X11 streaming (`src/x11.s`, `1,846 B` code):**
   allocates the 1280×800 offscreen canvas lazily via anonymous `mmap` only on the
   first UI frame and streams scanlines via `PutImage` over `/tmp/.X11-unix/X<N>`
