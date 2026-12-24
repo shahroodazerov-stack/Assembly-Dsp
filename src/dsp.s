@@ -804,17 +804,18 @@ p1_ch_ta_sp: .long 0X41DEB852
 p1_ch_rmin: .long 0X3D1374BC
 p1_ch_1p38: .long 0X3FB0A3D7
 p1_ch_wh_inv: .long 0X42480000
-p1_ch_vow_a: .long 0X3DD75E7C
+p1_ch_vow_a: .long 0x3B23D70A
 p1_ch_jlp_a: .long 0X3E854E06
 p1_ch_jhp_a: .long 0X3D7970D8
 p1_ch_jit_p1: .long 0X3A08509C
 p1_ch_jit_p2: .long 0X39EBEDFA
-p1_ch_dry_w: .long 0x3E4CCCCD  /* 0.20 (smooth soprano whistle register blend) */
+p1_ch_dry_w: .long 0x3EE66666  /* 0.45 (smooth soprano whistle register blend) */
 p1_ch_mkup: .long 0X3FF0A3D7
 p1_ch_rt_hi: .long 0X3FAE147B
 p1_ch_sub_hi: .long 0X3C8DB8BB
 p1_ch_sub_is: .long 0X42A81136
 p1_ch_n0025: .long 0XBCCCCCCD
+p1_ch_dry_b: .long 0x3DEB851F  /* 0.115 unfiltered source mixed past the formants */
 p1_ch_037: .long 0X3EBD70A4
 p2_fc_hit_sa_r8: .long 0X3F7FDDE0
 p2_fc_nz_th_a: .long 0X3C354927
@@ -1033,9 +1034,9 @@ choir_vowels_5f:
     /* v1 /o/ */
     .long 0x3CF3F484,0x3E44EC4F,0x3E3D0BD1, 0x3D61307A,0x3E088889,0xBDB9AF73, 0x3E2CE9CB,0x3DA3D70A,0x3D2A64C3
     .long 0x3E511ABA,0x3D97B426,0xBD11A2B4, 0x3E80ADFD,0x3DAAAAAB,0x3CBF258C
-    /* v2 /a/ */
-    .long 0x3D34F4AB,0x3E3A2E8C,0x3E8A3D71, 0x3D9F8256,0x3E000000,0xBE19999A, 0x3E324661,0x3DA3D70A,0x3D5844D0
-    .long 0x3E55202A,0x3D97B426,0xBD360B61, 0x3E8407DA,0x3DAAAAAB,0x3CE81B4F
+    /* v2 /a/: 615 1180 2900 3050 3930 Hz, fitted to recorded C3 and C4 'ah' notes */
+    .long 0x3D24DEEC,0x3E6B851F,0x3E91EB85, 0x3D9E2B31,0x3DCCCCCD,0xBE23D70A, 0x3E425C20,0x3DA3D70A,0x3CF5C28F
+    .long 0x3E4C69B8,0x3D8F5C29,0xBD9FBE77, 0x3E83B210,0x3D99999A,0x3D6D9168
     /* v3 /e/ */
     .long 0x3D0761B7,0x3E3DA12F,0x3E39D648, 0x3DF29D5F,0x3DCCCCCD,0xBD9FBE77, 0x3E2CE9CB,0x3DA3D70A,0x3D4B295E
     .long 0x3E57CE75,0x3D97B426,0xBD23D70A, 0x3E8761B7,0x3DAAAAAB,0x3CDA740E
@@ -1079,8 +1080,9 @@ p1_str_ph_slot:  .long V_PH1, V_PH2, V_PH3, V_PH4, V_ARP_PH
 
 /* Choir specific scalars */
 
-/* 1-Byte table: Choir category -> (va | vb<<4) vowel pair */
-p1_cat_vowel_ab: .byte 18,16,1,19, 49,35,50,48, 33,64,16,34, 67,52,33,66
+/* Choir category -> (va | vb<<4), 0=u 1=o 2=a 3=e 4=i: each note glides from va to vb.
+   Matches the cue texts: hummed cues stay closed, 'ah' cues sing 'ah'. */
+p1_cat_vowel_ab: .byte 0x21,0x10,0x01,0x10,0x31,0x23,0x32,0x30,0x21,0x40,0x10,0x22,0x43,0x34,0x22,0x21
 
 
 /* --- phys2 tables --- */
@@ -1280,7 +1282,6 @@ p2_fc_drn_gmax:    .long 0x3EC28F5C, 0x3EC28F5C, 0x3EC28F5C, 0x3EC28F5C  /* [0.3
 .equ p1_ch_3p2, p1_str_cb_sp
 .equ p1_ch_jit_g, fe_svf_q2
 .equ p1_ch_shim, p1_e4_penv_t7
-.equ p1_ch_dry_b, p1_str_beta_lo
 .equ p1_ch_asp_w, p1_str_norm_ch
 .equ p2_fc_nz_th_g, p1_br_side_hi
 .equ p2_fc_arp_trim, p1_ch_oq_hi
@@ -4221,7 +4222,7 @@ dsp_phys1_note_on:
     vaddss  xmm1, xmm0, [rip + p1_ch_037] ; vroundss xmm2, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm2 ; vmovss [r15 + V_PH4], xmm1
 
     /* Choir 28 B union state [voice + 384..411] */
-    mov     eax, [rbp - 120] ; mov [r12 + VC_VOW_T], eax
+    mov     DWORD PTR [r12 + VC_VOW_T], 0
     lea     ecx, [r13 - 60] ; vcvtsi2ss xmm4, xmm4, ecx
     vmovss  xmm0, [rip + p1_ch_reg_b] ; vfmadd231ss xmm0, xmm4, [rbp + 116]
     vmaxss  xmm0, xmm0, [rip + p1_ch_reg_lo] ; vminss xmm0, xmm0, [rip + p1_ch_reg_hi]
@@ -5371,12 +5372,17 @@ dsp_phys1_pre_filter:
     lea     rcx, [rip + p1_cat_vowel_ab]
     movzx   eax, BYTE PTR [rcx + rax]
     mov     edx, eax ; and eax, 15 ; shr edx, 4
+    /* From A#5 up sopranos open 'oo' and 'oh' to 'ah': the pitch is past those vowels' formants,
+     * whose outputs otherwise cancel and leave near-silent notes around D6. */
+    cmp     BYTE PTR [r15 + V_NOTE], 82 ; jb .Lpf_vow
+    mov     ecx, 2 ; cmp eax, ecx ; cmovb eax, ecx ; cmp edx, ecx ; cmovb edx, ecx
+.Lpf_vow:
     imul    eax, eax, 60 ; imul edx, edx, 60
     lea     r8, [rip + choir_vowels_5f] ; lea r9, [r8 + rdx] ; add r8, rax
 
-    /* 18 ms articulator slew: t1 = t0 + (0.1051607 * frames/96) * (t_raw - t0) */
+    /* 0.8 s glide from vowel a to b: t1 = t0 + (0.0025 * frames/96) * (1 - t0) */
     mov     r10d, [rbx + P1C_FRAMES]
-    vmovss  xmm0, [rbx + P1C_LFO] ; vmulss xmm0, xmm0, [rip + v_half] ; vaddss xmm0, xmm0, [rip + v_half]
+    vmovss  xmm0, [rip + v_one]
     vmovss  xmm10, [r14 + VC_VOW_T]           /* t0 */
     vsubss  xmm0, xmm0, xmm10
     vcvtsi2ss xmm1, xmm1, r10d ; vmulss xmm1, xmm1, [rip + p1_inv96] ; vmulss xmm1, xmm1, [rip + p1_ch_vow_a]
