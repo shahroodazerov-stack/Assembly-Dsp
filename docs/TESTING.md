@@ -145,7 +145,7 @@ top-down BMPs (`4,096,054 B`), byte-identical between packed and raw binaries.
 ### 8. X11 smoke test (`tests/x11_smoke.sh`)
 
 Verified under **Xvfb + xdotool** with `CELLULOID_APLAY=tests/mock_aplay.sh`:
-**23/23 PASS** (cue search, sound filter, wheel, shortcut sheet, 1280×800 window map, `WM_NAME` state updates on `Right`/`Down`/
+**27/27 PASS** (cue search, sound filter, wheel, shortcut sheet, 1280×800 window map, `WM_NAME` state updates on `Right`/`Down`/
 `a`/`x`/`z`/`Space`/click at `(640, 760)`, `13,824 B` PCM streamed to mock
 `aplay`, clean `Escape` exit).
 
@@ -242,7 +242,7 @@ signed-off `build/celluloid86` (`40,838 B`) and pass both `tools/verify_wav.py`
   verified end-to-end through the real fork/pipe/exec path into
   `tests/mock_aplay.sh`, and audio quality was verified digitally.
 - **X11** was verified under **Xvfb + xdotool** (`make check`: `PASS=45 FAIL=0`,
-  X11 smoke `PASS=23 FAIL=0`). Auth-cookie desktops remain untested.
+  X11 smoke `PASS=27 FAIL=0`). Auth-cookie desktops remain untested.
 - **No MIDI hardware, DAW host, or other OS** is supported by this release.
 - The `maxrss` figure in `--bench` reads `VmHWM` from `/proc/self/status`
   (`20,096 kB` transient Stage-1 PAQ scratch arena on `build/celluloid86`,

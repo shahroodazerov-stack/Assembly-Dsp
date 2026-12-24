@@ -105,7 +105,7 @@ xdo() {
 }
 
 # --- start Xvfb -----------------------------------------------------------
-XVFB_ARGS=("$DISP" -screen 0 1280x800x24 -nolisten tcp)
+XVFB_ARGS=("$DISP" -screen 0 1280x800x24 -nolisten tcp -noreset)
 [ -n "$XKB_DIR" ] && XVFB_ARGS+=(-xkbdir "$XKB_DIR")
 if [ -n "$XVFB_LD_LIBRARY_PATH" ]; then
     env LD_LIBRARY_PATH="$XVFB_LD_LIBRARY_PATH" "$XVFB_REAL" "${XVFB_ARGS[@]}" >"$OUT/xvfb.log" 2>&1 &
@@ -136,7 +136,7 @@ pass "Xvfb ready on $DISP"
 
 # --- launch app with mock aplay ------------------------------------------
 APLAY_OUT="$OUT/aplay.raw"
-CELLULOID_APLAY="$MOCK_APLAY" MOCK_APLAY_OUT="$APLAY_OUT" DISPLAY="$DISP" \
+HOME="$OUT" CELLULOID_APLAY="$MOCK_APLAY" MOCK_APLAY_OUT="$APLAY_OUT" DISPLAY="$DISP" \
     "$BIN" --ui >"$OUT/app.log" 2>&1 &
 APP_PID=$!
 
@@ -342,6 +342,26 @@ alive "Escape closes the shortcut sheet without quitting"
 expect_cue "an empty result keeps the last selected cue" "$KEPT"
 CUR="$(get_title)"
 
+# --- sound slots, resized window, keyboard layout --------------------------
+click() { at "$1" "$2"; xdo click "${3:-1}" >/dev/null 2>&1; sleep 0.15; }
+send_key Home
+HOME_CUE="$(cue_of "$(get_title)")"
+click 37 708                                  # empty F2 slot: save
+send_key End
+click 37 708                                  # filled F2 slot: recall
+expect_cue "clicking a sound slot saves, then recalls" "$HOME_CUE"
+send_key End
+END_CUE="$(cue_of "$(get_title)")"
+click 37 708 3
+send_key Home
+click 37 708
+expect_cue "right-click replaces a sound slot" "$END_CUE"
+xdo windowsize "$WID" 1000 700 >/dev/null 2>&1; sleep 0.4
+click 109 170                                 # DREAD row: (140,170) on the canvas, 37 px top border
+expect_cue "clicks land on the right control in a smaller window" 256
+xdo windowsize "$WID" 1280 800 >/dev/null 2>&1; sleep 0.4
+CUR="$(get_title)"
+
 # --- exit via Escape --------------------------------------------------------
 send_key Escape
 exited=0
@@ -372,6 +392,25 @@ fi
 if [ "$exited" -eq 1 ]; then
     wait "$APP_PID" 2>/dev/null
     APP_PID=""
+fi
+
+# --- a non-QWERTY layout: search follows the keyboard's own letters ---------
+if command -v setxkbmap >/dev/null 2>&1 && DISPLAY="$DISP" setxkbmap fr 2>/dev/null; then
+    HOME="$OUT" DISPLAY="$DISP" "$BIN" --ui >>"$OUT/app.log" 2>&1 &
+    APP_PID=$!
+    WID=""
+    for _ in $(seq 1 100); do
+        WID="$(xdo search --onlyvisible --class Celluloid86 2>/dev/null | head -n 1)"
+        [ -n "$WID" ] && break
+        sleep 0.1
+    done
+    sleep 0.3
+    xdo windowfocus "$WID" >/dev/null 2>&1; sleep 0.1
+    click 1090 85
+    xdo type --delay 30 "requiem winter" >/dev/null 2>&1
+    expect_cue "search follows an AZERTY layout" 741
+else
+    echo "SKIP  AZERTY search: setxkbmap not available"
 fi
 
 # Show app diagnostics when something failed.

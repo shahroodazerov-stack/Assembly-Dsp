@@ -809,7 +809,7 @@ ARCHETYPES = [
          fenv_oct=1.98, fenv_s=.90, vel_oct=200/255*1.8, penv_st=0, penv_ms=20),
     # 8 — Breathy Flute (Chebyshev jet bore + 50ms H2 chiff + 2-mode embouchure resonators)
     dict(engine=0, wave1=[6, 6, 0, 6], wave2=[1, 6, 0, 1], detune_c=3.1, mix=68/255, sub=14/255,
-         noise=96/255, cutoff_hz=4900, q=1.00, ftype=[1, 0, 1, 0], drive=10/255, attack_s=.13,
+         noise=96/255, cutoff_hz=4900, q=1.00, ftype=[0, 0, 0, 0], drive=10/255, attack_s=.13,
          decay_s=2.14, sustain=216/255, release_s=1.44, lfo_hz=4.60, lfo_depth=46/255,
          lfo_shape=[0, 1, 0, 0], glide=96/255, reverb=174/255, delay=76/255, chorus=116/255, shimmer=120/255,
          fenv_oct=1.04, fenv_s=1.34, vel_oct=168/255*1.8, penv_st=0, penv_ms=20),
@@ -1566,7 +1566,7 @@ GUARDS = [
     # Tex 0 Felt Piano: expressive wool-felt attack, guaranteed low anchor, singing harmonics
     (1 << 0, 16,   5,  16),
     (1 << 0, 18,   0,   0),  # struck string: never holds
-    (1 << 0, 12, 128, 236),
+    (1 << 0, 12, 160, 236),  # hammer softness; only cues that say "muted" go below
     (1 << 0, 10,  18,  48),  # floor=18 fixes vanishing sub on ROMANCE 2192 & MIRTH 3328
     (1 << 0, 11,   0,  34),
     (1 << 0, 36,  80, 240),
@@ -1605,7 +1605,7 @@ GUARDS = [
     (1 << 1, 16,  32, 104),
     (1 << 1, 18, 180, 255),
     (1 << 1, 19,  44, 100),
-    (1 << 1, 12, 128, 236),
+    (1 << 1, 12, 165, 236),  # below this a violin section stops reading as strings
     (1 << 1, 26,   0,  88),
     (1 << 1, 20, 197, 209),  # 5.2-6.9 Hz
     (1 << 1, 36,   0, 136),
@@ -1642,8 +1642,8 @@ GUARDS = [
     # Tex 8 Breathy Flute
     (1 << 8, 16,  18,  72),
     (1 << 8, 19,  28,  80),
-    (1 << 8, 12, 136, 236),
-    (1 << 8, 13,   0,  84),
+    (1 << 8, 12, 136, 152),  # a flute loses its upper partials above C5
+    (1 << 8, 13,  40,  84),
     (1 << 8, 11,  60, 136),
     (1 << 8, 20, 194, 205),  # 4.8-6.2 Hz
     (1 << 8, 37, 136, 236),
@@ -1686,6 +1686,82 @@ GUARDS = [
     (1 << 15, 24,  0, 204),
     (1 << 15, 13,  0,  96),
 ]
+
+# Per-phrase voicing: FEELS[cat]["textures"][tex] names a specific articulation, so the cue
+# must play it. (cat, tex): {param: (lo, hi)} clamps applied after GUARDS; scenes still vary.
+# Only parameters that audibly change that engine are listed (e.g. brass and harp ignore cutoff).
+_HUM = dict(cutoff=(108, 122))
+_SOLO = dict(detune=(0, 24), chorus=(0, 0))
+_PLUCKED_BASS = dict(attack=(6, 12), decay=(110, 140), sustain=(0, 0))  # fingered string dies away
+_TREMOLO = dict(lfo_shape=(3, 3), lfo_rate=(216, 233), lfo_depth=(80, 100))  # 8-12 Hz bow strokes
+CUE_VOICES = {
+    # Felt piano
+    (1, 0): dict(detune=(64, 96)),  # detuned, damp
+    (3, 0): dict(reverb=(40, 80)),  # intimate wood
+    (9, 0): dict(cutoff=(128, 140)),  # muted
+    (11, 0): dict(cutoff=(224, 236), reverb=(20, 70)),  # hammered
+    (12, 0): dict(reverb=(200, 230)),  # out of focus
+    # Strings (lfo_shape 3 = bow tremolo at the LFO rate)
+    (1, 1): _TREMOLO, (7, 1): _TREMOLO,
+    (0, 1): dict(attack=(84, 104)), (12, 1): dict(attack=(100, 124)),
+    (2, 1): _SOLO, (10, 1): _SOLO,
+    (4, 1): dict(cutoff=(165, 172)), (9, 1): dict(cutoff=(165, 176)),
+    (13, 1): dict(attack=(3, 4), decay=(64, 84), sustain=(0, 0), chorus=(0, 20)),  # pizzicato
+    # Glass / FM bells
+    (4, 2): dict(decay=(140, 176)),  # worn music box
+    (11, 2): dict(drive=(130, 170), decay=(110, 150)),
+    (3, 3): dict(decay=(140, 176)),  # music box
+    (4, 3): dict(cutoff=(124, 146)),  # car radio
+    (7, 3): dict(decay=(64, 90), reverb=(16, 50)),
+    (9, 3): dict(delay=(100, 140)),
+    (11, 3): dict(drive=(190, 230)),
+    # Sub pulse
+    (6, 4): dict(decay=(84, 104), sustain=(0, 40)),  # war drum
+    # Brass (wave2 7 = muted horn)
+    (1, 5): dict(wave2=(7, 7)),
+    (4, 5): dict(wave2=(7, 7), reverb=(205, 235)),  # two streets away
+    (9, 5): dict(wave2=(7, 7)),
+    (7, 5): dict(attack=(20, 28), decay=(76, 96), sustain=(100, 130)),  # clipped
+    (11, 5): dict(drive=(130, 190)),
+    (12, 5): dict(attack=(96, 120)),  # veiled
+    (14, 5): dict(reverb=(220, 240)),
+    # Choir
+    (1, 6): dict(cutoff=(136, 152)), (4, 6): dict(cutoff=(124, 142)),
+    (2, 6): {**_HUM, **_SOLO}, (10, 6): {**_HUM, **_SOLO},
+    (3, 6): dict(_HUM, reverb=(40, 90)),
+    (7, 6): dict(noise=(190, 220)),  # whispering
+    (11, 6): dict(drive=(180, 230)),
+    (13, 6): dict(attack=(28, 38), decay=(76, 96), sustain=(90, 120)),
+    (14, 6): dict(wave2=(2, 2)), (15, 6): dict(wave2=(2, 2)),  # sung 'ah'
+    # Harp
+    (11, 7): dict(decay=(100, 130), reverb=(30, 80)),
+    # Flute
+    (2, 8): dict(lfo_depth=(10, 40)), (14, 8): dict(lfo_depth=(10, 40)),  # straight tone
+    (11, 8): dict(drive=(120, 170)),  # overblown
+    # Organ (mix = upperwork, lfo_shape 3 = tremulant)
+    (2, 9): dict(mix=(40, 80), reverb=(80, 130)), (10, 9): dict(mix=(40, 80), reverb=(80, 130)),
+    (3, 9): dict(mix=(30, 70), reverb=(40, 90), lfo_shape=(3, 3), lfo_rate=(196, 204), lfo_depth=(50, 70)),
+    (4, 9): dict(mix=(60, 100), reverb=(70, 120)), (8, 9): dict(mix=(60, 100)),
+    (12, 9): dict(mix=(50, 90)),
+    (11, 9): dict(wave1=(3, 3), mix=(220, 235)),  # every stop out
+    (13, 9): dict(reverb=(30, 80), lfo_shape=(3, 3), lfo_rate=(200, 208), lfo_depth=(105, 130)),  # calliope
+    (14, 9): dict(mix=(200, 230)), (15, 9): dict(mix=(200, 230)),
+    # Supersaw
+    (2, 10): dict(cutoff=(120, 144)), (3, 10): dict(cutoff=(130, 150)),
+    (7, 10): dict(cutoff=(112, 140)), (9, 10): dict(cutoff=(120, 144)),
+    # Warm bass: walking lines are fingered, not held
+    (5, 13): _PLUCKED_BASS, (9, 13): _PLUCKED_BASS, (13, 13): _PLUCKED_BASS,
+    (7, 13): dict(decay=(60, 84), sustain=(0, 0)),  # ticking
+    (11, 13): dict(drive=(170, 215)),
+    # Drone / hybrid hit
+    (13, 14): dict(lfo_rate=(190, 204)),
+    (2, 15): dict(reverb=(215, 235)), (3, 15): dict(cutoff=(140, 176)),
+    (7, 15): dict(reverb=(0, 24)),  # silenced room
+    (10, 15): dict(reverb=(210, 230)),
+}
+CUE_OFFS = {**dict(zip(PARAM_KEYS, PARAM_PR_OFFS)), "wave1": 6, "wave2": 7, "ftype": 14, "lfo_shape": 22}
+CUE_ROWS = [((c << 4) | t, CUE_OFFS[k], lo, hi)
+            for (c, t), d in CUE_VOICES.items() for k, (lo, hi) in d.items()]
 
 def _sar32(v: int, n: int) -> int:
     v &= 0xFFFFFFFF
@@ -1733,6 +1809,9 @@ def simulate_preset(idx: int, cat_quad: list[int]) -> list[int]:
         cap = 224 if ((0x000C >> tex) & 1) else 208
         if rec[12] > cap:
             rec[12] = cap
+    for cue, off, lo, hi in CUE_ROWS:
+        if cue == (cat << 4 | tex):
+            rec[off] = max(lo, min(hi, rec[off]))
     for mi, (p0, p1, p2, ctr, gain) in enumerate(MACRO_CFG):
         def _rd(p: int) -> int:
             val = rec[p & 0x7F]
@@ -1771,7 +1850,7 @@ def validate_generated(cat_quad: list[int]) -> None:
         errs.append("synth pad texture chorus < 144 found")
     if any(r[4] in (0, 2, 3, 7, 15) and r[18] != 0 for r in recs):
         errs.append("struck/plucked texture holds instead of decaying")
-    if any(r[4] in (1, 5, 6, 8) and not 190 <= r[20] <= 209 for r in recs):
+    if any(r[4] in (1, 5, 6, 8) and r[22] != 3 and not 190 <= r[20] <= 209 for r in recs):
         errs.append("bowed/blown/sung vibrato rate outside 4.3-6.9 Hz")
     if any(r[4] in (2, 3) and r[7] not in (1, 3, 4, 5, 6) for r in recs):
         errs.append("bell FM ratio missing inharmonic/fifth set")
@@ -1876,6 +1955,10 @@ def emit_presets(cat_quad) -> str:
     A(".balign 2")
     A("pr_guard_mask:")
     A("  .word " + ", ".join(f"0x{g[0]:04X}" for g in GUARDS))
+    A(f".equ N_CUE, {len(CUE_ROWS)}")
+    A("pr_cue_tbl:  /* (feel<<4 | texture), record offset, lo, hi */")
+    for r in CUE_ROWS:
+        A("  .byte " + ", ".join(str(x) for x in r))
     A("")
     A(".section .bss")
     A(".balign 16")
@@ -1960,6 +2043,15 @@ def emit_presets(cat_quad) -> str:
     A("    mov edx, 208 ; mov eax, 0x000C ; bt eax, r14d ; jnc .Ldk_c ; mov edx, 224")
     A(".Ldk_c: cmp BYTE PTR [rbx + PR_CUTOFF], dl ; jbe .Ldk_ok ; mov [rbx + PR_CUTOFF], dl")
     A(".Ldk_ok:")
+    A("    /* Per-phrase voicing clamps */")
+    A("    mov r8d, r12d ; shl r8d, 4 ; or r8d, r14d")
+    A("    lea rsi, [rip + pr_cue_tbl] ; mov r9d, N_CUE")
+    A(".Lcv_lp:")
+    A("    cmp BYTE PTR [rsi], r8b ; jne .Lcv_nx")
+    A("    movzx r10d, BYTE PTR [rsi + 1] ; movzx eax, BYTE PTR [rbx + r10]")
+    A("    movzx ecx, BYTE PTR [rsi + 2] ; movzx edx, BYTE PTR [rsi + 3]")
+    A("    call io_clamp ; mov [rbx + r10], al")
+    A(".Lcv_nx: add rsi, 4 ; dec r9d ; jnz .Lcv_lp")
     A("    /* Calibrated 3-term Timbre DNA display readouts (18..246) */")
     A("    lea rsi, [rbp + (pr_macro_cfg - pr_arch_tbl)] ; xor r9d, r9d")
     A(".Lpg_m:")
