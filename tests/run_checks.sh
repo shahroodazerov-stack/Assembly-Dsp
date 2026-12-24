@@ -275,6 +275,18 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+section "reverb rooms (tests/room_check.c)"
+if objcopy --globalize-symbol=fx_render_reverb_stage2 --globalize-symbol=fx_p_cur build/fx.o "$OUT/fx.o" \
+   && gcc -no-pie -z noexecstack -o "$OUT/room_check" tests/room_check.c "$OUT/fx.o" \
+        build/dsp.o build/presets.o build/preset_text.o build/io.o -lm \
+   && "$OUT/room_check" >"$OUT/rooms.txt"; then
+    pass "all 16 textures decay at their own room's T60, and echoes reach the reverb"
+else
+    fail "reverb room check"
+    grep FAIL "$OUT/rooms.txt" 2>/dev/null | sed 's/^/      /'
+fi
+
+# ---------------------------------------------------------------------------
 section "UI screenshots (BMP from the assembly renderer)"
 SHOTS=(
     "default:screenshot_default.bmp:"

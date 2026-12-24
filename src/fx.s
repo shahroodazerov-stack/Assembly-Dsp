@@ -234,6 +234,11 @@ fxm_fc_23900:   .float 23900.0
 
 /* Texture delay base table (D_ms = 220 + b*10 @ 24 kHz) */
 fxm_tex_delay_b:.byte 19,33,29,24,12,27,38,17, 26,35,23,41,6,14,44,21
+/* Texture 0..15 -> room T60 scale (%): keys/strings in a scoring stage, choir/organ/drone in a cathedral */
+fx_tex_t60_u8:  .byte 75, 85, 100, 100, 100, 95, 150, 80, 90, 180, 85, 100, 80, 100, 160, 100
+/* Texture 0..15 -> +12st shimmer level (%). < 100 marks an acoustic instrument: no +7st either */
+fx_tex_oct_u8:  .byte 25, 30, 100, 100, 100, 20, 50, 35, 30, 30, 100, 100, 100, 100, 100, 100
+fx_room_ref:    .float 2.8        /* T60 (s) of the full-size hall the ER/FDN lengths describe */
 /* Feel 0..15 -> +7st fifth halo (*0.01) */
 sh_cat_5th_u8:  .byte 18, 0, 6, 10, 12, 18, 16, 0, 14, 4, 10, 0, 22, 12, 24, 20
 
@@ -270,9 +275,6 @@ v_er_zlp_a:      .long 0x3F2B6B9A, 0x3F2B6B9A, 0x3EF6420C, 0x3EF6420C, 0x3E9283F
 /* ---- 16-Line Split-Bank Prime FDN Tables (32-byte aligned) ---- */
 v_fdn_primes_a:  .float 1181.0, 1277.0, 1367.0, 1481.0, 1597.0, 1723.0, 1861.0, 2003.0
 v_fdn_primes_b:  .float 2153.0, 2333.0, 2521.0, 2749.0, 3011.0, 3319.0, 3659.0, 4019.0
-/* Effective loop lengths eff_M[i] = primes[i] + scat_d[i] (exact Jot T60 scaling) */
-v_fdn_effm_a:    .float 1200.0, 1306.0, 1404.0, 1528.0, 1656.0, 1794.0, 1944.0, 2100.0
-v_fdn_effm_b:    .float 2266.0, 2464.0, 2670.0, 2916.0, 3192.0, 3518.0, 3882.0, 4260.0
 /* Mutually-prime Paraunitary Velvet Scattering delays (<= 255) */
 v_fdn_scatd_a:   .long 19, 29, 37, 47, 59, 71, 83, 97
 v_fdn_scatd_b:   .long 113, 131, 149, 167, 181, 199, 223, 241
@@ -339,7 +341,7 @@ v_er_cfeed:      .long 0x3FB0A3D7  /* 1.3800 (ER->FDN smooth crossfade) */
 rev_sh_to_rev:   .long 0x3EA3D70A  /* 0.3200 (native 48k shimmer -> reverb send) */
 rev_sh_to_dir:   .long 0x3DE147AE  /* 0.1100 (native 48k shimmer -> direct crystalline halo) */
 rev_fdn_k:       .long 0xB916E6F8  /* -3 * ln(10) / 48000 */
-v_fdn_gch:       .long 0x3ED08D9F  /* 0.4073304775 (9200 Hz TPT air high-shelf) */
+v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
@@ -351,7 +353,7 @@ ap_mod_g:        .long 0x3D8F5C29  /* 0.07 */
 ap_rot_c:        .long 0x3F6C835E  /* cos(pi/8) = 0.92387953 */
 ap_rot_s:        .long 0x3EC3EF15  /* sin(pi/8) = 0.38268343 */
 rev_fc_008:      .float 0.08
-rev_fc_040:      .float 0.40
+rev_fc_060:      .float 0.60
 rev_fc_085:      .float 0.85
 rev_fc_095:      .float 0.95
 rev_fc_9:        .float 9.0
@@ -514,7 +516,7 @@ fx_dly_qcnt:    .zero 4           /* Quiet block counter for delay auto-sleep */
 sh_w:           .zero 4           /* Shimmer ring write idx 0..4095 */
 sh_ap_w:        .zero 4           /* Velvet allpass write counter */
 sh_5th_mix:     .zero 4           /* Feel/texture-aware +7st blend [0..0.24] */
-sh_oct_mix:     .zero 4           /* +12st octave blend (default 1.0) */
+sh_oct_mix:     .zero 4           /* +12st octave blend (per texture) */
 fx_sh_act:      .zero 4           /* 1 while shimmer state is warm/active */
 fx_sh_qcnt:     .zero 4           /* Muted block counter for shimmer auto-sleep flush */
 
@@ -552,6 +554,8 @@ fdn_dinc:        .zero 64          /* 16 f32: per-sample delay inc */
 ap_ph:           .zero 32          /* 8 f32: [phL0..3, phR0..3] (quadrature) */
 ap_gcur:         .zero 32          /* 8 f32: [gL0..3, gR0..3] */
 ap_ginc:         .zero 32          /* 8 f32: [incL0..3, incR0..3] */
+fdn_len:         .zero 64          /* 16 f32: line lengths scaled to this cue's room */
+er_d:            .zero 192         /* 48 u32: ER delays L[24], R[24] scaled to this cue's room */
 er_zlp_st:       .zero 32          /* 8 f32: [z0L, z0R, z1L, z1R, z2L, z2R, 0, 0] */
 /* 16-byte aligned SVF state (48 B) */
 er_shp_st:       .zero 16          /* 4 f32: [ic1a, ic2a, ic1b, ic2b] LR4 280 Hz ER Side HPF */
@@ -561,6 +565,7 @@ rev_side_hp2:    .zero 16          /* 4 f32: BW2 275 Hz Late Side HPF stage 2 (L
 er_hp_ms:        .zero 8           /* 2 f32: [hp_M, hp_S] 140 Hz 1-pole ER HPF */
 in_hp_lr:        .zero 8           /* 2 f32: [hp_L, hp_R] 85 Hz 1-pole diffuser input HPF */
 rev_mid_lp:      .zero 4           /* 1 f32: 330 Hz TPT Mid +3.01 dB LF shelf state */
+rev_late_g:      .zero 4           /* 1 f32: late-field output gain for this cue's room */
 fdn_w:           .zero 4           /* u32: unified ring write index (mod 4096) */
 /* Delay pools (262,144 B = 256.00 KiB, all 32-byte aligned) */
 .balign 32
@@ -646,7 +651,20 @@ dsp_fx_update_live:
     /* Convert FP_T60 from 0.1*s -> seconds [0.60..8.50] */
     vmovss xmm0, [rbx + FP_T60]
     vmulss xmm0, xmm0, [rip + fc_10]
+    movzx eax, BYTE PTR [r12 + PR_TEXTURE]
+    and eax, 15
+    lea rcx, [rip + fx_tex_t60_u8]
+    movzx eax, BYTE PTR [rcx + rax]
+    vcvtsi2ss xmm1, xmm1, eax
+    vmulss xmm1, xmm1, [rip + sh_c001]
+    vmulss xmm0, xmm0, xmm1
     vmovss [rbx + FP_T60], xmm0
+
+    /* Room geometry is fixed per cue: moving Space while playing must not bend the tail's pitch */
+    cmp DWORD PTR [rip + fx_has_rend], 0
+    jne .Lfxu_room_ok
+    call fx_rev_set_room
+.Lfxu_room_ok:
 
     /* Convert FP_PRED_L from [0..1] -> [576..1824] samples (12..38 ms @ 48 kHz) */
     vmovss xmm0, [rbx + FP_PRED_L]
@@ -1506,12 +1524,10 @@ fx_mod_init:
     mov eax, [rip + fxm_fc_9600]
     mov [rip + dly_dcur], eax
 
-    /* Shimmer 4-grain 45-degree stereo stagger & default unity octave mix */
+    /* Shimmer 4-grain 45-degree stereo stagger */
     vmovaps ymm0, [rip + sh_ph_init]
     vmovaps [rip + sh_oct_ph], ymm0
     vmovaps [rip + sh_5th_ph], ymm0
-    mov eax, [rip + v_one]
-    mov [rip + sh_oct_mix], eax
 
     vzeroupper
     xor eax, eax
@@ -1567,11 +1583,19 @@ fx_mod_update_live:
     jz .Lmup_cat
     vmovss [rip + dly_dcur], xmm0
 .Lmup_cat:
-    /* Feel- & texture-aware +7st cathedral fifth halo (0 on SubPulse=4 & WarmBass=13) */
+    /* Texture-aware octave halo: acoustic instruments keep only a trace of pitch-shifted air */
+    lea r10, [rip + fx_tex_oct_u8]
+    movzx r11d, BYTE PTR [r10 + r9]
+    vcvtsi2ss xmm1, xmm1, r11d
+    vmulss xmm1, xmm1, [rip + sh_c001]
+    vmovss [rip + sh_oct_mix], xmm1
+    /* Feel-aware +7st halo (0 on SubPulse=4, WarmBass=13 & acoustic textures, where it adds wrong notes) */
     movzx eax, BYTE PTR [rdi + PR_CAT]
     and eax, 15
     lea r10, [rip + sh_cat_5th_u8]
     movzx eax, BYTE PTR [r10 + rax]
+    cmp r11d, 100
+    jb .Lmup_s5z
     cmp r9d, 4
     je .Lmup_s5z
     cmp r9d, 13
@@ -2257,9 +2281,48 @@ fx_rev_init:
     rep stosd
 
     lea rsi, [rip + v_fdn_ph0_a]    ; lea rdi, [rip + fdn_ph]   ; mov ecx, 16 ; rep movsd
-    lea rsi, [rip + v_fdn_primes_a] ; lea rdi, [rip + fdn_dcur] ; mov ecx, 16 ; rep movsd
     lea rsi, [rip + ap_ph0_8]       ; lea rdi, [rip + ap_ph]    ; mov ecx, 8  ; rep movsd
     lea rsi, [rip + ap_g0_8]        ; lea rdi, [rip + ap_gcur]  ; mov ecx, 8  ; rep movsd
+    ret
+
+/* ------------------------------------------------------------------ */
+/* fx_rev_set_room(xmm0 = T60 seconds)                                */
+/* Mean free path grows with T60, so shorter rooms get closer walls:  */
+/* size = clamp(T60 / 2.8, 0.5, 1) scales every ER and FDN length.    */
+/* Longer rooms keep full size; late gain = sqrt(2.8 / T60) holds the */
+/* tail's energy so a cathedral is longer, not louder.                */
+/* Call before the first block only. Clobbers rax, rcx, rdx, ymm0..2. */
+/* ------------------------------------------------------------------ */
+fx_rev_set_room:
+    vmovss xmm1, [rip + fx_room_ref]
+    vdivss xmm0, xmm0, xmm1             /* T60 / ref */
+    vmovss xmm2, [rip + v_one]
+    vmaxss xmm1, xmm0, xmm2
+    vdivss xmm1, xmm2, xmm1
+    vsqrtss xmm1, xmm1, xmm1
+    vmulss xmm1, xmm1, [rip + rev_fc_085]
+    vmovss [rip + rev_late_g], xmm1
+    vminss xmm0, xmm0, xmm2
+    vmaxss xmm0, xmm0, [rip + v_half]
+    vbroadcastss ymm0, xmm0             /* size */
+    vmulps ymm1, ymm0, [rip + v_fdn_primes_a]
+    vmulps ymm2, ymm0, [rip + v_fdn_primes_b]
+    vmovaps [rip + fdn_len], ymm1
+    vmovaps [rip + fdn_len + 32], ymm2
+    vmovaps [rip + fdn_dcur], ymm1
+    vmovaps [rip + fdn_dcur + 32], ymm2
+    lea rax, [rip + er_tbl]
+    lea rdx, [rip + er_d]
+    xor ecx, ecx
+.Lroom_er:
+    vcvtdq2ps ymm1, [rax + rcx]
+    vmulps ymm1, ymm1, ymm0
+    vcvtps2dq ymm1, ymm1
+    vmovdqa [rdx + rcx], ymm1
+    add ecx, 32
+    cmp ecx, 192
+    jb .Lroom_er
+    vzeroupper
     ret
 
 /* ------------------------------------------------------------------ */
@@ -2287,8 +2350,11 @@ fx_update_fdn_coefs_f:
 
     xor ecx, ecx                        /* bank byte offset: 0 (A) then 32 (B) */
 .Luc_bank:
-    lea rdx, [rip + v_fdn_effm_a]
-    vmulps ymm0, ymm10, [rdx + rcx]
+    lea rdx, [rip + v_fdn_scatd_a]      /* eff_M = line length + scattering delay */
+    vcvtdq2ps ymm0, [rdx + rcx]
+    lea rdx, [rip + fdn_len]
+    vaddps ymm0, ymm0, [rdx + rcx]
+    vmulps ymm0, ymm0, ymm10
     vmaxps ymm0, ymm0, ymm6             /* x_mid = max(eff_M * k / T60, -10) */
     vdivps ymm7, ymm0, ymm11
     vmaxps ymm7, ymm7, ymm6             /* x_hi  = max(x_mid / hf_ratio, -10) */
@@ -2400,7 +2466,7 @@ fx_fdn_herm8:
 /* Out: ymm0=damped y[0..7]. Clobbers: rcx, ymm1..ymm3.               */
 /* ------------------------------------------------------------------ */
 fx_fdn_damp8:
-    /* 1. TPT High-Shelf Air Absorption (9200 Hz ISO-9613 relaxation) */
+    /* 1. TPT High-Shelf Air Absorption (6500 Hz ISO-9613 relaxation) */
     lea rcx, [rip + fdn_sH] ; vmovaps ymm1, [rcx + rsi]
     vsubps ymm2, ymm0, ymm1
     vbroadcastss ymm3, [rip + v_fdn_gch]
@@ -2538,7 +2604,7 @@ fx_render_reverb_stage2:
     vmovaps [rip + fdn_ph], ymm0
     call dsp_sin8
     vmulps ymm0, ymm0, ymm7
-    vaddps ymm0, ymm0, [rip + v_fdn_primes_a]
+    vaddps ymm0, ymm0, [rip + fdn_len]
     vsubps ymm0, ymm0, [rip + fdn_dcur]
     vdivps ymm0, ymm0, ymm6
     vmovaps [rip + fdn_dinc], ymm0
@@ -2550,7 +2616,7 @@ fx_render_reverb_stage2:
     vmovaps [rip + fdn_ph + 32], ymm0
     call dsp_sin8
     vmulps ymm0, ymm0, ymm7
-    vaddps ymm0, ymm0, [rip + v_fdn_primes_b]
+    vaddps ymm0, ymm0, [rip + fdn_len + 32]
     vsubps ymm0, ymm0, [rip + fdn_dcur + 32]
     vdivps ymm0, ymm0, ymm6
     vmovaps [rip + fdn_dinc + 32], ymm0
@@ -2589,29 +2655,33 @@ fx_render_reverb_stage2:
     cmp r10d, ebx
     jae .Lrev_dn
 
-    /* 1. Read clean dry L/R, spill for final merge, write rev_pre_l/r[w] */
+    /* 1. Read clean dry L/R, spill for final merge, write rev_pre_l/r[w].
+     * Chorus and echoes feed the room too, so repeats sit in the same space as the note. */
     vmovss xmm6, [r12 + r10*4]
     vmovss xmm7, [r12 + MIX_BUF_R_OFFSET + r10*4]
     lea rdi, [rip + rev_pre_l]
     lea rsi, [rip + rev_pre_r]
+    vunpcklps xmm0, xmm6, xmm7
+    vmovq QWORD PTR [rsp + 56], xmm0    /* spill clean dry [L, R] */
+    vaddss xmm6, xmm6, [r13 + r10*4]
+    vaddss xmm7, xmm7, [r13 + MIX_BUF_R_OFFSET + r10*4]
     vmovss [rdi + r8*4], xmm6
     vmovss [rsi + r8*4], xmm7
-    vunpcklps xmm6, xmm6, xmm7
-    vmovq QWORD PTR [rsp + 56], xmm6    /* spill clean dry [L, R] */
 
     /* 2. 24-Tap 3-Zone 3D Scoring-Stage Early Reflections */
     vmovd xmm10, r8d
     vpbroadcastd ymm10, xmm10           /* 8x w */
     vmovdqa ymm11, [rip + v_fdn_mask_b] /* 8x 4095 (PRE_MASK == FDN_B_MASK) */
-    lea rcx, [rip + er_tbl]             /* +0=dl, +96=dr, +192=gs, +288=gc */
+    lea rcx, [rip + er_tbl]             /* +192=gs, +288=gc */
+    lea rax, [rip + er_d]               /* +0=dl, +96=dr (room-scaled) */
     xor edx, edx                        /* zone byte offset: 0, 32, 64 */
     xor r9d, r9d                        /* scratch byte offset: 0, 8, 16 */
 .Ler_z:
-    vpsubd ymm0, ymm10, [rcx + rdx]
+    vpsubd ymm0, ymm10, [rax + rdx]
     vpand ymm0, ymm0, ymm11
     vpcmpeqd ymm2, ymm2, ymm2
     vgatherdps ymm3, [rdi + ymm0*4], ymm2   /* sL[0..7] */
-    vpsubd ymm1, ymm10, [rcx + rdx + 96]
+    vpsubd ymm1, ymm10, [rax + rdx + 96]
     vpand ymm1, ymm1, ymm11
     vpcmpeqd ymm2, ymm2, ymm2
     vgatherdps ymm4, [rsi + ymm1*4], ymm2   /* sR[0..7] */
@@ -2694,8 +2764,8 @@ fx_render_reverb_stage2:
     vunpcklps xmm8, xmm1, xmm2          /* [er_u_L, er_u_R] */
     vbroadcastss xmm1, [r15 + FP_REV_MIX]
     vmulps xmm10, xmm8, xmm1            /* er_u * rev_mix */
-    vbroadcastss xmm2, [rip + rev_fc_040]
-    vmulps xmm8, xmm10, xmm2            /* er_out = 0.40 * er_u * rev_mix */
+    vbroadcastss xmm2, [rip + rev_fc_060]
+    vmulps xmm8, xmm10, xmm2            /* er_out = 0.60 * er_u * rev_mix */
     vmovq QWORD PTR [rsp + 32], xmm8    /* spill er_out [L, R] */
 
     /* 3. Pre-Delay + ER->FDN Crossfade + Native 48k Shimmer Send -> 85 Hz Input HPF */
@@ -2837,7 +2907,7 @@ fx_render_reverb_stage2:
     vunpcklps xmm1, xmm2, xmm3          /* [late_raw_L, late_raw_R] */
 
     /* 9. Auto-Sleep Peak Tracker + Stage 2 Merge (NO SF_GDCH dry multiply!) */
-    /* out = dry + w48 + 0.11*sh48 + er_out + 0.85*late_raw */
+    /* out = dry + w48 + 0.11*sh48 + er_out + late_g*late_raw */
     vmovq xmm2, QWORD PTR [rsp + 32]    /* er_out [L, R] */
     vmovq xmm3, QWORD PTR [rsp + 48]    /* running [pkL, pkR] */
     vandps xmm4, xmm1, [rip + v_abs_mask]
@@ -2846,8 +2916,8 @@ fx_render_reverb_stage2:
     vmaxps xmm3, xmm3, xmm4
     vmovq QWORD PTR [rsp + 48], xmm3
 
-    vbroadcastss xmm3, [rip + rev_fc_085]
-    vfmadd231ps xmm2, xmm1, xmm3        /* rev_out = er_out + 0.85*late_raw */
+    vbroadcastss xmm3, [rip + rev_late_g]
+    vfmadd231ps xmm2, xmm1, xmm3        /* rev_out = er_out + late_g*late_raw */
 
     vmovq xmm0, QWORD PTR [rsp + 56]    /* clean dry [L, R] */
     vmovss xmm3, [r13 + r10*4]          /* w48_L (ch_delta + dly_wet) */

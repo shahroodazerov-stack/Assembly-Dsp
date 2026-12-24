@@ -202,15 +202,18 @@ mix_buf (<= 96 frames × stereo float32 @ 48 kHz)
    │
    ├── Stage 1.5: Native 48 kHz True-Stereo 4-Grain WSOLA Velvet Shimmer
    │     └─ 240 Hz BW2 HPF → 6-pole Chebyshev-II 8.2 kHz pre-AA → Niemitalo Opt-6p5o-2x
-   │        (SHIM_GRAIN=3584, +12 st octave & feel-aware +7 st fifth) → 4-stage velvet AP → 11.5 kHz LP
+   │        (SHIM_GRAIN=3584, +12 st octave scaled per texture [20..100%], +7 st fifth on synthetic textures only) → 4-stage velvet AP → 11.5 kHz LP
    │
    ├── Stage 2: 48 kHz Scoring-Stage ER + Diffuser + 16-Line Split-Bank Prime FDN
-   │     ├─ 24-tap 3-zone AIR Lyndhurst / Abbey Road ER (6.52..74.40 ms; 9.5/5.2/2.6 kHz LP;
+   │     ├─ Per-cue room (`fx_rev_set_room`): T60 × texture scale (75% piano .. 180% organ),
+   │     │  size = clamp(T60 / 2.8 s, 0.5, 1) scales all ER and FDN lengths; fixed until the next cue
+   │     ├─ Input = dry + chorus + tape echo, so repeats sit in the same room as the note
+   │     ├─ 24-tap 3-zone AIR Lyndhurst / Abbey Road ER (6.52..74.40 ms at full size; 9.5/5.2/2.6 kHz LP;
    │     │  LR4 280 Hz ER Side monoizer) + shared 12–38 ms pre-delay
    │     ├─ 85 Hz HPF + 4-stage mod-gain cross-coupled stereo diffuser
    │     └─ 16-line split-bank prime FDN (Bank A [1181..2003], Bank B [2153..4019], 192 KiB),
    │        Hermite4 sine mod, paraunitary velvet scattering ([19..241]), 3-band proportional
-   │        TPT shelving (290 Hz / 9.2 kHz + 14.5 Hz DC), LR4 275 Hz Late Side HPF + 330 Hz Mid shelf
+   │        TPT shelving (290 Hz / 6.5 kHz + 14.5 Hz DC), LR4 275 Hz Late Side HPF + 330 Hz Mid shelf
    │
    ▼ Stages 3–4: 48 kHz Abbey Road / Sterling Mastering Console & Noise-Shaped Output
    NaN/Inf (±8.0) guard → 25 Hz BW2 sub HPF → M/S (LR4 185 Hz bass rescue + 2.8 kHz Side air)
