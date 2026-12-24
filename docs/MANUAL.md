@@ -146,7 +146,7 @@ celluloid86 --render FILE.wav [--preset N | --category C --track T]
             [--note N | --notes LIST] [--voicing V] [--macros M1..M8]
             [--strum-ms MS] [--velocity V] [--duration SEC] [--gate-ms MS]
 celluloid86 --render FILE.wav --midi SONG.mid [--preset N | --category C --track T]
-            [--voicing V] [--macros M1..M8]
+            [--parts auto|LIST] [--voicing V] [--macros M1..M8]
 celluloid86 --bench [--preset N] [--seconds S]
 celluloid86 --version | --help
 ```
@@ -251,11 +251,34 @@ sound.
   (CC1, Motion). Channels keep separate notes and pedals.
 - Pitch bend moves every sounding note, so a bend is ignored while another
   channel holds notes.
-- All tracks use the one cue, with at most 16 voices sounding at once. Channel 10
-  (drums) is skipped, and instrument changes in the file are ignored.
+- Without `--parts`, all tracks use the one cue, with at most 16 voices sounding at
+  once. Channel 10 (drums) is always skipped.
 - The file ends after the last note and its reverb have faded.
 - `--note`, `--notes`, `--duration`, `--gate-ms`, `--strum-ms` and `--velocity`
   do not apply. Unreadable files, or a silence over 10 minutes, exit with status 2.
+
+#### `--parts auto|LIST`: a full ensemble
+
+Gives every channel of the song its own cue and mixes them:
+
+```bash
+./build/celluloid86 --render score.wav --midi score.mid --preset 741 --parts auto
+# Channel 1: 0736 Late Pendulum
+# Channel 2: 0737 Forgotten Nocturne
+./build/celluloid86 --render score.wav --midi score.mid --preset 741 --parts auto,2937
+```
+
+- `auto` picks the texture that fits the General MIDI instrument at the channel's
+  first note (piano, strings, brass, bass and so on). The feel and scene come from
+  `--preset`, so the parts belong together. The chosen cues are printed.
+- A list names cues for the channels that play notes, in rising channel order.
+  `auto`, an empty entry or a missing one is chosen automatically.
+- Each part has its own 16 voices, room and pitch bend, and follows the song's
+  channel volume (CC7), expression (CC11) and pan (CC10). These three have no
+  effect without `--parts`.
+- The whole mix is turned down only if its peak would pass -1 dBFS.
+- Songs over two hours are refused in this mode, because the mix is kept in memory
+  (about 23 MB per minute).
 
 ### `--shot FILE.bmp`
 

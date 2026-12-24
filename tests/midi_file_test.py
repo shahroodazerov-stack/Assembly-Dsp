@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""--render OUT.wav --midi SONG.mid: timing, tempo changes, tracks, pedal, drums, bad files."""
+"""--render OUT.wav --midi SONG.mid: timing, tempo changes, tracks, pedal, drums, ensembles, bad files."""
 import array, math, os, random, struct, subprocess, sys, tempfile
 
 BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "build/celluloid86")
+PACKED = BIN                                    # unpacks for seconds at every start, so most checks use the raw build
+BIN = BIN + ".raw" if os.path.exists(BIN + ".raw") else BIN
 fails = 0
 
 
@@ -89,11 +91,40 @@ check("channel 10 drums are skipped", rc == 0 and max(map(abs, x)) < 5)
 rc, x = render(ped + b"JUNK\0\0\0\2hi", "--voicing", "2")
 check("song ends in silence", rc == 0 and max(map(abs, x[-4800:])) < 5, f"{len(x) / 48000:.1f} s")
 
+# Ensemble: piano + panned strings + drums, one pass per channel.
+prog = lambda p, ch: (0, (0xC0 | ch, p))
+cc = lambda c, v, ch: (0, (0xB0 | ch, c, v))
+
+
+def stereo(data, *opts):
+    open("s.mid", "wb").write(data)
+    r = subprocess.run([BIN, "--render", "e.wav", "--midi", "s.mid", *opts], capture_output=True, text=True, timeout=50)
+    d = array.array("h", open("e.wav", "rb").read()[44:]) if r.returncode == 0 else array.array("h")
+    return r, d[::2], d[1::2]
+
+
+duo = lambda pan=0, vol=100: smf(track(prog(0, 0), (0, on(60)), (1920, off(60))),
+                                 track(prog(48, 1), cc(10, pan, 1), cc(7, vol, 1), (0, on(67, 100, 1)), (1920, off(67, 1))),
+                                 track((0, on(38, 120, 9)), (9, off(38, 9))))
+r, l, rt = stereo(duo(), "--parts", "auto", "--preset", "741")
+check("instruments pick the sounds", [v.split()[1:3] for v in r.stdout.splitlines()[:2]] == [["1:", "0736"], ["2:", "0737"]], r.stdout.split("\n")[:2])
+check("hard left pan", level(l, 67, 1) > 20 * level(rt, 67, 1) and level(rt, 60, 0.2) > 100)
+_, quiet, _ = stereo(duo(vol=50), "--parts", "auto", "--preset", "741")
+ratio = level(quiet, 67, 1) / level(quiet, 60, 0.3) / (level(l, 67, 1) / level(l, 60, 0.3))
+check("channel volume 50 is a quarter of 100", 0.2 < ratio < 0.3, f"{ratio:.2f}")
+r, l, rt = stereo(duo(64), "--parts", ",10", "--preset", "741")
+check("listed cue replaces one part", "Channel 1: 0736" in r.stdout and "Channel 2: 0010" in r.stdout)
+big = smf(*[track((0, on(48 + n, 127, c)), (960, off(48 + n, c))) for c in range(8) for n in (0, 7, 12)])
+r, l, rt = stereo(big, "--parts", "7,7,7,7,7,7,7,7")
+check("a loud tutti does not clip", 20000 < max(map(abs, l + rt)) <= 29001, max(map(abs, l + rt)))
+check("bad part lists are refused", all(stereo(duo(), "--parts", p)[0].returncode == 2 for p in ("4096", "piano", "1;2")))
+
 open("keep.wav", "w").write("keep")
 for name, data in [("empty", b""), ("not MIDI", b"RIFF" + bytes(60)), ("no tracks", smf()), ("zero division", smf(track(), div=0))]:
     open("s.mid", "wb").write(data)
     r = subprocess.run([BIN, "--render", "keep.wav", "--midi", "s.mid"], capture_output=True, timeout=20)
     check(f"{name}: refused, output untouched", r.returncode == 2 and open("keep.wav").read() == "keep")
+check("--parts needs --midi", subprocess.run([BIN, "--render", "o.wav", "--parts", "auto"], capture_output=True, timeout=50).returncode == 2)
 check("--midi needs --render", subprocess.run([BIN, "--midi", "s.mid"], capture_output=True, timeout=20).returncode == 2)
 
 gap = smf(track((0, on(60)), (0xFFFFFFF, off(60))))
@@ -102,11 +133,20 @@ check("absurd gap is refused quickly", render(gap)[0] == 2)
 # Damaged songs must not crash. The fine time base keeps them short.
 rng, bad = random.Random(1), 0
 good = smf(track(*[(0, on(60 + i, 90, i % 16)) for i in range(20)], (0, b"\xf0\x03abc"), (0, tempo(400000))), track((0, on(40)), (9, off(40))), div=0x7FFF)
-for _ in range(12):
+for i in range(48):
     d = bytearray(good[:rng.randrange(30, len(good))] if rng.random() < 0.5 else good)
     for _ in range(3):
         d[rng.randrange(22, len(d))] = rng.choice([0, 1, 0x40, 0x7F, 0xF7, 0xFF])
-    bad += render(bytes(d))[0] not in (0, 2)
-check("damaged songs never crash", bad == 0, f"{bad} of 12")
+    bad += render(bytes(d), *((), ("--parts", "auto"))[i % 2])[0] not in (0, 2)
+check("damaged songs never crash", bad == 0, f"{bad} of 48")
+
+# The packed binary must give the same bytes.
+open("s.mid", "wb").write(duo())
+same = 0
+for opts in ((), ("--parts", "auto")):
+    for b, out in ((BIN, "raw.wav"), (PACKED, "packed.wav")):
+        subprocess.run([b, "--render", out, "--midi", "s.mid", *opts], check=True, stdout=subprocess.DEVNULL, timeout=50)
+    same += open("raw.wav", "rb").read() == open("packed.wav", "rb").read()
+check("packed and raw builds render the same", same == 2)
 print(f"SUMMARY  midi file: FAIL={fails}")
 sys.exit(bool(fails))
