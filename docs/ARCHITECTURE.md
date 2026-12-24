@@ -199,7 +199,8 @@ denormal stalls.
   Chords and pedalled notes keep full attacks.
   **Speaking time:** low organ pipes, horns and voices speak more slowly than high ones. Around C4, brass
   and choir reach level in about 150 ms dry, as real players do; cues with an attack
-  slower than 0.3–0.9 s fade out of this and keep their swell. The three horns start
+  slower than 0.3–0.9 s fade out of this and keep their swell. Low brass speaks at most 1.4 times slower
+  than the cue's attack, so no key seems silent. The three horns start
   almost in phase, so the section is at level from the start.
 - **Throughput:** **`47.6–63.1× realtime`** single-voice packed (`54.0–62.9× RT`
   raw; `--bench --seconds 4`; 120 s sustained `p2937: 62.01× RT` packed), and

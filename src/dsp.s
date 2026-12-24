@@ -720,6 +720,7 @@ ch_spk_k:     .float 2.7
 ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than the cue's attack */
 fe_spk_slow:  .float 0.9
 fe_spk_slow_k: .float 1.6666667
+p1_br_spk_hi: .float 10.0       /* low brass speaks at most ~1.4x slower than the cue's attack: more reads as a silent key */
 p1_br_spk_lo: .float -18.0      /* treble brass speaks at most ~2x faster than the cue's attack */
 p1_br_steep: .float 0.0015    /* brass steepening lost per semitone above C2 */
 p1_rad_kt:   .long 0x3CA3D70A  /* deeper roll-off per semitone below C4 */
@@ -2058,16 +2059,16 @@ dsp_fe_note_on:
     vmovaps xmm4, xmm1 ; mov ecx, 60 ; sub ecx, r12d ; vcvtsi2ss xmm0, xmm0, ecx
     cmp eax, 9 ; je .Lno_spk_org ; cmp eax, 6 ; je .Lno_spk_ch
     vsubss xmm0, xmm0, [rip + fe_6] ; vmulss xmm0, xmm0, [rip + fc_1_5]      /* real horns and trumpets reach level in ~150 ms at C4 */
-    vmaxss xmm0, xmm0, [rip + p1_br_spk_lo]
+    vmaxss xmm0, xmm0, [rip + p1_br_spk_lo] ; vminss xmm0, xmm0, [rip + p1_br_spk_hi]
     jmp .Lno_spk_slow
 .Lno_spk_ch:                                /* real singers: ~400 ms at C3, ~170 ms at C4 */
     vsubss xmm0, xmm0, [rip + ch_spk_c3] ; vmulss xmm0, xmm0, [rip + ch_spk_k]
     vmaxss xmm0, xmm0, [rip + ch_spk_lo] ; vminss xmm0, xmm0, [rdi - 124]
-.Lno_spk_slow:                              /* cues with a slow attack (0.3-0.9 s and up) keep their swell */
+.Lno_spk_slow:                              /* cues with a slow attack (0.3-0.9 s and up) keep their swell, high or low */
     vmovss xmm2, [rip + fe_spk_slow] ; vsubss xmm2, xmm2, [rbx + PO_ATT_TAU]
     vmulss xmm2, xmm2, [rip + fe_spk_slow_k]
     vminss xmm2, xmm2, [rdi - 128] ; vmaxss xmm2, xmm2, [rdi - 124]
-    vminss xmm3, xmm0, [rdi - 124] ; vsubss xmm0, xmm0, xmm3 ; vfmadd231ss xmm0, xmm3, xmm2
+    vmulss xmm0, xmm0, xmm2
     jmp .Lno_spk_x
 .Lno_spk_org:
     vmulss xmm4, xmm4, [rip + fe_spk_org]
