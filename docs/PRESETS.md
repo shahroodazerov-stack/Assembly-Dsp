@@ -78,6 +78,10 @@ and plucked sounds have zero sustain, so a held note dies away; releases stop
 with the damper, bow or breath and the room carries the tail; chorus, echo,
 shimmer and pitch drift start near zero, so only the feel adds them, within caps.
 
+`CUE_VOICES` in `tools/gen_presets.py` then makes a cue play its own texture
+phrase: "pizzicato-like strings" are short plucks, "humming" choirs are closed
+and small, chapel organs lose their upperwork, walking basses are fingered notes.
+
 The feel shifts each archetype across cutoff, resonance, drive, envelope,
 detune, chorus, LFO, filter-env, and FX space: AWE/HOPE/MIRTH/TRIUMPH lift air
 and openness; DREAD/GRIEF/MYSTERY/SOLITUDE soften upper cutoffs while keeping
