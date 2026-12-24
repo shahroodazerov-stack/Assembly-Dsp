@@ -115,7 +115,7 @@ ASM↔Python parity verified with `--check`):
 | 19 | `PR_RELEASE` | 1 | 0..255 → 20 ms..10 s (exact `r32` exp, harmonic damper, `-90 dBFS` ramp-to-0) |
 | 20 | `PR_LFO_RATE` | 1 | 0..255 → 0.05..20 Hz (with per-voice rate jitter) |
 | 21 | `PR_LFO_DEPTH` | 1 | Modulation depth (delayed-onset vibrato envelope) |
-| 22 | `PR_LFO_SHAPE` | 1 | 0 sine, 1 triangle, 2 saw, 3 square, 4 S&H (per-archetype safe nibble table) |
+| 22 | `PR_LFO_SHAPE` | 1 | 0 sine, 1 triangle, 2 saw, 3 square, 4 S&H; 3 on texture 1 is tremolo bowing and on texture 9 an organ tremulant (per-archetype safe nibble table) |
 | 23 | `PR_GLIDE` | 1 | Micro-drift scale (`0.5×..2.0×` 2-pole orthogonal Brownian pitch/filter/amp drift) |
 | 24 | `PR_REVERB` | 1 | FDN reverb mix (`0..0.72`) and T60 (`0.60..8.50 s`, then × the texture's room scale, `75%` piano .. `180%` organ) |
 | 25 | `PR_DELAY` | 1 | True stereo ping-pong tape delay mix & feedback |

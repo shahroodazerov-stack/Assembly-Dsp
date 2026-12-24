@@ -37,7 +37,7 @@
 .equ PR_RELEASE,        19   /* u8: 0..255 20 ms..10 s                              */
 .equ PR_LFO_RATE,       20   /* u8: 0..255 0.05..20 Hz                              */
 .equ PR_LFO_DEPTH,      21   /* u8: 0..255 vibrato/filter/tremolo depth             */
-.equ PR_LFO_SHAPE,      22   /* u8: 0=sine 1=tri 2=saw 3=square 4=S&H               */
+.equ PR_LFO_SHAPE,      22   /* u8: 0=sine 1=tri 2=saw 3=square 4=S&H; 3 on texture 1 = tremolo bowing, on 9 = tremulant */
 .equ PR_GLIDE,          23   /* u8: 0..255 analog pitch drift amount                */
 .equ PR_REVERB,         24   /* u8: 0..255 reverb mix                               */
 .equ PR_DELAY,          25   /* u8: 0..255 delay mix                                */

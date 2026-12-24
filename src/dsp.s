@@ -1380,6 +1380,7 @@ dsp_rng:        .zero 4
 dsp_bend_tgt:   .zero 4      /* pitch ratio - 1, so zeroed memory means no bend */
 dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
+dsp_trem_ph:    .zero 4
 .balign 8
 vq_ptr:         .zero 4 * 8     /* voices waiting to nest into the current ladder batch */
 lad_ctx:        .zero 4 * 32    /* {VR_OS buffer, fe_blk, voice + V_BIAS, pad} per pending ladder */
@@ -2211,6 +2212,18 @@ dsp_fe_block_env:
 
     /* --- B. 6 kHz LFO vector FEB_LFO_ARR[0..n8-1] + 6 ms analog RC slew --- */
     mov ecx, [rbx + PO_LFO_SHAPE]
+    cmp ecx, 3
+    jne .Lbe_ntrem
+    mov eax, [rsp + 68]
+    cmp eax, 1
+    je .Lbe_trem                            /* tremolo strings */
+    cmp eax, 9
+    jne .Lbe_ntrem
+    mov eax, [rip + dsp_trem_ph] ; mov [r15 + V_LFO_PH], eax   /* organ tremulant: one unit shakes every pipe together */
+    vmovss xmm0, [rbx + PO_LFO_INC] ; vmulss xmm0, xmm0, [rdi - 28] ; vmovss [rsp + 60], xmm0
+.Lbe_trem:
+    xor ecx, ecx                            /* the filter follows as a sine, never as a square */
+.Lbe_ntrem:
     cmp ecx, 4
     je .Lbe_lfo_sh
 
@@ -4467,6 +4480,8 @@ dsp_phys1_osc_subblock:
 .equ STS_PSTEP,     -60
 .equ STS_DT0,       -56
 .equ STS_LFO4,      224             /* 32 B: [s0, c0, s1, c1, 0,0,0,0] */
+.equ STS_TG,        256             /* 32 B: tremolo gain per desk */
+.equ STS_TGS,       288             /* 32 B: its step per sub-block */
 
 .Losc_str:
     mov     rax, rsp ; and rsp, -32 ; sub rsp, 512 ; lea r14, [rsp + 128] ; mov [r14 + STS_OLDRSP], rax
@@ -4594,6 +4609,20 @@ dsp_phys1_osc_subblock:
     /* vib_amt = ctx->vib_eff * PO_VIB -> xmm14 */
     vmovss  xmm14, [rdx + P1C_VIB_EFF] ; vmulss xmm14, xmm14, [rbx + PO_VIB]
 
+    /* Tremolo bowing (PR_LFO_SHAPE 3): one stroke per LFO cycle instead of vibrato.
+       Gain dips and rosin rises at every bow change; desks start apart and wander. */
+    vmovaps ymm0, [rip + v_one] ; vxorps ymm1, ymm1, ymm1
+    cmp     DWORD PTR [rbx + PO_LFO_SHAPE], 3 ; jne .Lstr_ntr
+    vxorps  xmm14, xmm14, xmm14
+    vmovss  xmm0, [r15 + V_LFO_PH] ; call .Lstr_trem ; vmovaps [r14 + STS_TGS], ymm0
+    vmovss  xmm0, [rdx + P1C_LFOPH0] ; call .Lstr_trem
+    vmovaps ymm1, [r14 + STS_TGS] ; vsubps ymm1, ymm1, ymm0
+    vbroadcastss ymm2, [r14 + STS_N8_F] ; vdivps ymm1, ymm1, ymm2
+    vmovss  xmm2, [rbp - 32] ; vaddss xmm3, xmm0, xmm0 ; vsubss xmm2, xmm2, xmm3   /* rosin * (3 - 2*gain) */
+    vmulss  xmm2, xmm2, [r14 + STS_ROS_G] ; vmovss [r14 + STS_ROS_G], xmm2
+.Lstr_ntr:
+    vmovaps [r14 + STS_TG], ymm0 ; vmovaps [r14 + STS_TGS], ymm1
+
     /* Populate 5 desks: rat_cur[5], rat_step[5], desk_gl[5], desk_gr[5] */
     xor     r9d, r9d
 .Lstr_dp:
@@ -4671,6 +4700,8 @@ dsp_phys1_osc_subblock:
     vmovaps [r14 + STS_SLIP8], ymm4
 .Lstr_nh0:
     call    dsp_helm8_v                       /* ymm0 = helm8 (preserves r9, r12..r15, rbx, rbp!) */
+    vmovss  xmm1, [r14 + STS_TG + r9*4] ; vaddss xmm2, xmm1, [r14 + STS_TGS + r9*4] ; vmovss [r14 + STS_TG + r9*4], xmm2
+    vbroadcastss ymm1, xmm1 ; vmulps ymm0, ymm0, ymm1
     vbroadcastss ymm1, [r14 + STS_DGL + r9*4] ; vmovaps ymm2, [r14 + STS_ACCL]
     vfmadd231ps ymm2, ymm0, ymm1 ; vmovaps [r14 + STS_ACCL], ymm2
     vbroadcastss ymm1, [r14 + STS_DGR + r9*4] ; vmovaps ymm2, [r14 + STS_ACCR]
@@ -4740,6 +4771,17 @@ dsp_phys1_osc_subblock:
 .Lstr_done:
     mov     rsp, [r14 + STS_OLDRSP]
     jmp     .Losc_ret1
+
+/* xmm0 = stroke phase -> ymm0 = per-desk gain 1 - D*(1 - |sin(pi*ph_d)|)^2, D = min(1.8*PO_LFO_FLT, 0.85) */
+.Lstr_trem:
+    vmovss  xmm1, [rbp - 128] ; vaddss xmm1, xmm1, [r15 + V_DRIFT2] ; vmulss xmm1, xmm1, [rbp - 108]
+    vbroadcastss ymm0, xmm0 ; vbroadcastss ymm1, xmm1
+    vfmadd231ps ymm0, ymm1, [rip + p1_str_ph_off] ; vmulps ymm0, ymm0, [rip + v_half]
+    call    dsp_sin8
+    vandps  ymm0, ymm0, [rip + v_abs_mask] ; vmovaps ymm1, [rip + v_one] ; vsubps ymm0, ymm1, ymm0
+    vmovss  xmm2, [rbx + PO_LFO_FLT] ; vmulss xmm2, xmm2, [rip + fc_1_8] ; vminss xmm2, xmm2, [rbp - 36] ; vbroadcastss ymm2, xmm2
+    vmulps  ymm0, ymm0, ymm0 ; vfnmadd213ps ymm0, ymm2, ymm1
+    ret
 
 /* ================================================================== */
 /* 4C. Orchestral Brass Swell (tex 5) 3-Horn Fay-Poisson Burgers      */
@@ -5859,6 +5901,11 @@ dsp_phys2_block_prep:
     vroundss xmm2, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm2
     vmovss [r15 + V_ORG_BEL_PH], xmm1
     vbroadcastss ymm0, xmm1 ; call dsp_sin8 /* xmm0 = bel_tgt */
+    /* Tremulant (PR_LFO_SHAPE 3): the wind shakes at the LFO rate, up to (1 + 15*PO_LFO_FLT) times the bellows sway */
+    cmp DWORD PTR [rbx + PO_LFO_SHAPE], 3 ; jne .Lbp_ntr
+    vmovss xmm0, [rbx + PO_LFO_FLT] ; vmulss xmm0, xmm0, [rip + fe_15] ; vaddss xmm0, xmm0, [rbp - 128]
+    vmulss xmm0, xmm0, [r14 + VR_LFO]
+.Lbp_ntr:
     vmovss xmm1, [r15 + V_ORG_BEL_PREV] ; vmovss [r15 + V_ORG_BEL_PREV], xmm0
     /* Bellows pitch (+/-0.45c) & AM (+/-2.2%) */
     vmovss xmm2, [rbp - 128] ; vfmadd231ss xmm2, xmm0, [rip + p2_fc_00026] ; vmovss [r14 + VR_P2_PIT_MUL], xmm2
@@ -7454,6 +7501,8 @@ dsp_render_block:
 .Lrb_vn: add rbx, V_SIZE ; dec DWORD PTR [rsp + 4] ; jnz .Lrb_vl
     mov eax, ebp ; shr eax, 3 ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_bend_cur]
     vfmadd231ss xmm1, xmm0, [rip + dsp_bend_step] ; vmovss [rip + dsp_bend_cur], xmm1
+    vcvtsi2ss xmm0, xmm0, ebp ; vmovss xmm1, [rip + dsp_trem_ph] ; vfmadd231ss xmm1, xmm0, [rip + p_base + PO_BIAS + PO_LFO_INC]
+    vroundss xmm0, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm0 ; vmovss [rip + dsp_trem_ph], xmm1
     call .Lrb_flush
 
     vmovq xmm0, QWORD PTR [rip + dsp_steal_lr]
