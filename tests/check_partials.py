@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Low piano/harp notes must keep audible upper partials (up to 32 are synthesized)
+"""Low piano/harp notes must keep audible upper partials (up to 56 are synthesized)
 and every partial must decay."""
 import math, os, subprocess, sys, tempfile, wave
 from array import array
