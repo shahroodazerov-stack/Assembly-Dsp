@@ -252,6 +252,14 @@ else
 fi
 sed 's/^/      /' "$OUT/partials.txt"
 
+# No note of any instrument and feel may drop out or jump out against its neighbours.
+if python3 tests/note_levels.py build/celluloid86.raw >"$OUT/levels.txt" 2>&1; then
+    pass "even note levels across the keyboard"
+else
+    fail "even note levels across the keyboard"
+fi
+sed 's/^/      /' "$OUT/levels.txt"
+
 # Rendering must be deterministic: two identical invocations -> identical bytes.
 if "$BIN" --render "$OUT/determinism_a.wav" --preset 741 --note 55 --duration 2.0 >"$OUT/det_a.log" 2>&1 \
    && "$BIN" --render "$OUT/determinism_b.wav" --preset 741 --note 55 --duration 2.0 >"$OUT/det_b.log" 2>&1 \
