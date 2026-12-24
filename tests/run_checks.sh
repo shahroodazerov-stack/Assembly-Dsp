@@ -277,6 +277,7 @@ fi
 # ---------------------------------------------------------------------------
 section "voice filter analog behavior (tests/filter_check.c)"
 if objcopy --globalize-symbol=dsp_fe_filter_nl_block --globalize-symbol=dsp_fe_apply_params_filt_drv \
+        --globalize-symbol=lad_ctx --globalize-symbol=lad_n \
         build/dsp.o "$OUT/dsp.o" 2>"$OUT/filter.txt" \
    && gcc -O2 -no-pie -Wl,--unresolved-symbols=ignore-all -o "$OUT/filter_check" \
         tests/filter_check.c "$OUT/dsp.o" build/fx.o build/io.o -lm 2>>"$OUT/filter.txt" \
