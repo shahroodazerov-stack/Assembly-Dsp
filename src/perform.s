@@ -76,6 +76,7 @@
 .Lenv_home: .asciz "HOME"
 .Lfmt_midi: .asciz "/dev/snd/midiC%uD%u"
 .Lfmt_slot: .asciz "%s/.celluloid86"
+.Lmsg_drums: .asciz "Channel 10: drum kit\n"
 .Lfmt_part: .asciz "Channel %u: %4 %s\n"
 .Lfmt_fav:  .asciz "%s/.celluloid86.fav"
 .Lfmt_take: .asciz "celluloid86-take-%3.wav"
@@ -429,8 +430,10 @@ perf_rec_write:
     mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
 .Lsr_m:
     mov ebx, MF_BLOCK ; cmp r13, rbx ; cmovb rbx, r13 ; sub r13, rbx
-    lea r15, [rip + perf_blk] ; mov rdi, r15 ; mov esi, ebx ; call dsp_render_block
-    mov rdi, r15 ; mov esi, ebx ; cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; je .Lsr_x ; call perf_rec_write ; jmp .Lsr_l
+    lea r15, [rip + perf_blk] ; mov rdi, r15 ; mov esi, ebx
+    bt DWORD PTR [rbp + SG_MASK], 9 ; jc .Lsr_dr ; call dsp_render_block ; jmp .Lsr_o
+.Lsr_dr: call drum_render
+.Lsr_o: mov rdi, r15 ; mov esi, ebx ; cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; je .Lsr_x ; call perf_rec_write ; jmp .Lsr_l
 .Lsr_x: call .Lmix_add ; jmp .Lsr_l
 .Lsr_d: pop r15 ; pop rbx ; ret
 
@@ -490,6 +493,9 @@ perf_rec_write:
     lea rdx, [rbp + SG_VOL] ; cmp r14d, 7 ; je .Lse_mx ; inc rdx ; cmp r14d, 11 ; je .Lse_mx ; inc rdx ; cmp r14d, 10 ; jne .Lse_nmx
 .Lse_mx: mov [rdx], al ; call .Lmix_gain ; jmp .Lse_ok
 .Lse_nmx:
+    mov ecx, r13d ; cmp ecx, 0x99 ; jne .Lse_nd ; test eax, eax ; jz .Lse_ok                             /* drums ring; note ends mean nothing */
+    mov edi, r14d ; mov esi, eax ; call drum_hit ; jmp .Lse_ok
+.Lse_nd: and ecx, 15 ; cmp ecx, 9 ; je .Lse_ok
     /* The engine bends all voices at once: ignore a bend while another channel holds notes (centring always counts) */
     mov ecx, r13d ; and ecx, 0xF0 ; cmp ecx, 0xE0 ; jne .Lse_two ; mov ecx, eax ; shl ecx, 7 ; add ecx, r14d ; cmp ecx, 8192 ; je .Lse_two
     mov ecx, r13d ; and ecx, 15 ; shl ecx, 8 ; lea rdx, [rip + perf_kn + PF_MIDI*2] ; add rdx, rcx
@@ -555,7 +561,7 @@ perf_rec_write:
 .Lsg_tl:
     mov r13d, MF_BLOCK ; call .Lsong_render ; cmp DWORD PTR [rip + perf_rec_on], 0 ; je .Lsp_x
     add r14d, MF_BLOCK ; lea rdi, [rip + perf_blk] ; xor eax, eax ; mov ecx, MF_BLOCK ; repe scasd ; je .Lsg_q ; xor r14d, r14d
-.Lsg_q: cmp r14d, MF_QUIET ; jae .Lsp_ok ; call dsp_is_active ; test eax, eax ; jnz .Lsg_tl
+.Lsg_q: cmp r14d, MF_QUIET ; jae .Lsp_ok ; call dsp_is_active ; mov r13d, eax ; call drum_busy ; or eax, r13d ; jnz .Lsg_tl
 .Lsp_ok: clc ; jmp .Lsp_r
 .Lsp_x:  stc
 .Lsp_r:  pop r15 ; pop r14 ; pop r13 ; pop rbx ; ret
@@ -566,7 +572,7 @@ perf_rec_write:
 .Lpick_parts:
     mov rsi, [rbp + SG_PARTS] ; xor ecx, ecx
 .Lpk_c:
-    bt [rbp + SG_USED], ecx ; jnc .Lpk_n
+    bt [rbp + SG_USED], ecx ; jnc .Lpk_n ; cmp ecx, 9 ; je .Lpk_n          /* drums need no cue */
     movzx eax, BYTE PTR [rbp + SG_PROG + rcx] ; lea rdx, [rip + .Lgm_tex] ; movzx edi, BYTE PTR [rdx + rax]
     mov eax, [rbp + SG_CUE] ; and eax, -16 ; or edi, eax
     movzx eax, BYTE PTR [rsi] ; sub eax, '0' ; cmp eax, 9 ; ja .Lpk_a ; xor edi, edi
@@ -589,7 +595,9 @@ perf_render_midi:
     mov r10, rdi ; mov r11d, ecx ; mov rdi, rbp ; xor eax, eax ; mov ecx, SG_SIZE / 8 ; rep stosq ; mov rdi, r10
     lea r12, [rip + perf_ui] ; and r11d, 3 ; mov [r12 + UI_VOICING], r11d ; mov rax, [r8] ; mov [rbp + SG_MACROS], rax
     mov [rbp + SG_OUT], rsi ; mov [rbp + SG_CUE], edx ; mov [rbp + SG_PARTS], r9
-    mov DWORD PTR [rbp + SG_MASK], 0xFDFF                                  /* channel 10 is a drum map, not pitches */
+    mov DWORD PTR [rbp + SG_MASK], 0xFDFF                                  /* channel 10 is a drum map: only an ensemble plays it */
+    test r9, r9 ; jz 1f ; mov DWORD PTR [rbp + SG_MASK], 0xFFFF
+1:
 
     /* Read the whole file (a copy, so writing the WAV over the song cannot fault) */
     xor esi, esi ; mov eax, NR_open ; syscall ; test eax, eax ; js .Lsg_e ; mov ebx, eax
@@ -626,12 +634,15 @@ perf_render_midi:
     mov DWORD PTR [rbp + SG_MODE], SM_MIX ; xor ebx, ebx
 .Lsg_pt:
     bt [rbp + SG_USED], ebx ; jnc .Lsg_pn
+    cmp ebx, 9 ; jne .Lsg_pc
+    lea rdi, [rip + .Lmsg_drums] ; call io_print ; call drum_init ; xor r14d, r14d ; jmp .Lsg_pp
+.Lsg_pc:
     movzx r14d, WORD PTR [rbp + SG_CUES + rbx*2]
     sub rsp, 160 ; lea eax, [rbx + 1] ; mov [rsp], rax ; mov [rsp + 8], r14 ; lea rax, [rsp + 24] ; mov [rsp + 16], rax
     mov edi, r14d ; call preset_get ; mov rdi, rax ; lea rsi, [rsp + 24] ; call preset_build_name
     lea rdi, [rsp + 80] ; lea rsi, [rip + .Lfmt_part] ; mov rdx, rsp ; call io_fmt
     lea rdi, [rsp + 80] ; call io_print ; add rsp, 160
-    xor eax, eax ; bts eax, ebx ; mov [rbp + SG_MASK], eax
+.Lsg_pp: xor eax, eax ; bts eax, ebx ; mov [rbp + SG_MASK], eax
     mov edx, r14d ; call .Lsong_load ; call .Lsong_play ; jc .Lsg_x
 .Lsg_pn: inc ebx ; cmp ebx, 16 ; jb .Lsg_pt
 

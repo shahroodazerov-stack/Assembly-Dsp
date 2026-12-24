@@ -87,7 +87,7 @@ check("pitch bend plays C two semitones higher", level(x, 62, 1) > 4 * level(x, 
 x = render(smf(track((0, on(60)), (1920, off(60))), track((0, on(72, 60, 1)), (9, (0xE1, 127, 127)), (1911, off(72, 1)))), "--preset", "1")[1]
 check("one track's bend does not detune another", level(x, 60, 1) > 4 * level(x, 62, 1))
 rc, x = render(smf(track((0, on(38, 120, 9)), (480, off(38, 9)))))
-check("channel 10 drums are skipped", rc == 0 and max(map(abs, x)) < 5)
+check("one-cue renders skip channel 10 drums", rc == 0 and max(map(abs, x)) < 5)
 rc, x = render(ped + b"JUNK\0\0\0\2hi", "--voicing", "2")
 check("song ends in silence", rc == 0 and max(map(abs, x[-4800:])) < 5, f"{len(x) / 48000:.1f} s")
 
@@ -114,6 +114,24 @@ ratio = level(quiet, 67, 1) / level(quiet, 60, 0.3) / (level(l, 67, 1) / level(l
 check("channel volume 50 is a quarter of 100", 0.2 < ratio < 0.3, f"{ratio:.2f}")
 r, l, rt = stereo(duo(64), "--parts", ",10", "--preset", "741")
 check("listed cue replaces one part", "Channel 1: 0736" in r.stdout and "Channel 2: 0010" in r.stdout)
+
+# Drum kit: channel 10 of an ensemble.
+hit = lambda *ev: stereo(smf(track(*[(d, on(n, v, 9)) for d, n, v in ev])), "--parts", "auto")
+rms = lambda x, t, sec=0.05: math.sqrt(sum(v * v for v in x[int(t * 48000):int((t + sec) * 48000)]) / (sec * 48000))
+kit = [hit((0, n, 100)) for n in range(35, 82)]
+check("every GM drum sounds, none clips", all(r.returncode == 0 and 1500 < max(map(abs, l + rt)) <= 29000 for r, l, rt in kit))
+check("drums die away", all(l and max(map(abs, l[-2400:])) < 5 for _, l, _ in kit))
+kick, hat = kit[1][1], kit[7][1]
+check("kick is low, hat is high", level(kick, 33, 0, 0.2) > 20 * level(kick, 96, 0, 0.2) and
+      sum(a * b < 0 for a, b in zip(hat[:2400], hat[1:2401])) > 300)
+_, l, _ = hit((0, 38, 100), (480, 38, 100), (480, 38, 30))
+check("repeated hits differ, soft hits are softer", list(l[:4800]) != list(l[24000:28800]) and rms(l, 0.5) > 4 * rms(l, 1))
+_, ring, _ = kit[11]
+_, choked, _ = hit((0, 46, 100), (240, 42, 20))
+check("closed hat chokes the open one", rms(ring, 0.4) > 5 * rms(choked, 0.4))
+r, l, _ = stereo(smf(track(prog(0, 0), (0, on(60)), (960, off(60))), track((0, on(36, 100, 9))), track(prog(48, 1), (0, on(67, 100, 1)), (960, off(67, 1)))), "--parts", "7,8")
+check("drums take no place in the cue list", [v.split(":")[0] for v in r.stdout.splitlines()[:3]] == ["Channel 1", "Channel 2", "Channel 10"] and "0008" in r.stdout, r.stdout.split("\n")[:3])
+
 big = smf(*[track((0, on(48 + n, 127, c)), (960, off(48 + n, c))) for c in range(8) for n in (0, 7, 12)])
 r, l, rt = stereo(big, "--parts", "7,7,7,7,7,7,7,7")
 check("a loud tutti does not clip", 20000 < max(map(abs, l + rt)) <= 29001, max(map(abs, l + rt)))

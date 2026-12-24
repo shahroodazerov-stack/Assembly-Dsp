@@ -319,7 +319,7 @@ See [docs/MANUAL.md](docs/MANUAL.md) for display and audio troubleshooting.
 ./build/celluloid86 --render chord.wav --preset 4095 --notes 48,55,60,64 --duration 8
 ./build/celluloid86 --render strum.wav --preset 0 --notes 60,64,67 --strum-ms 90
 ./build/celluloid86 --render score.wav --midi score.mid --preset 741   # a whole MIDI song
-./build/celluloid86 --render score.wav --midi score.mid --preset 741 --parts auto   # each instrument gets its own sound
+./build/celluloid86 --render score.wav --midi score.mid --preset 741 --parts auto   # each instrument gets its own sound, with a drum kit
 ./build/celluloid86 --shot cover.bmp --preset 2937 --playing --audio-live --voicing 2 --note 57 --octave 3
 ./build/celluloid86 --bench --preset 173 --seconds 4
 ```
@@ -365,6 +365,7 @@ src/audio.s        live PCM pipe backend (aplay) with CLOEXEC handshake (Chunk 0
 src/ui.s           1280×800 studio console renderer + input dispatcher (Chunk 1, lazy)
 src/font.s         compact vector stroke typography (59 glyphs, 408 B) (Chunk 1, lazy)
 src/perform.s      live notes, sustain, MIDI input, WAV takes, sound slots (Chunk 1, lazy)
+src/drums.s        General MIDI drum kit for song renders (Chunk 1, lazy)
 src/x11.s          X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
 include/celluloid.inc  the single shared ABI contract

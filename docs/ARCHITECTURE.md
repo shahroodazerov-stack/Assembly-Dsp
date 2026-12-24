@@ -19,6 +19,7 @@ src/audio.s        live audio pipe backend (aplay) with CLOEXEC exec handshake (
 src/ui.s           1280×800 studio console renderer + unified input dispatcher (Chunk 1, lazy)
 src/font.s         compact vector stroke typography (59 glyphs, 408 B) (Chunk 1, lazy)
 src/perform.s      live notes, sustain, raw MIDI input, WAV takes, sound slots (Chunk 1, lazy)
+src/drums.s        General MIDI drum kit: modal skins, plates and bars + noise + room (Chunk 1, lazy)
 src/x11.s          raw X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
 include/celluloid.inc  the single shared ABI contract

@@ -256,7 +256,7 @@ sound.
 - Pitch bend moves every sounding note, so a bend is ignored while another
   channel holds notes.
 - Without `--parts`, all tracks use the one cue, with at most 16 voices sounding at
-  once. Channel 10 (drums) is always skipped.
+  once. Channel 10 (drums) is skipped.
 - The file ends after the last note and its reverb have faded.
 - `--note`, `--notes`, `--duration`, `--gate-ms`, `--strum-ms` and `--velocity`
   do not apply. Unreadable files, or a silence over 10 minutes, exit with status 2.
@@ -277,6 +277,10 @@ Gives every channel of the song its own cue and mixes them:
   `--preset`, so the parts belong together. The chosen cues are printed.
 - A list names cues for the channels that play notes, in rising channel order.
   `auto`, an empty entry or a missing one is chosen automatically.
+- Channel 10 plays a drum kit with all 47 General MIDI drums (notes 35 to 81):
+  kicks, snares, toms, hats, cymbals and hand percussion. Harder hits are brighter,
+  repeated hits vary, and a closed or pedal hat silences the open one. The kit has
+  its own small room, needs no cue, and is not counted in the list.
 - Each part has its own 16 voices, room and pitch bend, and follows the song's
   channel volume (CC7), expression (CC11) and pan (CC10). These three have no
   effect without `--parts`.
