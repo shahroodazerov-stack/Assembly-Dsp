@@ -120,7 +120,7 @@ denormal stalls.
     detune locking fundamentals across all 5 octaves (`max |cents| = 5.36 c`,
     median `1.25 c`).
   - **Dedicated physical & acoustic modeling across all 16 textures:**
-    - *Felt Piano (`tex 0`) & Concert Harp (`tex 7`)*: 24-partial stereo stiff-wire
+    - *Felt Piano (`tex 0`) & Concert Harp (`tex 7`)*: 32-partial stereo stiff-wire
       Fletcher dispersion (`B`), Weinreich 2-stage trichord unison beating,
       velocity-nonlinear felt hammer (`tex 0`) and pluck-point comb (`tex 7`) with
       high-velocity upper-partial sheen, coupled keybed resonance, click-free

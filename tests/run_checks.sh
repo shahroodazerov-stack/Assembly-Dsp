@@ -226,6 +226,14 @@ else
     sed -n '1,30p' "$OUT/qlab_selftest.txt" | sed 's/^/      /'
 fi
 
+# Low piano/harp notes keep their upper partials.
+if python3 tests/check_partials.py "$BIN" >"$OUT/partials.txt" 2>&1; then
+    pass "piano/harp upper partials"
+else
+    fail "piano/harp upper partials"
+fi
+sed 's/^/      /' "$OUT/partials.txt"
+
 # Rendering must be deterministic: two identical invocations -> identical bytes.
 if "$BIN" --render "$OUT/determinism_a.wav" --preset 741 --note 55 --duration 2.0 >"$OUT/det_a.log" 2>&1 \
    && "$BIN" --render "$OUT/determinism_b.wav" --preset 741 --note 55 --duration 2.0 >"$OUT/det_b.log" 2>&1 \
