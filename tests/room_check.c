@@ -1,5 +1,6 @@
 /* Reverb room check: each texture's tail must decay at the T60 it asks for, organ must sit in a
- * much longer room than piano, and echoes must reach the reverb. Run by tests/run_checks.sh. */
+ * much longer room than piano, and echoes must reach the reverb. String, brass and choir
+ * sections must also sound wide with every effect off, and survive mono. Run by tests/run_checks.sh. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,6 +8,8 @@
 void dsp_init(void *preset);
 void *preset_get(int index);
 float fx_render_reverb_stage2(float *mix, const float *w48, const float *sh48, const float *p, int n);
+int dsp_note_on(void *unused, int note, int velocity);
+int dsp_render_block(short *out, int frames);
 extern float fx_p_cur[];
 enum { P_REV = 0, P_T60 = 5, N = 96, BLOCKS = 750 }; /* 1.5 s */
 
@@ -39,6 +42,25 @@ static double tail_t60(int preset, int via_echo)
     return early > 0 && late > 0 ? 60 * 0.6 / (10 * log10(early / late)) : 0;
 }
 
+/* One dry C4: left/right correlation, and the level lost when summed to mono (dB). */
+static double section_corr(int tex, double *mono_loss)
+{
+    static short out[2 * 2 * 48000];
+    unsigned char p[40];
+    double ll = 0, rr = 0, lr = 0;
+    memcpy(p, preset_get(tex), sizeof p);
+    memset(p + 24, 0, 4); /* reverb, delay, chorus, shimmer */
+    dsp_init(p);
+    dsp_note_on(0, 60, 100);
+    for (int b = 0; b < 1000; b++) dsp_render_block(out + b * 2 * N, N);
+    for (int i = 48000; i < 96000; i++) {
+        double l = out[2 * i], r = out[2 * i + 1];
+        ll += l * l; rr += r * r; lr += l * r;
+    }
+    *mono_loss = -10 * log10((ll + rr + 2 * lr) / (2 * (ll + rr)));
+    return lr / sqrt(ll * rr);
+}
+
 int main(void)
 {
     int bad = 0;
@@ -54,5 +76,12 @@ int main(void)
     if (t[9] < 2 * t[0]) { puts("FAIL  organ room is not clearly longer than piano room"); bad++; }
     printf("reverb level: piano %.1f dB, organ %.1f dB\n", dist[0], dist[9]);
     if (dist[9] < dist[0] + 5) { puts("FAIL  organ does not sit clearly further back than piano"); bad++; }
+    static const int section[] = {1, 5, 6}; /* strings, brass, choir */
+    for (int i = 0; i < 3; i++) {
+        double loss, c = section_corr(section[i], &loss);
+        int ok = c < 0.9 && loss < 1.5;
+        printf("%s  section %d  L/R correlation %.2f, mono loss %.1f dB\n", ok ? "PASS" : "FAIL", section[i], c, loss);
+        bad += !ok;
+    }
     return bad != 0;
 }

@@ -131,7 +131,7 @@ denormal stalls.
       Helmholtz (`PolyBLAMP4` + Chebyshev additive) with pitch-normalized `1/n`
       bridge-force sheen & constant-RMS normalization, 6 kHz quadrature vibrato,
       Guettler bow-catch transient + cyclostationary stereo rosin noise, symphonic
-      seating pan (`[0, ±0.52, ±0.88]`), and an 8-lane AVX2 register-adaptive
+      seating pan (`[0, ±0.60, ±0.95]`), and an 8-lane AVX2 register-adaptive
       4-mode wooden body (`A0 / B1- / B1+ / Bridge Hill`).
     - *Orchestral Brass Swell (`tex 5`)*: 3-horn Fay-Poisson Burgers shock-wave
       "Cuivré" wave-steepening core (`+ w2==7` reedy mode), swell-coupled cutoff,

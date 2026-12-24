@@ -1035,7 +1035,18 @@ choir_vowels_5f:
 p1_str_det_ch:   .long 0x00000000, 0xBDE147AE, 0x3DE147AE, 0xBE6147AE, 0x3E6147AE /* 0, +-0.11, +-0.22 */
 p1_str_det_tu:   .long 0x00000000, 0xBE051EB8, 0x3E051EB8, 0xBE8A3D71, 0x3E8A3D71 /* 0, +-0.13, +-0.27 */
 p1_str_beta_m:   .long 0x3F800000, 0x3F70A3D7, 0x3F87AE14, 0x3F6147AE, 0x3F8F5C29 /* 1.00,0.94,1.06,0.88,1.12 */
-p1_str_pan_off:  .long 0x00000000, 0xBF051EB8, 0x3F051EB8, 0xBF6147AE, 0x3F6147AE /* 0, +-0.52, +-0.88 */
+p1_str_pan_off:  .float 0.0, -0.60, 0.60, -0.95, 0.95
+/* Section balance: the leader sits only slightly above the other desks (same total power as a 0.76 leader) */
+p1_str_g_lead:   .float 0.66
+p1_str_g_in:     .float 0.388
+p1_str_g_out:    .float 0.228
+p1_str_g_out_o2: .float 0.25
+p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the bus keeps their bass mono */
+/* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
+p1_br_near:      .float 0.89
+p1_br_far:       .float 0.15
+p1_br_gs_lo:     .float 0.55
+p1_br_gs_hi:     .float 0.75
 p1_str_lag_s:    .long 0x00000000, 0x3C449BA6, 0x3CB43958, 0x3D03126F, 0x3D2C0831 /* 0,12,22,32,42 ms */
 /* Per-desk vibrato as sin/cos parts: ~13 c peak each at lfo_depth 100, desks out of phase, leader widest */
 p1_str_vib_sin:  .float 1.65, -0.14, -0.13, 0.90, -1.50
@@ -4612,9 +4623,9 @@ dsp_phys1_osc_subblock:
     vmovss  xmm1, [rip + p1_str_ros_hp0] ; vfmadd231ss xmm1, xmm0, [rip + p1_str_ros_hpsp] ; vmovss [r14 + STS_ROS_HPA], xmm1
     vmovss  xmm1, [rip + p1_str_ros_lp0] ; vfmadd231ss xmm1, xmm0, [rip + p1_str_ros_lpsp] ; vmovss [r14 + STS_ROS_LPA], xmm1
 
-    /* w_spread = clamp(0.14 + 0.86*max(0, (note-44)/18), 0.14, 1.0) -> xmm11 */
+    /* w_spread = clamp(0.50 + 0.86*max(0, (note-44)/18), 0.50, 1.0) -> xmm11 */
     lea     ecx, [rax - 44] ; vcvtsi2ss xmm1, xmm1, ecx ; vmulss xmm1, xmm1, [rip + p1_inv18]
-    vmaxss  xmm1, xmm1, xmm9 ; vmovss xmm11, [rbp - 80] ; vfmadd231ss xmm11, xmm1, [rbp + 120]
+    vmaxss  xmm1, xmm1, xmm9 ; vmovss xmm11, [rip + p1_str_w_lo] ; vfmadd231ss xmm11, xmm1, [rbp + 120]
     vminss  xmm11, xmm11, xmm10
 
     /* det_scale = min(det_lo, det_hi) -> xmm12 */
@@ -4757,12 +4768,12 @@ dsp_phys1_osc_subblock:
 .Lstr_dw0:
     /* g_d = g_base[d] * str_norm * desk_w */
     test    r9d, r9d ; jnz .Lstr_dg1
-    vmovss  xmm1, [rbp + 124] ; jmp .Lstr_dgm
+    vmovss  xmm1, [rip + p1_str_g_lead] ; jmp .Lstr_dgm
 .Lstr_dg1:
     cmp     r9d, 3 ; jae .Lstr_dg3
-    vmovss  xmm1, [rip + p1_034] ; jmp .Lstr_dgm
+    vmovss  xmm1, [rip + p1_str_g_in] ; jmp .Lstr_dgm
 .Lstr_dg3:
-    vmovss  xmm1, [rbp + 44] ; vmovss xmm2, [rbx + PO_OSC2_G] ; vfmadd231ss xmm1, xmm2, [rbp + 92]
+    vmovss  xmm1, [rip + p1_str_g_out] ; vmovss xmm2, [rbx + PO_OSC2_G] ; vfmadd231ss xmm1, xmm2, [rip + p1_str_g_out_o2]
 .Lstr_dgm:
     vmulss  xmm1, xmm1, xmm13 ; vmulss xmm1, xmm1, xmm0
     lea     rcx, [rip + p1_str_pan_off] ; vmulss xmm2, xmm11, [rcx + r9*4] /* dp = pan_off * w_spread */
@@ -4954,7 +4965,7 @@ dsp_phys1_osc_subblock:
     vmovss  xmm1, [rdx + P1C_ENV1] ; vsubss xmm1, xmm1, xmm0 ; vdivss xmm1, xmm1, xmm10
     vmovss  [r14 + BRS_ESTP], xmm1
     vmovss  xmm0, [rbx + PO_OSC2_G] ; vmulss xmm1, xmm0, [rbp + 84]
-    vmaxss  xmm1, xmm1, [rip + p1_018] ; vminss xmm1, xmm1, [rip + p1_br_side_hi]
+    vmaxss  xmm1, xmm1, [rip + p1_br_gs_lo] ; vminss xmm1, xmm1, [rip + p1_br_gs_hi]
     vmovss  [r14 + BRS_GSIDE], xmm1
     vmulss  xmm2, xmm1, xmm1 ; vmovss xmm3, [rbp - 128] ; vfmadd231ss xmm3, xmm2, [rip + p1_br_side_p2]
     vsqrtss xmm3, xmm3, xmm3
@@ -5016,9 +5027,9 @@ dsp_phys1_osc_subblock:
     call    dsp_brass_fay8_v
     vbroadcastss ymm1, [r14 + BRS_RE2] ; vmulps ymm13, ymm0, ymm1
 
-    /* Stereo seating matrix: L=(H0 + g_side*(0.80*H1 + 0.42*H2))*mix_g, R=(H0 + g_side*(0.42*H1 + 0.80*H2))*mix_g */
-    vbroadcastss ymm4, [rbp - 48]
-    vbroadcastss ymm5, [rbp - 4]
+    /* Stereo seating matrix: L=(H0 + g_side*(0.89*H1 + 0.15*H2))*mix_g, R=(H0 + g_side*(0.15*H1 + 0.89*H2))*mix_g */
+    vbroadcastss ymm4, [rip + p1_br_near]
+    vbroadcastss ymm5, [rip + p1_br_far]
     vbroadcastss ymm6, [r14 + BRS_GSIDE]
     vbroadcastss ymm7, [r14 + BRS_MIXG]
     vmulps  ymm0, ymm12, ymm4 ; vfmadd231ps ymm0, ymm13, ymm5 ; vfmadd213ps ymm0, ymm6, ymm11 ; vmulps ymm0, ymm0, ymm7
