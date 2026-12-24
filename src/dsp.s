@@ -695,6 +695,8 @@ p1_e4_0214: .long 0X3E5B22D1
 p1_e4_0024: .long 0X3CC49BA6
 p1_e4_nullf: .long 0x3E99999A  /* finger-width floor of the pluck-point nulls */
 p1_rad_g:    .long 0x3C9EECC0  /* 2*pi*150/48000 */
+p1_br_steep: .long 0x3C1BA5E3  /* brass steepening lost per semitone above C2 */
+p1_rad_kt:   .long 0x3CA3D70A  /* deeper roll-off per semitone below C4 */
 p1_rad_mk:   .long 0x3D4CCCCD  /* makeup per semitone below C4 */
 p1_e4_dir_k: .long 0xC0D00000  /* piano prompt sound: 2^(-6.5 t) = 0.22 s at C4 */
 p1_e4_dir_r: .long 0x3A44A5B7  /* its loss per 8 samples */
@@ -1975,7 +1977,11 @@ dsp_fe_note_on:
     vdivss xmm0, xmm0, xmm1
     vmovss [r15 + V_ATT_R8], xmm0
 .Lno_att_dn:
-    vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, [rsp + 28]
+    vmovss xmm1, [rsp + 28]
+    cmp DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Lno_dkt
+    vminss xmm1, xmm1, [rip + fc_1_5]       /* piano treble rings longer than plain key tracking gives */
+.Lno_dkt:
+    vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
     vdivss xmm0, xmm0, [rbx + PO_DEC_TAU] ; call .Lexp_neg ; vmovss [r15 + V_DEC_R8], xmm0
     vmovss xmm0, [rdi - 16]  ; vmulss xmm0, xmm0, [rsp + 28]
     vdivss xmm0, xmm0, [rbx + PO_REL_TAU] ; call .Lexp_neg ; vmovss [r15 + V_REL_R8], xmm0
@@ -4013,7 +4019,9 @@ dsp_phys1_osc_subblock:
     cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Le4_nodir
     vmovss  xmm4, [r15 + V_ARP_PH]
     vmulss  xmm0, xmm4, [rdx + P1C_AGE_S] ; vmulss xmm0, xmm0, [rip + p1_e4_dir_k] ; call dsp_exp2
-    vaddss  xmm1, xmm0, [rbp - 92] ; vdivss xmm0, xmm0, xmm1
+    vmaxss  xmm1, xmm4, [rbp - 128] ; vmulss xmm2, xmm1, xmm1 ; vmulss xmm1, xmm1, xmm2
+    vmulss  xmm1, xmm1, [rbp - 92]           /* treble: aftersound dominates, near single-stage decay */
+    vaddss  xmm1, xmm0, xmm1 ; vdivss xmm0, xmm0, xmm1
     vmulss  xmm0, xmm0, xmm4 ; vmulss xmm0, xmm0, [rip + p1_e4_dir_r] ; vmovss [r14 + E4S_DIR], xmm0
 .Le4_nodir:
     /* Frequency-dependent string loss, eased at high velocity, 8x under the piano's felt damper */
@@ -4601,7 +4609,11 @@ dsp_phys1_osc_subblock:
     vmovss  xmm1, [rbx + PO_DRV_G] ; vminss xmm1, xmm1, [rbp + 96]
     vmulss  xmm1, xmm1, [rip + p1_br_a_drv] ; vaddss xmm1, xmm1, [rbp - 12]
     vfmadd231ss xmm1, xmm0, [rbp - 48]
-    vmaxss  xmm1, xmm1, [rbp - 12] ; vminss xmm1, xmm1, [rip + p1_br_a_max]
+    /* Shorter horn, fewer cycles to steepen in: higher notes stay rounder */
+    movzx   eax, BYTE PTR [r15 + V_NOTE] ; vcvtsi2ss xmm2, xmm2, eax ; vsubss xmm2, xmm2, [rip + p1_br_reg_n0]
+    vmovss  xmm3, [rbp - 128] ; vfnmadd231ss xmm3, xmm2, [rip + p1_br_steep]
+    vmaxss  xmm3, xmm3, [rbp + 4] ; vminss xmm3, xmm3, [rbp - 128]
+    vminss  xmm1, xmm1, [rip + p1_br_a_max] ; vmulss xmm1, xmm1, xmm3 ; vmaxss xmm1, xmm1, [rbp - 12]
     vmovss  xmm0, [r15 + V_STIFF_B] ; vmovss [r14 + BRS_ACUR], xmm0
     vmovss  [r15 + V_STIFF_B], xmm1
     vsubss  xmm2, xmm1, xmm0 ; vdivss xmm2, xmm2, xmm10 ; vmovss [r14 + BRS_ASTP], xmm2
@@ -5106,8 +5118,9 @@ dsp_phys1_post_body:
     cmp eax, 7 ; jae .Lpb_core ; cmp eax, 6 ; je .Lpb_core
     movzx r10d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; mov r11d, 60 ; sub r11d, r10d
     mov r10d, 0 ; cmovs r11d, r10d ; vcvtsi2ss xmm4, xmm4, r11d
+    vmovss xmm3, [rip + p1_rad_kt] ; vfmadd213ss xmm3, xmm4, [rip + v_one]
     vmovss xmm5, [rip + p1_rad_mk] ; vfmadd213ss xmm4, xmm5, [rip + v_one] ; vbroadcastss xmm4, xmm4
-    vbroadcastss xmm5, [rip + p1_rad_g]
+    vmulss xmm5, xmm3, [rip + p1_rad_g] ; vbroadcastss xmm5, xmm5
     vmovq xmm2, QWORD PTR [rdi + VE4X_HP] ; vmovq xmm3, QWORD PTR [rdi + VE4X_HP + 8]
     xor r10d, r10d
 .Lpb_rad:
