@@ -79,6 +79,11 @@ check("channels hold the same pitch independently", a > 5 * b, f"{a:.0f} vs {b:.
 ped = smf(track((0, (0xB0, 64, 127)), (0, on(60)), (240, off(60)), (2160, (0xB0, 64, 0))))
 a = level(render(ped, "--preset", "1")[1], 60, 1.8)
 check("sustain pedal holds a released note", a > 5 * b, f"{a:.0f} vs {b:.0f}")
+bend = (0, (0xE0, 127, 127))
+x = render(smf(track((0, on(60)), bend, (1920, off(60)))), "--preset", "1")[1]
+check("pitch bend plays C two semitones higher", level(x, 62, 1) > 4 * level(x, 60, 1))
+x = render(smf(track((0, on(60)), (1920, off(60))), track((0, on(72, 60, 1)), (9, (0xE1, 127, 127)), (1911, off(72, 1)))), "--preset", "1")[1]
+check("one track's bend does not detune another", level(x, 60, 1) > 4 * level(x, 62, 1))
 rc, x = render(smf(track((0, on(38, 120, 9)), (480, off(38, 9)))))
 check("channel 10 drums are skipped", rc == 0 and max(map(abs, x)) < 5)
 rc, x = render(ped + b"JUNK\0\0\0\2hi", "--voicing", "2")

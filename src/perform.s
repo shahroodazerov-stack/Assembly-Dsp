@@ -388,7 +388,15 @@ perf_rec_write:
     cmp ecx, 0x80 ; jne .Lse_go ; mov ecx, r13d ; and ecx, 15 ; cmp ecx, 9 ; jne .Lse_go
     call .Ltk_byte ; jc .Lse_x ; jmp .Lse_ok                       /* channel 10 is a drum map, not pitches */
 .Lse_go:
-    call .Ltk_byte ; jc .Lse_x ; and eax, 0x7F ; xchg eax, r14d ; call .Lmidi_byte ; mov eax, r14d ; call .Lmidi_byte
+    call .Ltk_byte ; jc .Lse_x ; and eax, 0x7F
+    /* The engine bends all voices at once: ignore a bend while another channel holds notes (centring always counts) */
+    mov ecx, r13d ; and ecx, 0xF0 ; cmp ecx, 0xE0 ; jne .Lse_two ; mov ecx, eax ; shl ecx, 7 ; add ecx, r14d ; cmp ecx, 8192 ; je .Lse_two
+    mov ecx, r13d ; and ecx, 15 ; shl ecx, 8 ; lea rdx, [rip + perf_kn + PF_MIDI*2] ; add rdx, rcx
+    xor ecx, ecx ; mov r8d, [rip + perf_nheld]
+.Lse_own: cmp WORD PTR [rdx + rcx*2], PF_NONE ; je .Lse_on ; dec r8d
+.Lse_on: inc ecx ; cmp ecx, 128 ; jb .Lse_own ; test r8d, r8d ; jnz .Lse_ok
+.Lse_two:
+    xchg eax, r14d ; call .Lmidi_byte ; mov eax, r14d ; call .Lmidi_byte
 .Lse_ok: pop r14 ; pop r13 ; jmp .Ltk_delta
 .Lse_x:  pop r14 ; pop r13 ; jmp .Ltk_stop
 .Lmidi_byte_st: mov eax, r13d ; jmp .Lmidi_byte

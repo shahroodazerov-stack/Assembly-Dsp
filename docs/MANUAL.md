@@ -241,6 +241,8 @@ sound.
 
 - Follows tempo changes, velocity, the sustain pedal (CC64) and the mod wheel
   (CC1, Motion). Channels keep separate notes and pedals.
+- Pitch bend moves every sounding note, so a bend is ignored while another
+  channel holds notes.
 - All tracks use the one cue, with at most 16 voices sounding at once. Channel 10
   (drums) is skipped, and instrument changes in the file are ignored.
 - The file ends after the last note and its reverb have faded.
