@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Low piano/harp notes must keep audible upper partials (up to 32 are synthesized)."""
+"""Low piano/harp notes must keep audible upper partials (up to 32 are synthesized)
+and every partial must decay."""
 import math, os, subprocess, sys, tempfile, wave
 from array import array
 
@@ -35,4 +36,13 @@ with tempfile.TemporaryDirectory() as d:
         good = hi > -32 and top > -45
         ok &= good
         print(f"{'PASS' if good else 'FAIL'}  {name} C2: partials 10-12 {hi:.1f} dB, 17-19 {top:.1f} dB")
+    # A held high piano note must die away, never grow.
+    subprocess.run([BIN, "--render", path, "--preset", "800", "--note", "84", "--duration", "4"],
+                   check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2]
+    early, late = (sum(v * v for v in pcm[a:a + 9600]) for a in (4800, 115200))
+    good = late * 30 < early
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  piano C6 decays: {10 * math.log10(late / early):.1f} dB in 2.3 s")
 sys.exit(not ok)
