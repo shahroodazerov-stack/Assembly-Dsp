@@ -886,48 +886,52 @@ def archetype_bytes(a: dict) -> dict:
     )
 
 ARCH_BYTES = [archetype_bytes(a) for a in ARCHETYPES]
-# Exact 21 continuous integer targets per archetype (Wave 2A v4 hyperreal calibration)
+# Exact 21 continuous integer targets per archetype.
+# Acoustic archetypes (0-3, 5-9, 15) behave like the instrument, not like a synth pad:
+# struck/plucked bodies have sustain 0 (a held note dies away), players' vibrato is 5-6 Hz,
+# dampers and bows stop the note in well under a second and leave the tail to the room, and
+# chorus/echo/octave shimmer/pitch drift start near 0 so only the feel (CAT_MODS) adds them.
 _EXACT_ARCH_BYTE_OVERRIDES = [
-    # 0 Felt Piano — 4.6kHz warm felt base -> 20.5kHz strike bloom (fenv_dec=178, vel=208)
-    dict(cutoff=196, reso=24, drive=16, attack=7,  release=118, reverb=144, delay=52,  shimmer=76,
-         detune=24,  mix=92,  sub=30, noise=20, decay=228, sustain=94,  lfo_rate=102, lfo_depth=20,
-         chorus=72,  fenv=176, fenv_dec=178, glide=48,  vel=208),
-    # 1 String Ensemble — 4.1kHz wooden corpus -> 13.8kHz bow swell (fenv_dec=228 outlasts attack)
-    dict(cutoff=192, reso=32, drive=16, attack=64, release=128, reverb=172, delay=56,  shimmer=124,
-         detune=96,  mix=68,  sub=20, noise=18, decay=196, sustain=204, lfo_rate=186, lfo_depth=34,
-         chorus=172, fenv=104, fenv_dec=228, glide=104, vel=160),
-    # 2 Glass Bells — 13.8kHz crystal clarity, long FM decay (fenv_dec=178), 48k velvet shimmer=196
-    dict(cutoff=232, reso=20, drive=14, attack=4,  release=172, reverb=204, delay=112, shimmer=196,
-         detune=30,  mix=128, sub=26, noise=12, decay=244, sustain=78,  lfo_rate=114, lfo_depth=24,
-         chorus=132, fenv=76,  fenv_dec=178, glide=28,  vel=188),
-    # 3 FM Bells — 10.7kHz bronze/celesta, expressive mallet velocity (vel=196), fenv_dec=186
-    dict(cutoff=226, reso=26, drive=24, attack=4,  release=158, reverb=196, delay=128, shimmer=176,
-         detune=48,  mix=168, sub=30, noise=12, decay=236, sustain=72,  lfo_rate=124, lfo_depth=28,
-         chorus=128, fenv=92,  fenv_dec=186, glide=32,  vel=196),
+    # 0 Felt Piano — 4.6kHz warm felt base -> strike bloom, full string decay, felt-damper release
+    dict(cutoff=196, reso=24, drive=16, attack=7,  release=56, reverb=144, delay=0,  shimmer=12,
+         detune=14,  mix=92,  sub=30, noise=20, decay=244, sustain=0,  lfo_rate=102, lfo_depth=0,
+         chorus=0,  fenv=176, fenv_dec=178, glide=0,  vel=208),
+    # 1 String Ensemble — bowed section: ~0.3 s bow bloom, ~5.8 Hz vibrato, room carries the release
+    dict(cutoff=192, reso=32, drive=16, attack=48, release=60, reverb=172, delay=0,  shimmer=20,
+         detune=96,  mix=68,  sub=20, noise=18, decay=196, sustain=204, lfo_rate=204, lfo_depth=104,
+         chorus=44, fenv=104, fenv_dec=228, glide=40, vel=160),
+    # 2 Glass Bells — free ring to silence, light octave halo only
+    dict(cutoff=232, reso=20, drive=14, attack=4,  release=172, reverb=204, delay=16, shimmer=64,
+         detune=30,  mix=128, sub=26, noise=12, decay=250, sustain=0,  lfo_rate=114, lfo_depth=0,
+         chorus=0, fenv=76,  fenv_dec=178, glide=0,  vel=188),
+    # 3 FM Bells — bronze/celesta, free ring to silence
+    dict(cutoff=226, reso=26, drive=24, attack=4,  release=158, reverb=196, delay=16, shimmer=44,
+         detune=48,  mix=168, sub=30, noise=12, decay=250, sustain=0,  lfo_rate=124, lfo_depth=0,
+         chorus=0, fenv=92,  fenv_dec=186, glide=0,  vel=196),
     # 4 Sub Pulse — deep mono-locked foundation (450Hz), tight dry room
     dict(cutoff=116, reso=30, drive=36, attack=14, release=66,  reverb=40,  delay=14,  shimmer=4,
          detune=10,  mix=58,  sub=176, noise=4, decay=132, sustain=178, lfo_rate=152, lfo_depth=28,
          chorus=10,  fenv=64,  fenv_dec=88,  glide=24,  vel=104),
-    # 5 Brass Swell — 3.6kHz warm horn -> 18kHz Cuivre peak (fenv_dec=214 matches swell, vel=192)
-    dict(cutoff=188, reso=42, drive=60, attack=48, release=102, reverb=168, delay=44,  shimmer=92,
-         detune=46,  mix=124, sub=38, noise=22, decay=168, sustain=214, lfo_rate=186, lfo_depth=26,
-         chorus=136, fenv=144, fenv_dec=214, glide=88,  vel=192),
-    # 6 Choir Pad — 7.2kHz open for 5-formant Singer's Formant cluster, expressive OQ vel=136
-    dict(cutoff=212, reso=34, drive=10, attack=74, release=150, reverb=208, delay=68,  shimmer=164,
-         detune=80,  mix=92,  sub=24, noise=52, decay=198, sustain=224, lfo_rate=86,  lfo_depth=76,
-         chorus=200, fenv=64,  fenv_dec=236, glide=108, vel=136),
-    # 7 Plucked Harp — 6.5kHz -> 20.5kHz golden pluck, 3x longer harmonic ring (fenv_dec=152), vel=200
-    dict(cutoff=208, reso=26, drive=16, attack=4,  release=130, reverb=184, delay=96,  shimmer=152,
-         detune=28,  mix=108, sub=24, noise=16, decay=222, sustain=78,  lfo_rate=108, lfo_depth=20,
-         chorus=104, fenv=168, fenv_dec=152, glide=40,  vel=200),
-    # 8 Breathy Flute — 4.9kHz warm cylindrical bore, overblow vel=168, breath noise=96, fenv_dec=186
-    dict(cutoff=198, reso=38, drive=10, attack=32, release=96,  reverb=174, delay=76,  shimmer=120,
-         detune=16,  mix=68,  sub=14, noise=96, decay=152, sustain=216, lfo_rate=192, lfo_depth=46,
-         chorus=116, fenv=88,  fenv_dec=186, glide=96,  vel=168),
-    # 9 Cathedral Organ — 9.7kHz 5-rank pipes, steady organ response (vel=48, fenv=20), stone hall=200
-    dict(cutoff=220, reso=24, drive=24, attack=16, release=110, reverb=200, delay=40,  shimmer=136,
-         detune=24,  mix=72,  sub=18, noise=10, decay=136, sustain=212, lfo_rate=110, lfo_depth=34,
-         chorus=172, fenv=20,  fenv_dec=100, glide=44,  vel=48),
+    # 5 Brass Swell — 3.6kHz warm horn -> Cuivre peak, tongue-stopped release
+    dict(cutoff=188, reso=42, drive=60, attack=48, release=50, reverb=168, delay=0,  shimmer=12,
+         detune=46,  mix=124, sub=38, noise=22, decay=168, sustain=214, lfo_rate=196, lfo_depth=48,
+         chorus=24, fenv=144, fenv_dec=214, glide=32,  vel=192),
+    # 6 Choir Pad — 5-formant singers, ~5.8 Hz vibrato, breath-stopped release
+    dict(cutoff=212, reso=34, drive=10, attack=58, release=84, reverb=208, delay=0,  shimmer=40,
+         detune=80,  mix=92,  sub=24, noise=52, decay=198, sustain=224, lfo_rate=203,  lfo_depth=100,
+         chorus=48, fenv=64,  fenv_dec=236, glide=44, vel=136),
+    # 7 Plucked Harp — golden pluck, undamped ring to silence
+    dict(cutoff=208, reso=26, drive=16, attack=4,  release=130, reverb=184, delay=0,  shimmer=20,
+         detune=28,  mix=108, sub=24, noise=16, decay=238, sustain=0,  lfo_rate=108, lfo_depth=0,
+         chorus=0, fenv=168, fenv_dec=152, glide=0,  vel=200),
+    # 8 Breathy Flute — solo player: 70 ms onset, ~5.4 Hz vibrato, no ensemble chorus
+    dict(cutoff=198, reso=38, drive=10, attack=24, release=44,  reverb=174, delay=0,  shimmer=16,
+         detune=16,  mix=68,  sub=14, noise=96, decay=152, sustain=216, lfo_rate=200, lfo_depth=96,
+         chorus=0, fenv=88,  fenv_dec=186, glide=24,  vel=168),
+    # 9 Cathedral Organ — steady pipes, fuller upperwork (mix), valve-fast release into stone hall
+    dict(cutoff=220, reso=24, drive=24, attack=16, release=36, reverb=200, delay=0,  shimmer=16,
+         detune=24,  mix=168,  sub=18, noise=10, decay=136, sustain=212, lfo_rate=110, lfo_depth=34,
+         chorus=0, fenv=20,  fenv_dec=100, glide=0,  vel=48),
     # 10 Supersaw — 4.6kHz wide JP-8000 stack -> 18.5kHz bloom (fenv=132, vel=160, bass-safe chorus=180)
     dict(cutoff=196, reso=36, drive=26, attack=42, release=122, reverb=164, delay=76,  shimmer=168,
          detune=130, mix=52,  sub=36, noise=14, decay=172, sustain=196, lfo_rate=106, lfo_depth=48,
@@ -948,10 +952,10 @@ _EXACT_ARCH_BYTE_OVERRIDES = [
     dict(cutoff=188, reso=44, drive=22, attack=76, release=174, reverb=216, delay=68,  shimmer=164,
          detune=82,  mix=88,  sub=68, noise=36, decay=214, sustain=232, lfo_rate=56,  lfo_depth=96,
          chorus=188, fenv=56,  fenv_dec=236, glide=136, vel=88),
-    # 15 Hybrid Hit — 8.0kHz -> 20.5kHz blockbuster impact (+6st/40ms slam), dust shimmer=168
-    dict(cutoff=218, reso=48, drive=92, attack=5,  release=128, reverb=180, delay=84,  shimmer=168,
-         detune=70,  mix=152, sub=112, noise=84, decay=184, sustain=56, lfo_rate=120, lfo_depth=64,
-         chorus=120, fenv=196, fenv_dec=128, glide=52,  vel=184),
+    # 15 Hybrid Hit — one-shot impact (+6st/40ms slam) that rings out
+    dict(cutoff=218, reso=48, drive=92, attack=5,  release=128, reverb=180, delay=16,  shimmer=72,
+         detune=70,  mix=152, sub=112, noise=84, decay=184, sustain=0, lfo_rate=120, lfo_depth=64,
+         chorus=40, fenv=196, fenv_dec=128, glide=52,  vel=184),
 ]
 for _ab, _ov in zip(ARCH_BYTES, _EXACT_ARCH_BYTE_OVERRIDES):
     _ab.update(_ov)
@@ -1554,9 +1558,14 @@ GUARDS = [
     (0xFFFF, 24,   0, 238),  # Global: leave dry attack headroom vs reverb
     (0xFFFF, 25,   0, 192),  # Global: keep tape delay clear of wash
     (0xFFFF, 27,   0, 228),  # Global: shimmer ceiling
+    # Acoustic instruments: a feel may tint them, never turn them into a chorused, echoing pad
+    (0x03AF, 25,   0,  48),
+    (0x03AF, 27,   0,  72),
+    (0x038D, 26,   0,  40),
+    (0x008D, 21,   0,   8),  # struck/plucked strings and bells have no vibrato
     # Tex 0 Felt Piano: expressive wool-felt attack, guaranteed low anchor, singing harmonics
     (1 << 0, 16,   5,  16),
-    (1 << 0, 18,  64, 112),
+    (1 << 0, 18,   0,   0),  # struck string: never holds
     (1 << 0, 12, 128, 236),
     (1 << 0, 10,  18,  48),  # floor=18 fixes vanishing sub on ROMANCE 2192 & MIRTH 3328
     (1 << 0, 11,   0,  34),
@@ -1565,10 +1574,11 @@ GUARDS = [
     (1 << 0, 38, 140, 245),
     (1 << 0, 13,   0,  72),
     (1 << 0, 24,   0, 184),
+    (1 << 0, 19,  40,  84),  # felt damper
     # Tex 2 & 3 Glass & FM Bells
     (0x000C, 16,   3,  10),
     (0x000C, 19, 120, 255),
-    (0x000C, 18,  36,  96),
+    (0x000C, 18,   0,   0),  # struck metal/glass: never holds
     (0x000C, 12, 184, 255),
     (0x000C, 11,   0,  32),
     (0x000C, 13,   0,  72),
@@ -1576,7 +1586,7 @@ GUARDS = [
     # Tex 4 Sub Pulse: mono-clean tight bass
     (1 << 4, 16,  10, 240),
     (1 << 4, 10, 156, 255),
-    (1 << 4, 12,   0, 156),
+    (1 << 4, 12, 116, 156),  # floor keeps high notes audible (C6 was near -45 dBFS)
     (1 << 4, 11,   0,  20),
     (1 << 4, 24,   0,  72),
     (1 << 4, 25,   0,  32),
@@ -1592,35 +1602,36 @@ GUARDS = [
     (1 << 13, 26,  0,  44),
     (1 << 13, 27,  0,  20),
     # Tex 1 Strings
-    (1 << 1, 16,  40, 148),
+    (1 << 1, 16,  32, 104),
     (1 << 1, 18, 180, 255),
-    (1 << 1, 19, 112, 255),
+    (1 << 1, 19,  44, 100),
     (1 << 1, 12, 128, 236),
-    (1 << 1, 26, 144, 255),
-    (1 << 1, 20, 162, 198),
+    (1 << 1, 26,   0,  88),
+    (1 << 1, 20, 197, 209),  # 5.2-6.9 Hz
     (1 << 1, 36,   0, 136),
     (1 << 1, 37, 184, 250),
     # Tex 5 Brass Swell
     (1 << 5, 16,  28, 124),
-    (1 << 5, 19,  88, 255),
+    (1 << 5, 19,  36,  84),
     (1 << 5, 12, 124, 232),
-    (1 << 5, 20, 164, 200),
+    (1 << 5, 20, 190, 202),  # 4.3-5.8 Hz
     (1 << 5, 13,   0,  96),
-    (1 << 5, 26, 108, 255),
+    (1 << 5, 26,   0,  64),
     (1 << 5, 36,  72, 224),
     (1 << 5, 37, 168, 248),
     (1 << 5, 38, 132, 245),
     # Tex 6 Choir Pad
-    (1 << 6, 16,  52, 160),
+    (1 << 6, 16,  44, 120),
     (1 << 6, 18, 196, 255),
-    (1 << 6, 19, 124, 255),
+    (1 << 6, 19,  64, 132),
     (1 << 6, 12, 156, 240),
-    (1 << 6, 26, 176, 255),
+    (1 << 6, 26,   0,  96),
+    (1 << 6, 20, 196, 208),  # 5.0-6.6 Hz
     (1 << 6, 36,   0, 104),
     (1 << 6, 13,   0,  92),
     # Tex 7 Plucked Harp
     (1 << 7, 16,   3,  12),
-    (1 << 7, 18,  52,  98),
+    (1 << 7, 18,   0,   0),  # plucked string: never holds
     (1 << 7, 12, 136, 240),
     (1 << 7, 10,  14,  44),
     (1 << 7, 11,   0,  28),
@@ -1629,17 +1640,17 @@ GUARDS = [
     (1 << 7, 37, 112, 216),
     (1 << 7, 38, 140, 245),
     # Tex 8 Breathy Flute
-    (1 << 8, 16,  22, 112),
+    (1 << 8, 16,  18,  72),
+    (1 << 8, 19,  28,  80),
     (1 << 8, 12, 136, 236),
     (1 << 8, 13,   0,  84),
     (1 << 8, 11,  60, 136),
-    (1 << 8, 20, 172, 204),
+    (1 << 8, 20, 194, 205),  # 4.8-6.2 Hz
     (1 << 8, 37, 136, 236),
     # Tex 9 Cathedral Organ (no attack click)
-    (1 << 9, 16,  12, 120),
+    (1 << 9, 16,  12,  40),
     (1 << 9, 36,   0,  56),
-    (1 << 9, 26, 148, 255),
-    (1 << 9, 19,  84, 255),
+    (1 << 9, 19,  28,  64),  # pipe stops, hall carries the tail
     # Tex 10 Supersaw
     (1 << 10, 16, 24, 140),
     (1 << 10, 18, 172, 255),
@@ -1650,9 +1661,9 @@ GUARDS = [
     (1 << 10, 36,  0, 168),
     # Tex 11 Noise Texture (zero screech or muffled box)
     (1 << 11, 16, 24, 160),
-    (1 << 11, 11, 160, 255),
+    (1 << 11, 11, 224, 255),  # even bed level across cues
     (1 << 11, 13,  0,  72),
-    (1 << 11, 12, 128, 186),
+    (1 << 11, 12, 128, 160),  # ~1.7 kHz; higher cues were thin and quiet
     # Tex 12 Arp Pulse (fixed sustain/sub floors -> no MIRTH RMS collapse!)
     (1 << 12, 16,  3,  10),
     (1 << 12, 18, 112, 210),
@@ -1669,7 +1680,7 @@ GUARDS = [
     (1 << 14, 13,  0,  96),
     # Tex 15 Hybrid Hit
     (1 << 15, 16,  3,  10),
-    (1 << 15, 18,  36,  72),
+    (1 << 15, 18,   0,   0),  # one-shot impact
     (1 << 15, 11,  0, 168),
     (1 << 15, 15,  0, 168),
     (1 << 15, 24,  0, 204),
@@ -1756,8 +1767,12 @@ def validate_generated(cat_quad: list[int]) -> None:
         errs.append("sub/bass reverb > 80 found")
     if any(r[2] in (1, 2, 9, 10) and r[4] not in (2, 3) and r[12] > 208 for r in recs):
         errs.append("dark feel non-bell cutoff > 208 found")
-    if any(r[4] in (1, 6, 10, 14) and r[26] < 144 for r in recs):
-        errs.append("lush texture chorus < 144 found")
+    if any(r[4] in (10, 14) and r[26] < 144 for r in recs):
+        errs.append("synth pad texture chorus < 144 found")
+    if any(r[4] in (0, 2, 3, 7, 15) and r[18] != 0 for r in recs):
+        errs.append("struck/plucked texture holds instead of decaying")
+    if any(r[4] in (1, 5, 6, 8) and not 190 <= r[20] <= 209 for r in recs):
+        errs.append("bowed/blown/sung vibrato rate outside 4.3-6.9 Hz")
     if any(r[4] in (2, 3) and r[7] not in (1, 3, 4, 5, 6) for r in recs):
         errs.append("bell FM ratio missing inharmonic/fifth set")
     # Stricter v4 physical-model, loudness-parity, and packing invariants:

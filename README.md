@@ -122,7 +122,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
 - Names are built from **64 adjectives × 64 nouns** (4,096 combinations), mapped
   bijectively across the library with preset `0000` locked to `"Amber Aperture"`.
 - Cue parameters are synthesized deterministically on demand (`src/presets.s`) with
-  verified byte-exact `163,840 / 163,840` ASM↔Python parity and **110 parameter
+  verified byte-exact `163,840 / 163,840` ASM↔Python parity and **116 parameter
   guards** (`tools/gen_presets.py --check`), shaping all 16 texture archetypes
   across distinct feel moods and recentered DNA macros.
 
@@ -238,7 +238,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
   render determinism), 3 distinct BMP screenshots, and the 13-step **Xvfb + xdotool** X11 smoke test
   (`13,824 B` mock `aplay` PCM streaming + clean `Escape` exit).
 - `python3 tools/gen_presets.py --check`: **PASS** (`163,840 / 163,840` ASM↔Python byte parity,
-  **110 guards**, verbatim text parity).
+  **116 guards**, verbatim text parity).
 - `python3 tools/quality_lab.py --hyperrealism-suite --strict --bin build/celluloid86.raw --jobs 4`:
   **41/41 PASS, 0 target misses (`rc=0`)** + `--reverb-probe` **3/3 PASS**.
 - Exhaustive fuzz battery: **428/428 pass** across 16×16 feel×texture matrix, chords/strums,
