@@ -316,6 +316,7 @@ See [docs/MANUAL.md](docs/MANUAL.md) for display and audio troubleshooting.
 ./build/celluloid86 --render pad.wav --preset 741 --note 60 --voicing 3 --macros 15,20,30,10,0,25,-10,0
 ./build/celluloid86 --render chord.wav --preset 4095 --notes 48,55,60,64 --duration 8
 ./build/celluloid86 --render strum.wav --preset 0 --notes 60,64,67 --strum-ms 90
+./build/celluloid86 --render score.wav --midi score.mid --preset 741   # a whole MIDI song
 ./build/celluloid86 --shot cover.bmp --preset 2937 --playing --audio-live --voicing 2 --note 57 --octave 3
 ./build/celluloid86 --bench --preset 173 --seconds 4
 ```
