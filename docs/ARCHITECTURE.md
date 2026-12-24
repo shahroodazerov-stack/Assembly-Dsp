@@ -234,7 +234,7 @@ verified by `quality_lab.py --reverb-probe` (**3/3 PASS**: `8k/500 = 0.78–0.83
 
 - `src/presets.s` (`1,036 B` code + `1,350 B` `.rodata`, `165 B` `.bss`): pure-integer
   procedural generator emitted by `tools/gen_presets.py` (verified byte-exact
-  across all `163,840` record bytes + **110 guards** via `tools/gen_presets.py --check`),
+  across all `163,840` record bytes + **116 guards** via `tools/gen_presets.py --check`),
   constructing any `40`-byte record on demand from 16-archetype and 16-feel tables
   plus a bijective 64×64 adjective/noun permutation locking preset `0000` to
   `"Amber Aperture"`.

@@ -54,7 +54,7 @@ checks 4,096 sequential indices `0000..4095`, 16 feels × 256 contiguous blocks,
 4,096 unique names (exact and case-insensitive), 4,096 unique descriptions, and
 4,096 em-dash scene/texture splits. `tools/gen_presets.py --check` separately
 verifies exact `163,840 / 163,840` byte parity between `src/presets.s` and the
-Python generator plus **110 parameter guards** (including `src/preset_text.s`
+Python generator plus **116 parameter guards** (including `src/preset_text.s`
 verbatim corpus parity).
 
 ```bash

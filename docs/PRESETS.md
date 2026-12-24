@@ -57,14 +57,14 @@ Every cue has two layers of language:
 | Texture | Archetype | Typical engine / colour |
 |---:|---|---|
 | 0 | Felt Piano | Pluck/Keys, triangle + sine, stereo companions, wire stiffness `B`, velocity-LP wool hammer transient, 2-stage decay |
-| 1 | String Ensemble | String Ensemble, Helmholtz slip-stick bowed saw + stereo companions, BP bow rosin burst, delayed vibrato, Solina chorus |
+| 1 | String Ensemble | String Ensemble, Helmholtz slip-stick bowed saw + stereo companions, BP bow rosin burst, 5-7 Hz vibrato, light ensemble chorus |
 | 2 | Glass Bells | FM glass/bell, pure sine modulator, inharmonic ratios, Carson AA index cap, detuned stereo pair, shimmer |
 | 3 | FM Bells | FM bell, higher strike feedback, inharmonic ratios (`1.414/2.76/3.5`), 2-stage bell decay, delay |
 | 4 | Sub Pulse | Sub Bass (mono-centered), phase-locked sub + warm H2/H3 harmonics, HPF-safe delay, low cutoff |
 | 5 | Brass Swell | Analog Poly, phase-aligned `0.55 * saw_blep4 − 0.45 * brass_pm` lip-buzz horn core, rising bloom |
 | 6 | Choir Pad | Choir/Pad, Rosenberg differentiated glottal pulse (`OQ=0.62`), pre-SVF 3-formant (`+F1 − F2 + F3`) vowel morph, aspiration BP |
 | 7 | Plucked Harp | Pluck/Keys, triangle + warm 2nd/3rd harmonics with stiffness `B`, quick brightness decay, medium room |
-| 8 | Breathy Flute | Analog Poly, hollow/sine, 50 ms BP breath-jet chiff, delayed 4.5–5.2 Hz vibrato |
+| 8 | Breathy Flute | Analog Poly, hollow/sine, 50 ms BP breath-jet chiff, delayed 5–6 Hz vibrato |
 | 9 | Cathedral Organ | Organ/Drone, 16' rank + balanced drawbar partials (Nyquist-muted), pipe drift, full sustain, FDN reverb |
 | 10 | Supersaw | String Ensemble, stereo 7-saw supersaw (`2.25×` level norm, centered detune), wide chorus |
 | 11 | Noise Texture | Hybrid Texture, 3-pole pink noise filter, resonant BP/Notch/soft-HP (`Q` capped safe) |
@@ -72,6 +72,11 @@ Every cue has two layers of language:
 | 13 | Warm Bass | Sub Bass (mono-centered), triangle/saw, warm H2/H3 harmonics, round filter, HPF-safe delay |
 | 14 | Drone | Organ/Drone (organ drawbars decoupled), slow attack, smooth LP12/LP24 drift, huge FDN space |
 | 15 | Hybrid Hit | Hybrid Texture, saw/square/noise, `[2.756, 5.404, 1.4142]` metallic strike partials, `PR_PENV` sub slam, big tail |
+
+Acoustic archetypes (0-3, 5-9, 15) are voiced as instruments, not pads: struck
+and plucked sounds have zero sustain, so a held note dies away; releases stop
+with the damper, bow or breath and the room carries the tail; chorus, echo,
+shimmer and pitch drift start near zero, so only the feel adds them, within caps.
 
 The feel shifts each archetype across cutoff, resonance, drive, envelope,
 detune, chorus, LFO, filter-env, and FX space: AWE/HOPE/MIRTH/TRIUMPH lift air
@@ -193,7 +198,7 @@ Space auditions the selected cue.
 `src/presets.s` (Chunk 2 `src/preset_text.s` holds the 672 verbatim strings).
 
 ```bash
-python3 tools/gen_presets.py --check    # verify exact 163,840-byte ASM<->Python parity + 91 guards
+python3 tools/gen_presets.py --check    # verify exact 163,840-byte ASM<->Python parity + 116 guards
 python3 tools/verify_presets.py --bin build/celluloid86
 ```
 
@@ -201,7 +206,7 @@ python3 tools/verify_presets.py --bin build/celluloid86
 
 - 4,096 records, 16 feels × 256, 4,096 unique names, 4,096 unique descriptions,
   4,096/4,096 em-dash scene/texture splits (`tools/verify_presets.py` PASS).
-- `tools/gen_presets.py --check`: **PASS** (`163,840 / 163,840` byte parity, 91 guards).
+- `tools/gen_presets.py --check`: **PASS** (`163,840 / 163,840` byte parity, 116 guards).
 - Fuzz battery (176/176 valid renders across all 16 feels, all 16 textures ×2,
   all 8 engines × MIDI 12..120, chords, strums, macros ±100, and 12 s tails):
   **0 clips** (max peak `−1.38 dBFS`), **0 NaN/Inf/explosions**, max `|DC| 0.00004`.
