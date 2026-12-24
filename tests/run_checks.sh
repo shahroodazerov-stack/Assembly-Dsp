@@ -275,6 +275,19 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+section "voice filter analog behavior (tests/filter_check.c)"
+if objcopy --globalize-symbol=dsp_fe_filter_nl_block --globalize-symbol=dsp_fe_apply_params_filt_drv \
+        build/dsp.o "$OUT/dsp.o" 2>"$OUT/filter.txt" \
+   && gcc -O2 -no-pie -Wl,--unresolved-symbols=ignore-all -o "$OUT/filter_check" \
+        tests/filter_check.c "$OUT/dsp.o" build/fx.o build/io.o -lm 2>>"$OUT/filter.txt" \
+   && "$OUT/filter_check" >>"$OUT/filter.txt" 2>&1; then
+    pass "voice filter: clean ladder bass, oversampling foldback rejected"
+else
+    fail "voice filter check"
+fi
+sed 's/^/      /' "$OUT/filter.txt"
+
+# ---------------------------------------------------------------------------
 section "UI screenshots (BMP from the assembly renderer)"
 SHOTS=(
     "default:screenshot_default.bmp:"

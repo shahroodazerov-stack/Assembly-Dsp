@@ -163,11 +163,12 @@ denormal stalls.
       engine with post-filter 85 Hz mono sub-thunder (`tex 11`), and Brass Slam +
       5-mode metallic anvil + 140→42 Hz Taiko sub-boom + crack/dust (`tex 15`).
   - **Single-pass 2× `HIIR-4c` oversampling + nonlinear filters & ADAA1:**
-    - Equiripple 4-coeff polyphase allpass halfband (`0.000057 dB` passband ripple
-      to 19 kHz) wraps both the filter and waveshaper at 96 kHz.
-    - `LP24`: per-stage soft-saturated ZDF **4-pole nonlinear OTA ladder** with
-      Zavalishin bass compensation (`alpha = 0.90`, `k` capped `4.02`, 1-step
-      Newton-Raphson). `LP12/BP/HP/Notch`: soft-damped **Oberheim-SEM Cytomic
+    - Equiripple 4-coeff polyphase allpass halfband (flat to 20 kHz, `-64.9 dB`
+      from 28 kHz, so audible-band folds are rejected) wraps both the filter and waveshaper at 96 kHz.
+    - `LP24`: transistor-style ZDF **4-pole nonlinear ladder**: each stage
+      integrates `g*(sat(in) - sat(out))`, so bass below cutoff stays clean and
+      distortion gathers around cutoff. Zavalishin bass compensation
+      (`alpha = 0.90`), `k` capped `4.02`. `LP12/BP/HP/Notch`: soft-damped **Oberheim-SEM Cytomic
       TPT SVF** (`k_min = 0.14` on BP/HP/Notch), with Hz-domain cutoff ramped at
       96 kHz.
     - **Conjugate 1st-order ADAA tube/tape waveshaper** (8-wide AVX2
