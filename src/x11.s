@@ -9,6 +9,7 @@
 .equ X11_AUDIO_FRAMES,  384
 .equ X11_CW_EVENT_MASK, 0x0022806F
 
+.equ NR_sendto,  44
 .equ XS_FD,       0
 .equ XS_WID,      4
 .equ XS_GC,       8
@@ -62,10 +63,52 @@ x11_fit:       .zero 24               /* frame width, height, x, y in the window
 x11_io_buf:    .zero X11_IOBUF_SIZE
 x11_audio_buf: .zero X11_AUDIO_FRAMES * 4
 x11_title_req: .zero 192
+.balign 4
+x11_exp_pid:   .zero 4                /* running export child, 0 = none */
 
 .section .text
 
-.Lxw: mov edi, [rbp + XS_FD] ; call io_write_all ; sar rax, 63 ; ret
+/* .Lxw(rsi = data, edx = bytes) -> eax < 0 on error. A busy X server never starves the audio:
+ * while its socket is full, keep rendering sound instead of waiting. */
+.Lxw:
+    push rbx ; push r13 ; mov rbx, rsi ; mov r13d, edx
+.Lxs_l:
+    mov eax, NR_sendto ; mov edi, [rbp + XS_FD] ; mov rsi, rbx ; mov edx, r13d ; mov r10d, 0x4040     /* DONTWAIT | NOSIGNAL */
+    xor r8d, r8d ; xor r9d, r9d ; syscall ; test rax, rax ; js .Lxs_e
+    add rbx, rax ; sub r13d, eax ; jnz .Lxs_l ; xor eax, eax ; jmp .Lxs_r
+.Lxs_e:
+    cmp rax, -4 ; je .Lxs_l ; cmp rax, -11 ; jne .Lxs_f
+    cmp BYTE PTR [rbp + XS_AUDOK], 0 ; je .Lxs_w ; cmp BYTE PTR [rbp + XS_ENGON], 0 ; je .Lxs_w
+    call .Laud_block ; test eax, eax ; jnz .Lxs_l        /* paced by the player; a dead one falls through */
+.Lxs_w:
+    push 0 ; mov eax, [rbp + XS_FD] ; mov [rsp], eax ; mov BYTE PTR [rsp + 4], 4       /* POLLOUT */
+    mov eax, NR_poll ; mov rdi, rsp ; mov esi, 1 ; mov edx, 100 ; syscall ; pop rax ; jmp .Lxs_l
+.Lxs_f: mov eax, -1
+.Lxs_r: pop r13 ; pop rbx ; ret
+
+/* Render one block to the player and the running take -> eax = 0 when the player is gone */
+.Laud_block:
+    push rbx ; lea rbx, [rip + x11_audio_buf] ; mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call dsp_render_block
+    mov rdi, rbx ; mov esi, eax ; call audio_live_write ; test eax, eax ; jz .Lab_r
+    mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call perf_rec_write ; inc DWORD PTR [r12 + UI_TICK] ; mov eax, 1
+.Lab_r: pop rbx ; ret
+
+/* Export in a child process: it owns a copy of the engine, so live notes keep sounding */
+.Lexport:
+    cmp DWORD PTR [rip + x11_exp_pid], 0 ; jne .Lex_r
+    mov eax, [r12 + UI_CUR_PRESET] ; mov [r12 + UI_EXPORT_CUE], eax
+    mov eax, NR_fork ; syscall ; test eax, eax ; js .Lex_f ; jz .Lex_c ; mov [rip + x11_exp_pid], eax
+.Lex_r: ret
+.Lex_f: mov DWORD PTR [r12 + UI_EXPORT_FLASH], 2 ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
+.Lex_c: call .Lload_vargs ; call main_export_cue_wav ; mov edi, 2 ; sub edi, eax ; mov eax, NR_exit_group ; syscall
+
+/* Collect a finished export: exit code 1 = saved, anything else = failed */
+.Lexport_poll:
+    mov edi, [rip + x11_exp_pid] ; test edi, edi ; jz .Lex_r
+    push rax ; mov rsi, rsp ; mov eax, NR_wait4 ; mov edx, 1 ; xor r10d, r10d ; syscall ; pop rcx ; test eax, eax ; jz .Lex_r
+    mov DWORD PTR [rip + x11_exp_pid], 0 ; movzx ecx, cx ; cmp ecx, 0x100 ; setne al ; movzx eax, al ; inc eax
+    mov [r12 + UI_EXPORT_FLASH], eax ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
+
 .Lxr: mov edi, [rbp + XS_FD] ; mov r8, rdx ; call io_read_all ; cmp rax, r8 ; sete al ; movzx eax, al ; dec eax ; ret
 
 .Lset_prop2:
@@ -280,11 +323,11 @@ x11_run:
 .Lxr_p:
     call .Lpump ; cmp eax, 2 ; je .Lxr_ok ; test eax, eax ; js .Lxr_f
     call perf_tick ; test eax, eax ; jz .Lxr_nk ; mov WORD PTR [rbp + XS_DIRTY], 0x0101
-.Lxr_nk:
+.Lxr_nk: call .Lexport_poll
 
     xor eax, eax ; cmp [r12 + UI_EXPORT_REQ], eax ; je .Lsa_m
     mov [r12 + UI_EXPORT_REQ], eax
-    call .Lload_vargs ; call main_export_cue_wav ; mov ecx, 2 ; sub ecx, eax ; mov [r12 + UI_EXPORT_FLASH], ecx ; mov edi, -1 ; call perf_reset ; mov DWORD PTR [rbp + XS_LASTKEY], -1 ; mov BYTE PTR [rbp + XS_DIRTY], 1
+    call .Lexport
 .Lsa_m:
     xor eax, eax ; cmp [r12 + UI_MACROS_DIRTY], eax ; je .Lsa_p
     mov [r12 + UI_MACROS_DIRTY], eax ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros ; mov BYTE PTR [rbp + XS_DIRTY], 1
@@ -309,10 +352,7 @@ x11_run:
     cmp BYTE PTR [rbp + XS_GATE], 0 ; jne .Las_rn ; cmp DWORD PTR [rip + perf_rec_on], 0 ; jne .Las_rn
     call dsp_is_active ; test eax, eax ; jnz .Las_rn ; call .Lstop_aud ; jmp .Las_d2
 .Las_rn:
-    lea rbx, [rip + x11_audio_buf] ; mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call dsp_render_block
-    mov rdi, rbx ; mov esi, eax ; call audio_live_write ; test eax, eax ; jz .Las_bk
-    mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call perf_rec_write
-    inc DWORD PTR [r12 + UI_TICK] ; test DWORD PTR [r12 + UI_TICK], 7 ; jnz .Las_dn ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; jmp .Las_dn
+    call .Laud_block ; test eax, eax ; jz .Las_bk ; test DWORD PTR [r12 + UI_TICK], 7 ; jnz .Las_dn ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; jmp .Las_dn
 .Las_bk: call .Lstop_aud ; mov BYTE PTR [rbp + XS_AUDFAIL], 1 ; mov DWORD PTR [r12 + UI_STATUS], 1
 .Las_d2: mov WORD PTR [rbp + XS_DIRTY], 0x0101 ; jmp .Las_dn
 .Las_an:

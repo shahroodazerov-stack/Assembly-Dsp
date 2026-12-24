@@ -345,13 +345,13 @@ CUR="$(get_title)"
 # --- sound slots, resized window, keyboard layout --------------------------
 click() { at "$1" "$2"; xdo click "${3:-1}" >/dev/null 2>&1; sleep 0.15; }
 send_key Home
-HOME_CUE="$(cue_of "$(get_title)")"
+sleep 0.3; HOME_CUE="$(cue_of "$(get_title)")"
 click 37 708                                  # empty F2 slot: save
 send_key End
 click 37 708                                  # filled F2 slot: recall
 expect_cue "clicking a sound slot saves, then recalls" "$HOME_CUE"
 send_key End
-END_CUE="$(cue_of "$(get_title)")"
+sleep 0.3; END_CUE="$(cue_of "$(get_title)")"
 click 37 708 3
 send_key Home
 click 37 708
@@ -360,6 +360,51 @@ xdo windowsize "$WID" 1000 700 >/dev/null 2>&1; sleep 0.4
 click 109 170                                 # DREAD row: (140,170) on the canvas, 37 px top border
 expect_cue "clicks land on the right control in a smaller window" 256
 xdo windowsize "$WID" 1280 800 >/dev/null 2>&1; sleep 0.4
+CUR="$(get_title)"
+
+# --- favourites, similar sounds ---------------------------------------------
+send_key Home                                 # DREAD: 256
+send_key b
+click 1216 280                                # star on the third row: 258
+click 1163 85                                 # favourites list
+send_key End
+expect_cue "favourites list ends with the starred cue" 258
+send_key Right
+expect_cue "favourites list holds only the two marked cues" 256
+if [ "$(od -An -tu1 -j32 -N1 "$OUT/.celluloid86.fav" 2>/dev/null | tr -d ' ')" = "5" ]; then
+    pass "favourites are saved"
+else
+    fail "favourites file is missing or wrong"
+fi
+send_key m
+send_key Home
+expect_cue "similar sounds start with the cue itself" 256
+send_key Right
+sleep 0.3; SIM="$(cue_of "$(get_title)")"
+if [ "$SIM" != 256 ] && [ $((10#$SIM % 16)) -eq 0 ]; then
+    pass "the next similar sound is the same instrument (cue $SIM)"
+else
+    fail "similar sounds: cue $SIM is not another cue of the same instrument"
+fi
+send_key Escape
+alive "Escape leaves the list without quitting"
+
+# --- playing survives an export and a stalled display -----------------------
+pcm() { wc -c < "$APLAY_OUT" | tr -d ' '; }
+send_key space; sleep 0.3
+( cd "$ROOT" && ls celluloid86-[0-9]*.wav 2>/dev/null ) >"$OUT/wavs"
+WAV="celluloid86-$(printf %04d "$((10#$(cue_of "$(get_title)")))").wav"
+send_key p
+for _ in $(seq 1 30); do [ -s "$WAV" ] && break; sleep 0.1; done
+sleep 0.5
+if [ "$(stat -c %s "$WAV" 2>/dev/null)" = 1152044 ]; then pass "export while playing writes $WAV"; else fail "export while playing did not write a full $WAV"; fi
+grep -qx "$WAV" "$OUT/wavs" || rm -f "$WAV"
+kill -STOP "$XVFB_PID"; sleep 1; P0="$(pcm)"; sleep 1; P1="$(pcm)"; kill -CONT "$XVFB_PID"
+if [ $((P1 - P0)) -gt 60000 ]; then
+    pass "audio keeps flowing while the display is stalled ($((P1 - P0)) bytes)"
+else
+    fail "audio stopped while the display was stalled ($((P1 - P0)) bytes in 1 s)"
+fi
 CUR="$(get_title)"
 
 # --- exit via Escape --------------------------------------------------------

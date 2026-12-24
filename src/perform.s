@@ -42,6 +42,7 @@
 .Lenv_home: .asciz "HOME"
 .Lfmt_midi: .asciz "/dev/snd/midiC%uD%u"
 .Lfmt_slot: .asciz "%s/.celluloid86"
+.Lfmt_fav:  .asciz "%s/.celluloid86.fav"
 .Lfmt_take: .asciz "celluloid86-take-%3.wav"
 
 .section .bss
@@ -54,6 +55,9 @@ perf_sus:       .space 128             /* pitches ringing only because of the pe
 .globl perf_slots, perf_wav, perf_take
 perf_slots:     .space PF_SLOTS * SL_SIZE
 perf_slot_path: .space 256             /* empty = HOME unusable, slots last for the session */
+.globl perf_favs
+perf_favs:      .space PRESET_COUNT / 8 /* favourite cues, one bit each */
+perf_fav_path:  .space 256
 perf_midi_buf:  .space 64
 perf_wav:       .space WAV_HDR
 .balign 32
@@ -93,6 +97,10 @@ perf_init:
     lea rdi, [rip + .Lenv_home] ; call io_getenv ; test rax, rax ; jz .Lpi_r
     mov [rsp], rax ; mov rdi, rax ; call io_strlen ; cmp rax, 200 ; ja .Lpi_r
     lea rdi, [rip + perf_slot_path] ; lea rsi, [rip + .Lfmt_slot] ; mov rdx, rsp ; call io_fmt
+    lea rdi, [rip + perf_fav_path] ; lea rsi, [rip + .Lfmt_fav] ; mov rdx, rsp ; call io_fmt
+    mov eax, NR_open ; lea rdi, [rip + perf_fav_path] ; xor esi, esi ; syscall ; test eax, eax ; js .Lpi_s ; mov ebx, eax
+    mov edi, ebx ; lea rsi, [rip + perf_favs] ; mov edx, PRESET_COUNT / 8 ; call io_read_all ; mov edi, ebx ; call io_close
+.Lpi_s:
     mov eax, NR_open ; lea rdi, [rip + perf_slot_path] ; xor esi, esi ; syscall
     test eax, eax ; js .Lpi_r ; mov ebx, eax
     mov edi, ebx ; lea rsi, [rip + perf_slots] ; mov edx, PF_SLOTS * SL_SIZE ; call io_read_all
@@ -489,6 +497,18 @@ perf_render_midi:
 /* User sound slots: F2..F9 recall, with Shift store (cue + voicing + DNA)  */
 /* ------------------------------------------------------------------ */
 .Lslot: shl eax, 4 ; lea rdx, [rip + perf_slots] ; add rdx, rax ; ret
+
+/* perf_fav_toggle(eax = cue): flip its favourite mark and save the set */
+.globl perf_fav_toggle
+perf_fav_toggle:
+    lea rsi, [rip + perf_favs] ; btc DWORD PTR [rsi], eax
+    lea rdi, [rip + perf_fav_path] ; cmp BYTE PTR [rdi], 0 ; je .Lft_r
+    push rbx ; call io_open_write ; mov ebx, eax ; test eax, eax ; js .Lft_e
+    mov edi, ebx ; lea rsi, [rip + perf_favs] ; mov edx, PRESET_COUNT / 8 ; call io_write_all
+    push rax ; mov edi, ebx ; call io_close ; pop rax ; test rax, rax ; jns .Lft_p
+.Lft_e: mov DWORD PTR [rip + perf_msg], 3
+.Lft_p: pop rbx
+.Lft_r: mov eax, 1 ; ret
 
 /* perf_slot(eax = slot, esi = 1 to replace): recall it, or save into it when empty or Shift is held */
 .globl perf_slot

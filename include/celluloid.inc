@@ -87,7 +87,7 @@
 .equ UI_MACROS_DIRTY,   76       /* dword 1 = push macro offsets to DSP         */
 .equ UI_LAST_KNOB,      80       /* dword last clicked knob (-1 none)           */
 .equ UI_LAST_CLICK_MS,  84       /* qword monotonic us of last knob click       */
-.equ UI_EXPORT_OK,      92       /* dword 1 = last export ok, 0 = failed        */
+.equ UI_EXPORT_CUE,     92       /* dword cue of the last export                */
 .equ UI_SIZE,           128
 
 /* ------------------------------------------------------------------ */
