@@ -1566,7 +1566,7 @@ GUARDS = [
     # Tex 0 Felt Piano: expressive wool-felt attack, guaranteed low anchor, singing harmonics
     (1 << 0, 16,   5,  16),
     (1 << 0, 18,   0,   0),  # struck string: never holds
-    (1 << 0, 12, 128, 236),
+    (1 << 0, 12, 160, 236),  # hammer softness; only cues that say "muted" go below
     (1 << 0, 10,  18,  48),  # floor=18 fixes vanishing sub on ROMANCE 2192 & MIRTH 3328
     (1 << 0, 11,   0,  34),
     (1 << 0, 36,  80, 240),
@@ -1689,7 +1689,7 @@ GUARDS = [
 
 # Per-phrase voicing: FEELS[cat]["textures"][tex] names a specific articulation, so the cue
 # must play it. (cat, tex): {param: (lo, hi)} clamps applied after GUARDS; scenes still vary.
-# Only parameters that audibly change that engine are listed (e.g. brass ignores cutoff).
+# Only parameters that audibly change that engine are listed (e.g. brass and harp ignore cutoff).
 _HUM = dict(cutoff=(108, 122))
 _SOLO = dict(detune=(0, 24), chorus=(0, 0))
 _PLUCKED_BASS = dict(attack=(6, 12), decay=(110, 140), sustain=(0, 0))  # fingered string dies away
@@ -1698,7 +1698,8 @@ CUE_VOICES = {
     # Felt piano
     (1, 0): dict(detune=(64, 96)),  # detuned, damp
     (3, 0): dict(reverb=(40, 80)),  # intimate wood
-    (11, 0): dict(reverb=(20, 70)),  # hammered
+    (9, 0): dict(cutoff=(128, 140)),  # muted
+    (11, 0): dict(cutoff=(224, 236), reverb=(20, 70)),  # hammered
     (12, 0): dict(reverb=(200, 230)),  # out of focus
     # Strings (lfo_shape 3 = bow tremolo at the LFO rate)
     (1, 1): _TREMOLO, (7, 1): _TREMOLO,
