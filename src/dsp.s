@@ -715,6 +715,11 @@ p2_bl_dkt:   .float 0.75
 p2_bl_lift:  .long 0x3FACCCCD
 p2_bl_hold:  .long 0x3ECCCCCD  /* bell prime left after the strike energy has gone */
 p1_br_gn:    .float 0.0417       /* muted brass makeup gain per semitone below C4 */
+ch_spk_c3:    .float 12.0
+ch_spk_k:     .float 2.7
+ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than the cue's attack */
+fe_spk_slow:  .float 0.9
+fe_spk_slow_k: .float 1.6666667
 p1_br_spk_lo: .float -18.0      /* treble brass speaks at most ~2x faster than the cue's attack */
 p1_br_steep: .float 0.0015    /* brass steepening lost per semitone above C2 */
 p1_rad_kt:   .long 0x3CA3D70A  /* deeper roll-off per semitone below C4 */
@@ -770,6 +775,8 @@ p1_br_b0_k: .long 0X3E75C28F
 p1_br_det_cap: .long 0X3B9374BC
 p1_br_ln2: .long 0X3F317218
 p1_br_det_ras: .long 0X3F81EB85
+p1_br_ph2: .float 0.04
+p1_br_ph3: .float 0.96
 p1_br_ens_a8: .long 0X3C0B4396
 p1_br_a2_sc: .long 0X3F83D70A
 p1_br_side_hi: .long 0X3F051EB8
@@ -2046,12 +2053,21 @@ dsp_fe_note_on:
     vmulss xmm1, xmm1, [rbx + PO_ATT_TAU]
     vmulss xmm1, xmm1, [rsp + 16]           /* * hum_env */
     mov eax, [rbx + PO_TEXTURE]
-    cmp eax, 9 ; je .Lno_spk ; cmp eax, 5 ; jne .Lno_spk_dn
+    cmp eax, 9 ; je .Lno_spk ; cmp eax, 6 ; je .Lno_spk ; cmp eax, 5 ; jne .Lno_spk_dn
 .Lno_spk:                                   /* organ pipes and horns: longer air columns speak more slowly */
     vmovaps xmm4, xmm1 ; mov ecx, 60 ; sub ecx, r12d ; vcvtsi2ss xmm0, xmm0, ecx
-    cmp eax, 9 ; je .Lno_spk_org
+    cmp eax, 9 ; je .Lno_spk_org ; cmp eax, 6 ; je .Lno_spk_ch
     vsubss xmm0, xmm0, [rip + fe_6] ; vmulss xmm0, xmm0, [rip + fc_1_5]      /* real horns and trumpets reach level in ~150 ms at C4 */
     vmaxss xmm0, xmm0, [rip + p1_br_spk_lo]
+    jmp .Lno_spk_slow
+.Lno_spk_ch:                                /* real singers: ~400 ms at C3, ~170 ms at C4 */
+    vsubss xmm0, xmm0, [rip + ch_spk_c3] ; vmulss xmm0, xmm0, [rip + ch_spk_k]
+    vmaxss xmm0, xmm0, [rip + ch_spk_lo] ; vminss xmm0, xmm0, [rdi - 124]
+.Lno_spk_slow:                              /* cues with a slow attack (0.3-0.9 s and up) keep their swell */
+    vmovss xmm2, [rip + fe_spk_slow] ; vsubss xmm2, xmm2, [rbx + PO_ATT_TAU]
+    vmulss xmm2, xmm2, [rip + fe_spk_slow_k]
+    vminss xmm2, xmm2, [rdi - 128] ; vmaxss xmm2, xmm2, [rdi - 124]
+    vminss xmm3, xmm0, [rdi - 124] ; vsubss xmm0, xmm0, xmm3 ; vfmadd231ss xmm0, xmm3, xmm2
     jmp .Lno_spk_x
 .Lno_spk_org:
     vmulss xmm4, xmm4, [rip + fe_spk_org]
@@ -4152,10 +4168,10 @@ dsp_phys1_note_on:
 
     /* -------- tex 5 (Orchestral Brass Swell) Init -------- */
 .Lp1no_br:
-    /* Exact +/-90 deg quadrature phases (0.00c pull, zero mono cancel!) */
+    /* Section starts together (+/-14 deg): from quadrature the horns beat up to level only after ~300 ms */
     vmovss  xmm0, [r15 + V_PH1]
-    vaddss  xmm1, xmm0, [rbp - 116] ; vroundss xmm2, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm2 ; vmovss [r15 + V_PH2], xmm1
-    vaddss  xmm1, xmm0, [rbp - 72] ; vroundss xmm2, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm2 ; vmovss [r15 + V_PH3], xmm1
+    vaddss  xmm1, xmm0, [rip + p1_br_ph2] ; vroundss xmm2, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm2 ; vmovss [r15 + V_PH2], xmm1
+    vaddss  xmm1, xmm0, [rip + p1_br_ph3] ; vroundss xmm2, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm2 ; vmovss [r15 + V_PH3], xmm1
     vmulss  xmm1, xmm0, [rbp - 120] ; vmovss [r15 + V_PH_SUB], xmm1
     mov     DWORD PTR [r15 + V_PH4], 0        /* V_BR_ENS = 0 */
     mov     eax, [rbp - 12] ; mov [r15 + V_STIFF_B], eax /* V_BR_APREV = 0.06 */
