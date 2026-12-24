@@ -6,7 +6,7 @@
  * Linked flat at 0x4000B0 directly inside ELF64 PT_LOAD R E:
  *   0x4000B0: loader_load_chunk(edi=0|1|2)  (called by C0/C1 for lazy unpack)
  *   _start:   ELF e_entry (unpacks Chunk 0 preserving kernel rsp -> jmp 0x500000)
- *   loader_hdr: 9 x u16 (18 B) metadata patched by tools/pack.py immediately before payload_data
+ *   loader_hdr: 10 x u16 (20 B) metadata patched by tools/pack.py immediately before payload_data
  */
 .intel_syntax noprefix
 
@@ -25,10 +25,10 @@
 .equ W_ST_TAB,       0x020000   /* float[4096]             16,384 B  */
 .equ W_SQ_TAB,       0x024000   /* float[4096]             16,384 B  */
 .equ W_ICTAB,        0x028000   /* u8[1<<18]              262,144 B  */
-.equ W_TMP,          0x068000   /* C1 warm tmp             65,536 B  */
 .equ W_MS_ALL,       0x080000   /* W[3][16][256][64]    3,145,728 B  */
 .equ W_BH,           0x680000   /* Bh[1<<21]           16,777,216 B  */
-.equ W_TOTAL,        0x1680000  /* Total arena         23,592,960 B  */
+.equ W_TMP,          0x1680000  /* C0 + C1 warm tmp       262,144 B  */
+.equ W_TOTAL,        0x16C0000  /* Total arena         23,855,104 B  */
 .equ GM_G,           0x300000   /* offset of G[3][16][256][64] from W */
 
 /* X86St byte offsets (28 B, stored at [rbp + S_XS]; b[0] immediately follows at +28!) */
@@ -99,7 +99,7 @@
 .equ H_C1T,          87
 .equ H_C2N,          93
 .equ H_Z,            95
-.equ H_PAY,          99
+.equ H_PAY,          101
 
 .section .text
 
@@ -152,7 +152,7 @@ loader_load_chunk:
     movzx eax, WORD PTR [rbx + rcx*2 + H_Z - 2] ; add r13, rax ; loop .Llc_po
 .Llc_s0:
     /* Prefix sums se[0..5] for C0(t,r,s) + C1(t,r,s) */
-    xor eax, eax ; xor ecx, ecx
+    mov eax, [rbx + H_Z + 2] ; xor ax, ax ; xor ecx, ecx     /* c0_t bits 16..31 (word after z1) */
 .Llc_se:
     movzx edx, WORD PTR [rbx + rcx*2 + H_HDR]
     add eax, edx ; mov [rbp + rcx*4 + S_SE], eax ; inc ecx ; cmp cl, 6 ; jb .Llc_se
@@ -167,7 +167,7 @@ loader_load_chunk:
 .Llc_m1:
     lea rdi, [r15 + W_TMP] ; mov [rbp + S_BUF], rdi ; push rdi
     mov edx, 0x500000 ; mov esi, edx ; mov ecx, [rbp + S_SE + 8] ; mov [rbp + S_WARM], ecx ; rep movsb
-    pop rdi ; movzx esi, WORD PTR [rbx + H_HDR] ; xor ecx, ecx ; call cm_asm_x86_bcj
+    pop rdi ; mov esi, [rbp + S_SE] ; xor ecx, ecx ; call cm_asm_x86_bcj
     mov eax, [rbp + S_SE + 20] ; mov cl, 6
 
 .Llc_dec:
@@ -418,7 +418,7 @@ loader_load_chunk:
 .Llc_bcj:
     push rsi
     mov al, [rbp + S_ID] ; cmp al, 2 ; je .Llc_pr2
-    movzx esi, WORD PTR [rbx + H_HDR] ; test al, al ; jz .Llc_b0 ; movzx esi, WORD PTR [rbx + H_C1T]
+    mov esi, [rbp + S_SE] ; test al, al ; jz .Llc_b0 ; movzx esi, WORD PTR [rbx + H_C1T]
 .Llc_b0:
     mov rdi, r12 ; mov edx, r12d ; push 1 ; pop rcx ; call cm_asm_x86_bcj
 .Llc_pr2:
@@ -629,12 +629,12 @@ cm_asm_x86_bcj:
     .byte 0x05, 0x77, 1,0xF8,0xC8, 0
     .byte 0xC2, 0xC6, 1,0xFC,0x70, 0xBA, 0xA4, 0xAC, 0, 0
 
-/* Chunk metadata table (9 x u16 = 18 B, patched by tools/pack.py) immediately before payload_data */
+/* Chunk metadata table (10 x u16 = 20 B, patched by tools/pack.py) immediately before payload_data */
 .globl loader_hdr
 loader_hdr:
     .word 0, 0, 0             /* +0:  c0_t, c0_r, c0_s */
     .word 0, 0, 0             /* +6:  c1_t, c1_r, c1_s */
-    .word 0, 0, 0             /* +12: c2_n, z0, z1     */
+    .word 0, 0, 0, 0          /* +12: c2_n, z0, z1, c0_t >> 16 */
 payload_data:
 
 /* Compile-time assertions guaranteeing disp8 table offsets stay exact */
