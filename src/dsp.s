@@ -5282,6 +5282,11 @@ dsp_phys1_pre_filter:
     lea     rcx, [rip + p1_cat_vowel_ab]
     movzx   eax, BYTE PTR [rcx + rax]
     mov     edx, eax ; and eax, 15 ; shr edx, 4
+    /* From A#5 up sopranos open 'oo' and 'oh' to 'ah': the pitch is past those vowels' formants,
+     * whose outputs otherwise cancel and leave near-silent notes around D6. */
+    cmp     BYTE PTR [r15 + V_NOTE], 82 ; jb .Lpf_vow
+    mov     ecx, 2 ; cmp eax, ecx ; cmovb eax, ecx ; cmp edx, ecx ; cmovb edx, ecx
+.Lpf_vow:
     imul    eax, eax, 60 ; imul edx, edx, 60
     lea     r8, [rip + choir_vowels_5f] ; lea r9, [r8 + rdx] ; add r8, rax
 

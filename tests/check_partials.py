@@ -56,4 +56,17 @@ with tempfile.TemporaryDirectory() as d:
     good = h[0] < h[3] - 5 and max(h[7:9]) < min(sung - 3, h[3] - 20)
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir 'ah' C4: H1 {h[0] - h[3]:.1f}, H2 {h[1] - h[3]:.1f}, H8-H9 {max(h[7:9]) - h[3]:.1f}, H11-H13 {sung - h[3]:.1f} dB from H4")
+    # No high choir note may drop out: 'oo' and 'oh' formants used to cancel around D6.
+    def rms_db(preset, note):
+        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note),
+                        "--velocity", "100", "--duration", "1.8"], check=True, stdout=subprocess.DEVNULL)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))
+        return 10 * math.log10(sum(v * v for v in pcm) / len(pcm) / 32768 ** 2 + 1e-12)
+    for preset in (262, 998):
+        level = {n: rms_db(preset, n) for n in (78, 84, 86, 88, 92)}
+        dip = min(level[78], level[92]) - min(level.values())
+        good = dip < 6
+        ok &= good
+        print(f"{'PASS' if good else 'FAIL'}  choir cue {preset}: quietest note 78-92 is {dip:.1f} dB below its neighbours")
 sys.exit(not ok)
