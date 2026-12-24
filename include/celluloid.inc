@@ -79,14 +79,14 @@
 .equ UI_TEX_FILTER,     40       /* dword -1 = all, 0..15 = archetype filter    */
 .equ UI_VOICING,        44       /* dword 0=single, 1=5th, 2=triad, 3=open      */
 .equ UI_MACROS,         48       /* 8 signed bytes (-100..+100) live offsets    */
-.equ UI_EXPORT_FLASH,   56       /* dword toast timer after WAV export          */
+.equ UI_EXPORT_FLASH,   56       /* dword last export: 0 none, 1 saved, 2 failed*/
 .equ UI_EXPORT_REQ,     60       /* dword 1 = x11 should export current WAV     */
-.equ UI_DRAG_KNOB,      64       /* dword -1 = none, 0..7 = active knob drag    */
+.equ UI_DRAG_KNOB,      64       /* dword -1 none, 0..7 macro, 8 cue scrollbar  */
 .equ UI_DRAG_START_Y,   68       /* dword drag anchor Y                         */
 .equ UI_DRAG_START_VAL, 72       /* dword drag anchor offset                    */
 .equ UI_MACROS_DIRTY,   76       /* dword 1 = push macro offsets to DSP         */
 .equ UI_LAST_KNOB,      80       /* dword last clicked knob (-1 none)           */
-.equ UI_LAST_CLICK_MS,  84       /* qword monotonic ms of last knob click       */
+.equ UI_LAST_CLICK_MS,  84       /* qword monotonic us of last knob click       */
 .equ UI_EXPORT_OK,      92       /* dword 1 = last export ok, 0 = failed        */
 .equ UI_SIZE,           128
 
