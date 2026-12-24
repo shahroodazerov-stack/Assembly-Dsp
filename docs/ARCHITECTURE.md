@@ -192,6 +192,10 @@ denormal stalls.
   Vibrato depth wanders ±35 %. Replaying a loaded cue live keeps the reverb, release
   tails and random state; loading another cue fades the old one over 8 ms. A key
   restruck while held releases its previous voice. `--render` stays deterministic.
+  **Legato:** on strings, brass, choir and flute, a note played while exactly one other
+  within an octave has been held for 0.1 s takes over from it: no bow, tongue or breath burst, a 30–90 ms
+  attack, a short slide (up to 1 semitone) and a 60 ms fade of the note being left.
+  Chords and pedalled notes keep full attacks.
 - **Throughput:** **`47.6–63.1× realtime`** single-voice packed (`54.0–62.9× RT`
   raw; `--bench --seconds 4`; 120 s sustained `p2937: 62.01× RT` packed), and
   **`25.8–37.3× RT`** 4-voice 10 s chord WAV render on `.raw` (`268.2–387.7 ms`
