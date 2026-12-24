@@ -189,7 +189,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
     diffuser, and a **16-line split-bank prime FDN** (`[1181..4019]`) with
     paraunitary velvet scattering, 3-band proportional TPT shelving, and LR4
     275 Hz Late Side HPF. Each cue gets its own room: reverb time and wall distance
-    follow the instrument (close stage for piano, cathedral for organ and choir), and
+    follow the instrument (close stage for piano, cathedral for organ and choir), so does distance, and
     chorus and echoes feed the room too.
   - *Stages 3–4 — Abbey Road / Sterling Mastering Console*: NaN/Inf guard, 25 Hz
     sub HPF, **LR4 185 Hz M/S bass rescue** + 2.8 kHz Side air, 4-band Pultec /

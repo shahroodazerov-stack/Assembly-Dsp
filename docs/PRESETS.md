@@ -117,7 +117,7 @@ ASM↔Python parity verified with `--check`):
 | 21 | `PR_LFO_DEPTH` | 1 | Modulation depth (delayed-onset vibrato envelope) |
 | 22 | `PR_LFO_SHAPE` | 1 | 0 sine, 1 triangle, 2 saw, 3 square, 4 S&H; 3 on texture 1 is tremolo bowing and on texture 9 an organ tremulant (per-archetype safe nibble table) |
 | 23 | `PR_GLIDE` | 1 | Micro-drift scale (`0.5×..2.0×` 2-pole orthogonal Brownian pitch/filter/amp drift) |
-| 24 | `PR_REVERB` | 1 | FDN reverb mix (`0..0.72`) and T60 (`0.60..8.50 s`, then × the texture's room scale, `75%` piano .. `180%` organ) |
+| 24 | `PR_REVERB` | 1 | FDN reverb mix (`0..0.72`, then × the texture's distance, `100..240%`) and T60 (`0.60..8.50 s`, then × the texture's room scale, `75%` piano .. `180%` organ) |
 | 25 | `PR_DELAY` | 1 | True stereo ping-pong tape delay mix & feedback |
 | 26 | `PR_CHORUS` | 1 | 6-tap Solina ensemble chorus blend |
 | 27 | `PR_SHIMMER` | 1 | Grain-free octave shimmer diffuser send |

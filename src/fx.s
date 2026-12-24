@@ -238,6 +238,9 @@ fxm_tex_delay_b:.byte 19,33,29,24,12,27,38,17, 26,35,23,41,6,14,44,21
 fx_tex_t60_u8:  .byte 75, 85, 100, 100, 100, 95, 150, 80, 90, 180, 85, 100, 80, 100, 160, 100
 /* Texture 0..15 -> +12st shimmer level (%). < 100 marks an acoustic instrument: no +7st either */
 fx_tex_oct_u8:  .byte 25, 30, 100, 100, 100, 20, 50, 35, 30, 30, 100, 100, 100, 100, 100, 100
+/* Texture 0..15 -> reverb send (%): how far back the player sits. Close piano, far organ and choir */
+fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 200, 230, 150, 170, 240, 120, 120, 100, 100, 160, 130
+fx_room_min:    .float 0.55       /* smallest room; 0.5 lets the short tails ring more */
 fx_room_ref:    .float 2.8        /* T60 (s) of the full-size hall the ER/FDN lengths describe */
 /* Feel 0..15 -> +7st fifth halo (*0.01) */
 sh_cat_5th_u8:  .byte 18, 0, 6, 10, 12, 18, 16, 0, 14, 4, 10, 0, 22, 12, 24, 20
@@ -653,6 +656,12 @@ dsp_fx_update_live:
     vmulss xmm0, xmm0, [rip + fc_10]
     movzx eax, BYTE PTR [r12 + PR_TEXTURE]
     and eax, 15
+    lea rcx, [rip + fx_tex_dist_u8]
+    movzx edx, BYTE PTR [rcx + rax]
+    vcvtsi2ss xmm1, xmm1, edx
+    vmulss xmm1, xmm1, [rip + sh_c001]
+    vmulss xmm1, xmm1, [rbx + FP_REV_MIX]
+    vmovss [rbx + FP_REV_MIX], xmm1
     lea rcx, [rip + fx_tex_t60_u8]
     movzx eax, BYTE PTR [rcx + rax]
     vcvtsi2ss xmm1, xmm1, eax
@@ -2288,7 +2297,7 @@ fx_rev_init:
 /* ------------------------------------------------------------------ */
 /* fx_rev_set_room(xmm0 = T60 seconds)                                */
 /* Mean free path grows with T60, so shorter rooms get closer walls:  */
-/* size = clamp(T60 / 2.8, 0.5, 1) scales every ER and FDN length.    */
+/* size = clamp(T60 / 2.8, 0.55, 1) scales every ER and FDN length.    */
 /* Longer rooms keep full size; late gain = sqrt(2.8 / T60) holds the */
 /* tail's energy so a cathedral is longer, not louder.                */
 /* Call before the first block only. Clobbers rax, rcx, rdx, ymm0..2. */
@@ -2303,7 +2312,7 @@ fx_rev_set_room:
     vmulss xmm1, xmm1, [rip + rev_fc_085]
     vmovss [rip + rev_late_g], xmm1
     vminss xmm0, xmm0, xmm2
-    vmaxss xmm0, xmm0, [rip + v_half]
+    vmaxss xmm0, xmm0, [rip + fx_room_min]
     vbroadcastss ymm0, xmm0             /* size */
     vmulps ymm1, ymm0, [rip + v_fdn_primes_a]
     vmulps ymm2, ymm0, [rip + v_fdn_primes_b]
