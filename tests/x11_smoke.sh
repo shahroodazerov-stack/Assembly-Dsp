@@ -298,6 +298,50 @@ send_key space
 T8="$(wait_title_change "$CUR" 15)" || true
 CUR="$T8"
 
+# --- search, sound filter, wheel, random, macros, shortcut sheet --------------
+cue_of() { printf '%s' "$1" | sed 's/^[^|]*| *//;s/ .*//'; }
+at() { xdo mousemove --window "$WID" "$1" "$2" >/dev/null 2>&1; }
+expect_cue() { # label, wanted cue id
+    local t
+    for _ in $(seq 1 25); do
+        t="$(cue_of "$(get_title)")"
+        [ "$t" = "$2" ] && { pass "$1 (cue $t)"; return; }
+        sleep 0.1
+    done
+    fail "$1: cue $t, wanted $2"
+}
+alive() { sleep 0.2; if kill -0 "$APP_PID" 2>/dev/null; then pass "$1"; else fail "$1: app exited"; fi; }
+
+send_key slash
+xdo type --delay 30 "requiem winter" >/dev/null 2>&1
+expect_cue "search finds Winter Requiem from any feel, any word order" 741
+send_key Return
+send_key Escape
+alive "Escape clears a search without quitting"
+send_key Home
+expect_cue "Home goes to the feel's first cue" 512
+send_key Next
+expect_cue "Page Down jumps 8 cues" 520
+send_key bracketright
+expect_cue "sound filter keeps only matching cues" 512
+send_key Right
+expect_cue "next cue follows the filter" 528
+send_key bracketleft
+send_key Home
+at 1090 300; for _ in 1 2 3 4; do xdo click 5 >/dev/null 2>&1; done
+at 1090 160; xdo click 1 >/dev/null 2>&1
+expect_cue "wheel scrolls the cue list 12 rows" 524
+send_key slash
+xdo type --delay 30 "zzzz" >/dev/null 2>&1
+sleep 0.3; KEPT="$(cue_of "$(get_title)")"
+send_key Return; send_key Right; send_key n
+alive "empty search result is handled"
+send_key Escape
+send_key F1; send_key Escape
+alive "Escape closes the shortcut sheet without quitting"
+expect_cue "an empty result keeps the last selected cue" "$KEPT"
+CUR="$(get_title)"
+
 # --- exit via Escape --------------------------------------------------------
 send_key Escape
 exited=0
