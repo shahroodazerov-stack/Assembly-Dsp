@@ -109,6 +109,8 @@ port is connected.
   pedal (CC64), mod wheel (CC1, moves the Motion macro) and all notes off
   (CC120/123). Pitch bend moves
   every sounding note by up to ±2 semitones. ALSA sequencer-only software ports are not seen.
+- **Legato:** with a string, brass, choir or flute cue, press the next key before
+  letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
 
 ### Live audio backend

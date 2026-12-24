@@ -51,6 +51,7 @@
 .equ V_GATE,        2   - V_BIAS
 .equ V_NOTE,        3   - V_BIAS
 .equ V_AGE,         4   - V_BIAS
+.equ LEG_AGE,       12000              /* a legato note starts as if 0.25 s old */
 .equ V_VEL,         8   - V_BIAS
 .equ V_ENV,         12  - V_BIAS
 .equ V_INC1,        16  - V_BIAS
@@ -950,6 +951,14 @@ fe_tex_onset_m8:.byte 8, 18, 8, 8, 0, 12, 18, 8, 12, 12, 16, 12, 0, 0, 18, 0
 /* Extra filter octaves per unit velocity, for textures whose tone barely followed the touch */
 fe_tex_soft_oct:.byte 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 4, 3, 0, 3
 
+/* Legato: slide reach in semitones for textures 1, 5, 6, 8; slide tau 20 ms and release tau 60 ms per 8 samples */
+.balign 4
+fc_leg_reach:   .float 1.0, 0.0, 0.0, 0.0, 0.7, 1.0, 0.0, 0.3
+fc_leg_sl:      .float 0.991701
+fc_leg_rel:     .float 0.997226
+fc_leg_a90:     .float 2.314815e-4  /* 1 / (0.09 s * 48000) */
+fc_leg_a30:     .float 6.944444e-4
+
 /* Max per-note intonation error in half-cents: bowed/blown/sung wander, fixed-pitch stays put */
 fe_tex_int_hc:  .byte 1, 5, 1, 1, 0, 5, 6, 1, 4, 1, 3, 1, 0, 0, 3, 0
 
@@ -1394,6 +1403,9 @@ dsp_bend_tgt:   .zero 4      /* pitch ratio - 1, so zeroed memory means no bend 
 dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
 dsp_trem_ph:    .zero 4
+.balign 8
+dsp_leg_old:    .zero 8      /* legato pair: the voice being left (0 = none) */
+dsp_leg_new:    .zero 8      /* ... and the one that took over */
 .balign 8
 vq_ptr:         .zero 4 * 8     /* voices waiting to nest into the current ladder batch */
 lad_ctx:        .zero 4 * 32    /* {VR_OS buffer, fe_blk, voice + V_BIAS, pad} per pending ladder */
@@ -7461,6 +7473,11 @@ dsp_note_off:
     mov DWORD PTR [rcx + 12], 0 ; mov DWORD PTR [rcx + 488], 0 ; mov QWORD PTR [rcx + 232], 0
     jmp .Ldoff_nx
 .Ldoff_rel:
+    /* Left for a legato note less than 0.4 s ago: the player has moved on, so fade within ~60 ms */
+    cmp rcx, [rip + dsp_leg_old] ; jne .Ldoff_nlg ; mov rax, [rip + dsp_leg_new]
+    mov QWORD PTR [rip + dsp_leg_old], 0 ; cmp DWORD PTR [rax + 4], LEG_AGE + 19200 ; ja .Ldoff_nlg
+    vmovss xmm0, [rcx + 216] ; vminss xmm0, xmm0, [rip + fc_leg_rel] ; vmovss [rcx + 216], xmm0
+.Ldoff_nlg:
     mov BYTE PTR [rcx + 2], 0 ; mov BYTE PTR [rcx + 1], 4
     vmovss xmm0, [rcx + 12] ; vmaxss xmm0, xmm0, [rip + fe_0001_f]
     vmovss [rcx + 208], xmm0
@@ -7483,7 +7500,7 @@ dsp_note_on:
     mov edi, r13d ; test edi, edi ; jz .Lon_nk ; call dsp_note_off  /* restruck key releases its old voice (0 = all) */
 .Lon_nk:
     lea rbp, [rip + dsp_fc + 128]
-    lea r9, [rip + dsp_voices] ; mov r8, r9 ; xor r11d, r11d ; xor r12d, r12d
+    lea r9, [rip + dsp_voices] ; mov r8, r9 ; xor r11d, r11d ; xor r12d, r12d ; xor ebx, ebx
     mov r10d, 16 ; vmovss xmm1, [rbp + DC_18]
 .Lon_sc:
     cmp BYTE PTR [r9], 0 ; jne .Lon_act
@@ -7491,7 +7508,8 @@ dsp_note_on:
 .Lon_act:
     inc r12d
     vmovss xmm2, [r9 + 12]
-    cmp BYTE PTR [r9 + 2], 0 ; je .Lon_s1 ; vaddss xmm2, xmm2, [rbp + DC_2] ; jmp .Lon_s2
+    cmp BYTE PTR [r9 + 2], 0 ; je .Lon_s1 ; vaddss xmm2, xmm2, [rbp + DC_2]
+    inc ebx ; mov rsi, r9 ; jmp .Lon_s2                 /* held notes, and the last one seen */
 .Lon_s1: vsubss xmm2, xmm2, [rbp + DC_1]
 .Lon_s2:
     cmp DWORD PTR [r9 + 4], 240 ; jae .Lon_s3 ; vaddss xmm2, xmm2, [rbp + DC_8]
@@ -7505,6 +7523,14 @@ dsp_note_on:
     vmovq xmm0, QWORD PTR [r15 + 232] ; vmovq xmm1, QWORD PTR [rip + dsp_steal_lr]
     vaddps xmm1, xmm1, xmm0 ; vmovq QWORD PTR [rip + dsp_steal_lr], xmm1
 .Lon_init:
+    /* Legato: strings, brass, choir & flute, when exactly one note has been held for over 0.1 s.
+       Notes struck together, and further notes of a held chord, keep their own full attack. */
+    mov eax, [rip + p_base + 4] ; mov edx, 0x162 ; bt edx, eax ; jnc .Lon_nleg
+    dec ebx ; jnz .Lon_nleg ; cmp rsi, r15 ; je .Lon_nleg
+    movzx eax, BYTE PTR [rsi + 3] ; sub eax, r13d ; add eax, 12 ; cmp eax, 24 ; ja .Lon_nleg   /* over an octave away: another part */
+    cmp DWORD PTR [rsi + 4], 4800 ; jae .Lon_leg
+.Lon_nleg: xor esi, esi
+.Lon_leg: mov [rip + dsp_leg_old], rsi ; mov [rip + dsp_leg_new], r15
     mov rdi, r15 ; lea rsi, [rip + p_base] ; mov edx, r13d ; mov ecx, r14d
     lea r8, [rip + dsp_rng] ; mov r9d, r12d
     call dsp_fe_note_on
@@ -7513,6 +7539,22 @@ dsp_note_on:
 .Lon_p2:
     mov rdi, r15 ; lea rsi, [rip + p_base] ; call dsp_phys2_note_on
 .Lon_td:
+    mov rsi, [rip + dsp_leg_old] ; test rsi, rsi ; jz .Lon_end
+    /* No new bow catch, tongue or breath burst; vibrato and section are already going */
+    vmovss xmm0, [rip + fe_022] ; vmovss [r15 + 56], xmm0
+    mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0
+    /* Attack 3x faster, within 30..90 ms */
+    cmp DWORD PTR [r15 + 116], 0 ; je .Lon_lat
+    vmovss xmm0, [r15 + 100] ; vmulss xmm0, xmm0, [rbp + DC_3] ; vmaxss xmm0, xmm0, [rip + fc_leg_a90] ; vminss xmm0, xmm0, [rip + fc_leg_a30] ; vmovss [r15 + 100], xmm0
+.Lon_lat:
+    /* Slide in from the old note, by at most the texture's reach (brass 0.7, choir 1, strings 1, flute 0.3 st) */
+    movzx eax, BYTE PTR [rsi + 3] ; sub eax, r13d ; vcvtsi2ss xmm0, xmm0, eax
+    mov eax, [rip + p_base + 4] ; lea rcx, [rip + fc_leg_reach] ; vmovss xmm1, [rcx + rax*4 - 4]
+    vminss xmm0, xmm0, xmm1 ; vxorps xmm1, xmm1, [rip + v_sign_mask] ; vmaxss xmm0, xmm0, xmm1
+    vmulss xmm0, xmm0, [rip + fc_inv12] ; vdivss xmm1, xmm0, [r15 + 8] ; vmovss [r15 + 228], xmm1
+    mov eax, [rip + fc_leg_sl] ; mov [r15 + 224], eax
+    call dsp_exp2 ; vfmadd231ss xmm0, xmm0, [rip + dsp_bend_cur] ; vmovss [r15 + 248], xmm0
+.Lon_end:
     mov DWORD PTR [rip + dsp_tail], 432000
     pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; pop rbp ; xor eax, eax ; ret
 
