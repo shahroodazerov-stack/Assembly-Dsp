@@ -277,9 +277,15 @@ Gives every channel of the song its own cue and mixes them:
   `--preset`, so the parts belong together. The chosen cues are printed.
 - A list names cues for the channels that play notes, in rising channel order.
   `auto`, an empty entry or a missing one is chosen automatically.
-- Each part has its own 16 voices, room and pitch bend, and follows the song's
-  channel volume (CC7), expression (CC11) and pan (CC10). These three have no
-  effect without `--parts`.
+- Each part has its own 16 voices and pitch bend, and follows the song's channel
+  volume (CC7), expression (CC11) and pan (CC10). These three have no effect
+  without `--parts`.
+- All parts play in one hall, the one of the string cue in the feel and scene of
+  `--preset`. Pan moves the player, not the hall: the reverb still answers from
+  both sides.
+- A channel without CC10 gets a seat that fits its instrument (violins left,
+  cellos and basses right, horns left, trombones right). Automatic parts are also
+  levelled for their register, so low strings and brass are not buried.
 - The whole mix is turned down only if its peak would pass -1 dBFS.
 - Songs over two hours are refused in this mode, because the mix is kept in memory
   (about 23 MB per minute).
