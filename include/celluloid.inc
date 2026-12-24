@@ -88,6 +88,9 @@
 .equ UI_LAST_KNOB,      80       /* dword last clicked knob (-1 none)           */
 .equ UI_LAST_CLICK_MS,  84       /* qword monotonic us of last knob click       */
 .equ UI_EXPORT_CUE,     92       /* dword cue of the last export                */
+.equ UI_SONG_REQ,       96       /* dword 1 = render ui_spath, 2 = cancel       */
+.equ UI_SONG_PCT,       100      /* dword song render: 0 idle, else percent + 1 */
+.equ UI_SONG_MSG,       104      /* dword last song: 1 saved, 2 failed, 3 cancelled */
 .equ UI_SIZE,           128
 
 /* ------------------------------------------------------------------ */

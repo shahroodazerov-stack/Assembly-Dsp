@@ -285,6 +285,9 @@ All UI code lives in **Chunk 1** (`0x600000`, `12,777 B` raw / `5,930 B` packed,
 - **Audio while drawing:** one thread renders sound and draws. `.Lxw` never waits for
   a busy X server: while the socket is full it keeps rendering audio blocks. Exports
   run in a forked child, so they neither pause nor reset the live engine.
+- **Song panel:** `ui.s` lists a folder with `getdents64` and fills `ui_spath`, `ui_sout`
+  and `ui_sparts`. `x11.s` forks a low-priority child that calls `perf_render_midi`, as
+  the command line does. The child counts frames in a shared page (`perf_prog`).
 - **Lazy canvas + 1-scanline X11 streaming (`src/x11.s`, `1,846 B` code):**
   allocates the 1280×800 offscreen canvas lazily via anonymous `mmap` only on the
   first UI frame and streams scanlines via `PutImage` over `/tmp/.X11-unix/X<N>`

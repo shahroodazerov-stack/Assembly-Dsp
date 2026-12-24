@@ -136,8 +136,22 @@ pass "Xvfb ready on $DISP"
 
 # --- launch app with mock aplay ------------------------------------------
 APLAY_OUT="$OUT/aplay.raw"
-HOME="$OUT" CELLULOID_APLAY="$MOCK_APLAY" MOCK_APLAY_OUT="$APLAY_OUT" DISPLAY="$DISP" \
-    "$BIN" --ui >"$OUT/app.log" 2>&1 &
+[[ "$BIN" == /* ]] || BIN="$ROOT/$BIN"
+mkdir -p "$OUT/songs/b-long"                  # the song panel starts in the folder the app runs in
+python3 - "$OUT/songs" <<'PY' || fail "could not write the test songs"
+import struct, sys
+def song(name, bars):
+    a = b"\0\xc0\x30" + b"".join(bytes([0, 0x90, n, 90, 0x83, 0x60, 0x80, n, 0]) for n in (60, 64, 67, 72) * bars)
+    b = b"\0\xc1\x2a" + b"".join(bytes([0, 0x91, n, 90, 0x83, 0x60, 0x81, n, 0]) for n in (36, 43, 36, 43) * bars)
+    tracks = b"".join(b"MTrk" + struct.pack(">I", len(e) + 4) + e + b"\0\xff\x2f\0" for e in (a, b))
+    open(f"{sys.argv[1]}/{name}", "wb").write(b"MThd" + struct.pack(">IHHH", 6, 1, 2, 480) + tracks)
+song("B two.MID", 1)
+song("b-long/long.mid", 900)
+open(sys.argv[1] + "/a broken.mid", "wb").write(b"nope" * 20)
+open(sys.argv[1] + "/notes.txt", "wb").write(b"x")
+PY
+( cd "$OUT/songs" && HOME="$OUT" CELLULOID_APLAY="$MOCK_APLAY" MOCK_APLAY_OUT="$APLAY_OUT" DISPLAY="$DISP" \
+    exec "$BIN" --ui ) >"$OUT/app.log" 2>&1 &
 APP_PID=$!
 
 WID=""
@@ -389,16 +403,47 @@ fi
 send_key Escape
 alive "Escape leaves the list without quitting"
 
+# --- MIDI song panel ----------------------------------------------------------
+S="$OUT/songs"
+song_kid() { pgrep -P "$APP_PID" -f -- --ui; }  # the forked render; the player has another command line
+song_done() { for _ in $(seq 1 80); do [ -s "$1" ] && [ -z "$(song_kid)" ] && return 0; sleep 0.1; done; return 1; }
+same_as_cli() { # label, window WAV, options...
+    local l="$1" w="$2"; shift 2
+    "$BIN" --render "$OUT/cli.wav" --midi "$S/B two.MID" "$@" >/dev/null 2>&1
+    if song_done "$w" && cmp -s "$w" "$OUT/cli.wav"; then pass "$l"; else fail "$l"; fi
+}
+send_key Home; sleep 0.3; CUE="$((10#$(cue_of "$(get_title)")))"
+xdo keydown Shift_L >/dev/null; xdo key a        # a pedalled note must not leak into the song
+xdo key o; xdo key End; xdo key Return; xdo keyup Shift_L >/dev/null
+same_as_cli "song panel, this cue: same WAV as the command line" "$S/B two-001.wav" --preset "$CUE"
+click 640 548                                 # One per instrument
+click 400 680                                 # Make WAV
+same_as_cli "song panel, one sound per instrument: a second, new file" "$S/B two-002.wav" --preset "$CUE" --parts auto
+click 830 548                                 # My sounds: F2 holds a cue, the other slots are empty
+click 400 680
+same_as_cli "song panel, my sounds: the slots become the part list" "$S/B two-003.wav" --preset "$CUE" --parts "$((10#$END_CUE))"
+send_key Up; send_key Return; sleep 0.5
+if [ "$(ls "$S"/*.wav | wc -l)" = 3 ]; then pass "a broken song leaves no file"; else fail "a broken song left a file"; fi
+send_key Home; send_key Down; send_key Return; sleep 0.3   # into b-long, whose only song gets selected
+send_key Return
+for _ in $(seq 1 30); do [ -n "$(song_kid)" ] && break; sleep 0.1; done
+RUN="$(song_kid)"; send_key Escape; send_key o; click 400 680; sleep 0.5
+if [ -n "$RUN" ] && ! kill -0 "$RUN" 2>/dev/null && ! ls "$S"/b-long/*.wav >/dev/null 2>&1; then
+    pass "Cancel stops a song and removes its file"
+else
+    fail "Cancel did not stop the song (pid '$RUN')"
+fi
+send_key Escape
+alive "Escape closes the song panel without quitting"
+
 # --- playing survives an export and a stalled display -----------------------
 pcm() { wc -c < "$APLAY_OUT" | tr -d ' '; }
 send_key space; sleep 0.3
-( cd "$ROOT" && ls celluloid86-[0-9]*.wav 2>/dev/null ) >"$OUT/wavs"
-WAV="celluloid86-$(printf %04d "$((10#$(cue_of "$(get_title)")))").wav"
+WAV="$S/celluloid86-$(printf %04d "$((10#$(cue_of "$(get_title)")))").wav"
 send_key p
 for _ in $(seq 1 30); do [ -s "$WAV" ] && break; sleep 0.1; done
 sleep 0.5
-if [ "$(stat -c %s "$WAV" 2>/dev/null)" = 1152044 ]; then pass "export while playing writes $WAV"; else fail "export while playing did not write a full $WAV"; fi
-grep -qx "$WAV" "$OUT/wavs" || rm -f "$WAV"
+if [ "$(stat -c %s "$WAV" 2>/dev/null)" = 1152044 ]; then pass "export while playing writes ${WAV##*/}"; else fail "export while playing did not write a full $WAV"; fi
 kill -STOP "$XVFB_PID"; sleep 1; P0="$(pcm)"; sleep 1; P1="$(pcm)"; kill -CONT "$XVFB_PID"
 if [ $((P1 - P0)) -gt 60000 ]; then
     pass "audio keeps flowing while the display is stalled ($((P1 - P0)) bytes)"

@@ -10,6 +10,9 @@
 .equ X11_CW_EVENT_MASK, 0x0022806F
 
 .equ NR_sendto,  44
+.equ NR_unlink,  87
+.equ NR_setpriority, 141
+.equ MAP_SHARED, 1
 .equ XS_FD,       0
 .equ XS_WID,      4
 .equ XS_GC,       8
@@ -65,6 +68,7 @@ x11_audio_buf: .zero X11_AUDIO_FRAMES * 4
 x11_title_req: .zero 192
 .balign 4
 x11_exp_pid:   .zero 4                /* running export child, 0 = none */
+x11_song_pid:  .zero 4                /* running song render, 0 = none */
 
 .section .text
 
@@ -100,14 +104,53 @@ x11_exp_pid:   .zero 4                /* running export child, 0 = none */
     mov eax, NR_fork ; syscall ; test eax, eax ; js .Lex_f ; jz .Lex_c ; mov [rip + x11_exp_pid], eax
 .Lex_r: ret
 .Lex_f: mov DWORD PTR [r12 + UI_EXPORT_FLASH], 2 ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
-.Lex_c: call .Lload_vargs ; call main_export_cue_wav ; mov edi, 2 ; sub edi, eax ; mov eax, NR_exit_group ; syscall
+.Lex_c: call .Lchild ; call .Lload_vargs ; call main_export_cue_wav ; mov edi, 2 ; sub edi, eax ; mov eax, NR_exit_group ; syscall
 
-/* Collect a finished export: exit code 1 = saved, anything else = failed */
+/* Forked child: let go of the window, player and MIDI port, and leave the CPU to the live sound */
+.Lchild:
+    push rbx ; mov ebx, 255
+.Lch_l: mov edi, ebx ; call io_close ; dec ebx ; cmp ebx, 2 ; ja .Lch_l ; pop rbx
+    mov eax, NR_setpriority ; xor edi, edi ; xor esi, esi ; mov edx, 10 ; syscall ; ret
+
+/* .Lreap(rdi = pid variable) -> ecx = 0 none or still running, 1 finished well (exit code 1), 2 failed */
+.Lreap:
+    xor ecx, ecx ; push rdi ; push rcx ; mov edi, [rdi] ; test edi, edi ; jz .Lre_n
+    mov rsi, rsp ; mov eax, NR_wait4 ; mov edx, 1 ; xor r10d, r10d ; syscall ; test eax, eax ; jz .Lre_n
+    movzx eax, WORD PTR [rsp] ; xor ecx, ecx ; cmp eax, 0x100 ; setne cl ; inc ecx
+    pop rax ; pop rdi ; mov DWORD PTR [rdi], 0 ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
+.Lre_n: pop rcx ; pop rdi ; ret
+
 .Lexport_poll:
-    mov edi, [rip + x11_exp_pid] ; test edi, edi ; jz .Lex_r
-    push rax ; mov rsi, rsp ; mov eax, NR_wait4 ; mov edx, 1 ; xor r10d, r10d ; syscall ; pop rcx ; test eax, eax ; jz .Lex_r
-    mov DWORD PTR [rip + x11_exp_pid], 0 ; movzx ecx, cx ; cmp ecx, 0x100 ; setne al ; movzx eax, al ; inc eax
-    mov [r12 + UI_EXPORT_FLASH], eax ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
+    lea rdi, [rip + x11_exp_pid] ; call .Lreap ; test ecx, ecx ; jz .Lex_r ; mov [r12 + UI_EXPORT_FLASH], ecx ; ret
+
+/* Render the song chosen in the panel in a child, like the command line does. It keeps
+ * running if the window closes. */
+.Lsong:
+    mov edi, [rip + x11_song_pid] ; xor eax, eax ; xchg eax, [r12 + UI_SONG_REQ]
+    cmp eax, 1 ; jb .Lsn_p ; je .Lsn_go
+    test edi, edi ; jz .Lsn_p ; mov DWORD PTR [r12 + UI_SONG_MSG], 3 ; mov esi, 9 ; mov eax, NR_kill ; syscall ; jmp .Lsn_p
+.Lsn_go:
+    test edi, edi ; jnz .Lsn_p ; mov rax, [rip + perf_prog] ; test rax, rax ; jnz .Lsn_z
+    xor edi, edi ; mov esi, 4096 ; mov edx, PROT_READ|PROT_WRITE ; mov r10d, MAP_SHARED|MAP_ANONYMOUS
+    mov r8, -1 ; xor r9d, r9d ; mov eax, NR_mmap ; syscall ; test rax, rax ; js .Lsn_f ; mov [rip + perf_prog], rax
+.Lsn_z: and QWORD PTR [rax], 0 ; and QWORD PTR [rax + 8], 0
+    mov eax, NR_fork ; syscall ; test eax, eax ; js .Lsn_f ; jz .Lsn_c
+    mov [rip + x11_song_pid], eax ; mov DWORD PTR [r12 + UI_SONG_MSG], 0 ; mov DWORD PTR [r12 + UI_SONG_PCT], 1 ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
+.Lsn_c:
+    call .Lchild ; call perf_quiet ; xor r9d, r9d ; lea rax, [rip + ui_sparts] ; cmp [rax], r9b ; cmovne r9, rax
+    lea rdi, [rip + ui_spath] ; lea rsi, [rip + ui_sout] ; mov edx, [r12 + UI_CUR_PRESET] ; mov ecx, [r12 + UI_VOICING] ; lea r8, [r12 + UI_MACROS]
+    call perf_render_midi ; xor edi, edi ; test eax, eax ; sete dil ; inc edi ; mov eax, NR_exit_group ; syscall
+.Lsn_f: mov DWORD PTR [r12 + UI_SONG_MSG], 2 ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
+.Lsn_p:
+    lea rdi, [rip + x11_song_pid] ; call .Lreap ; test ecx, ecx ; jnz .Lsn_d ; cmp [rip + x11_song_pid], ecx ; je .Lex_r
+    mov r8, [rip + perf_prog] ; mov rcx, [r8 + 8] ; test rcx, rcx ; jz .Lex_r
+    imul rax, [r8], 100 ; xor edx, edx ; div rcx ; mov ecx, 99 ; cmp rax, rcx ; cmova rax, rcx ; inc eax     /* ring-out is not in the total */
+    cmp eax, [r12 + UI_SONG_PCT] ; je .Lex_r ; mov [r12 + UI_SONG_PCT], eax ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
+.Lsn_d:
+    mov DWORD PTR [r12 + UI_SONG_PCT], 0 ; cmp ecx, 1 ; je .Lsn_k ; push rcx
+    lea rdi, [rip + ui_sout] ; mov eax, NR_unlink ; syscall ; pop rcx                /* ours: the name was free at the start */
+    cmp DWORD PTR [r12 + UI_SONG_MSG], 3 ; je .Lex_r
+.Lsn_k: mov [r12 + UI_SONG_MSG], ecx ; ret
 
 .Lxr: mov edi, [rbp + XS_FD] ; mov r8, rdx ; call io_read_all ; cmp rax, r8 ; sete al ; movzx eax, al ; dec eax ; ret
 
@@ -323,7 +366,7 @@ x11_run:
 .Lxr_p:
     call .Lpump ; cmp eax, 2 ; je .Lxr_ok ; test eax, eax ; js .Lxr_f
     call perf_tick ; test eax, eax ; jz .Lxr_nk ; mov WORD PTR [rbp + XS_DIRTY], 0x0101
-.Lxr_nk: call .Lexport_poll
+.Lxr_nk: call .Lexport_poll ; call .Lsong
 
     xor eax, eax ; cmp [r12 + UI_EXPORT_REQ], eax ; je .Lsa_m
     mov [r12 + UI_EXPORT_REQ], eax

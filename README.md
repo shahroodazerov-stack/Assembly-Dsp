@@ -300,6 +300,7 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | MIDI keyboard | Plugged-in USB/ALSA keyboards work with velocity, sustain pedal and mod wheel (see the manual) |
+| <kbd>O</kbd> or `Song` | Turn a MIDI song into a WAV with one cue, one sound per instrument, or your own sounds |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Play C · C♯ · D · D♯ · E · F · F♯ · G · G♯ · A · A♯ · B · C from the current octave |
 | Drag fader | Adjust live Timbre DNA macro offset (−100..+100) |
