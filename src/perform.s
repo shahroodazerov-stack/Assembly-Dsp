@@ -39,6 +39,7 @@ perf_kst:       .space 256             /* X keys: 0 up, 1 down, 2/3 release pend
 .globl perf_cnt
 perf_cnt:       .space 128             /* keys currently holding each pitch */
 perf_sus:       .space 128             /* pitches ringing only because of the pedal */
+.globl perf_slots, perf_wav, perf_take
 perf_slots:     .space PF_SLOTS * SL_SIZE
 perf_slot_path: .space 256             /* empty = HOME unusable, slots last for the session */
 perf_midi_buf:  .space 64
@@ -55,7 +56,8 @@ perf_midi_st:   .space 4               /* running status */
 perf_midi_d1:   .space 4               /* first data byte + 1, 0 = none */
 perf_rec_on:    .space 4               /* user wants to record */
 perf_rec_fd1:   .space 4
-perf_msg:       .space 4               /* 1 = "slot saved" note until the next key */
+perf_msg:       .space 4               /* note until the next key or click: 1 slot saved, 2 take saved, 3 take failed */
+perf_take:      .space 4               /* number of the last take */
 
 .section .text
 
@@ -222,7 +224,7 @@ perf_tick:
 
 .Lmidi_poll:
     push rbx ; push r13 ; push r14 ; xor r14d, r14d
-    cmp DWORD PTR [rip + perf_midi_fd1], 0 ; jne .Lmp_rd ; call .Lmidi_open
+    cmp DWORD PTR [rip + perf_midi_fd1], 0 ; jne .Lmp_rd ; call .Lmidi_open ; mov r14d, [rip + perf_midi_fd1]   /* connected: redraw */
 .Lmp_rd:
     mov edi, [rip + perf_midi_fd1] ; dec edi ; js .Lmp_r
     lea rsi, [rip + perf_midi_buf] ; mov edx, 64 ; xor eax, eax ; syscall
@@ -232,7 +234,7 @@ perf_tick:
     cmp eax, 0xF8 ; jae .Lmp_n ; mov r14d, 1 ; call .Lmidi_byte   /* clock / active sensing: no redraw */
 .Lmp_n: inc ebx ; cmp ebx, r13d ; jb .Lmp_b ; jmp .Lmp_rd
 .Lmp_cl:                                               /* unplugged: no stuck notes */
-    mov edi, [rip + perf_midi_fd1] ; dec edi ; call io_close ; mov DWORD PTR [rip + perf_midi_fd1], 0
+    mov edi, [rip + perf_midi_fd1] ; dec edi ; call io_close ; mov DWORD PTR [rip + perf_midi_fd1], 0 ; mov r14d, 1
     call .Lmidi_panic
 .Lmp_r: mov eax, r14d ; pop r14 ; pop r13 ; pop rbx ; ret
 
@@ -285,15 +287,15 @@ perf_rec_sync:
     mov [rsp], rbx ; lea rdi, [rsp + 8] ; lea rsi, [rip + .Lfmt_take] ; mov rdx, rsp ; call io_fmt
     lea rdi, [rsp + 8] ; mov esi, O_TAKE ; mov edx, 420 ; mov eax, NR_open ; syscall
     cmp eax, -17 ; je .Lrs_l ; test eax, eax ; js .Lrs_f
-    mov ebx, eax ; inc eax ; mov [rip + perf_rec_fd1], eax
+    mov [rip + perf_take], ebx ; mov ebx, eax ; inc eax ; mov [rip + perf_rec_fd1], eax
     lea rsi, [rip + main_wav_tpl] ; lea rdi, [rip + perf_wav] ; mov ecx, WAV_HDR ; rep movsb
     mov DWORD PTR [rip + perf_wav + 4], 36
     mov edi, ebx ; lea rsi, [rip + perf_wav] ; mov edx, WAV_HDR ; call io_write_all
     test rax, rax ; jns .Lrs_d
-.Lrs_f: mov DWORD PTR [rip + perf_rec_on], 0
+.Lrs_f: mov DWORD PTR [rip + perf_rec_on], 0 ; mov DWORD PTR [rip + perf_msg], 3
 .Lrs_d: add rsp, 48 ; pop rbx
 .Lrs_r: ret
-.Lrs_cl: test edi, edi ; jz .Lrs_r ; mov DWORD PTR [rip + perf_rec_fd1], 0 ; dec edi ; jmp io_close
+.Lrs_cl: test edi, edi ; jz .Lrs_r ; mov DWORD PTR [rip + perf_rec_fd1], 0 ; mov DWORD PTR [rip + perf_msg], 2 ; dec edi ; jmp io_close
 
 /* perf_rec_write(rdi = s16 stereo, esi = frames). The header is refreshed with every
  * block, so a take stays playable even if the program is killed. */
@@ -313,6 +315,11 @@ perf_rec_write:
 /* ------------------------------------------------------------------ */
 .Lslot: shl eax, 4 ; lea rdx, [rip + perf_slots] ; add rdx, rax ; ret
 
+/* perf_slot(eax = slot, esi = 1 to replace): recall it, or save into it when empty or Shift is held */
+.globl perf_slot
+perf_slot:
+    lea rcx, [rip + perf_kst] ; or sil, [rcx + KC_SHIFT_L] ; or sil, [rcx + KC_SHIFT_R] ; jnz .Lstore
+    mov ecx, eax ; shl ecx, 4 ; lea rdx, [rip + perf_slots] ; cmp DWORD PTR [rdx + rcx], 0 ; jne .Lrecall
 .Lstore:
     call .Lslot
     mov eax, [r12 + UI_CUR_PRESET] ; inc eax ; mov [rdx], eax

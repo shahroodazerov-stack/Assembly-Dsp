@@ -23,7 +23,7 @@ section. Requires a Linux x86-64 CPU with **AVX2 + FMA + F16C**.
 To install manually:
 
 ```bash
-install -Dm755 build/celluloid86 ~/.local/bin/celluloid86
+install -Dm755 build/celluloid86.raw ~/.local/bin/celluloid86   # opens at once; the packed file unpacks for seconds first
 ```
 
 ## 2. Running the instrument
@@ -33,8 +33,11 @@ install -Dm755 build/celluloid86 ~/.local/bin/celluloid86
 ./build/celluloid86 --ui
 ```
 
-The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
+The app opens a 1280×800 X11 window (smaller if the screen is shorter) named `CELLULOID 86` (class
 `Celluloid86`) on the local display from `DISPLAY`.
+
+Resize or maximize it freely: the console keeps its 8:5 shape, stays centred and
+scales up to 2560×1600.
 
 ### Display requirements and troubleshooting
 
@@ -69,13 +72,16 @@ The app opens a fixed 1280×800 X11 window named `CELLULOID 86` (class
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
+| `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
 | Drag / wheel / double-click a macro | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
 | Wheel or scrollbar on the cue list | Scroll without changing the selected cue |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Close the sheet or clear the search first, then quit; stops audio and closes the display |
 
-Letter keys follow US QWERTY positions, both for notes and in the search box.
+Search follows your keyboard layout. Other shortcuts keep their US QWERTY
+position so the note keys stay in piano order; the piano and the <kbd>F1</kbd> sheet
+print the letter your own layout has there. The layout is read when the app starts.
 
 Live Timbre DNA macro tweaks slew smoothly (`tau = 20 ms`, zero zipper clicks)
 without cutting active voices or reverb tails, and persist across cue browsing
@@ -87,7 +93,9 @@ semitone`, so octave 4 starts at MIDI 60 (C4).
 
 The top-right status field shows `Live audio` while PCM is flowing, `Ready` when
 idle, `No audio player - export works` when no backend could start, and the
-result of the last WAV export until the next action.
+result of the last WAV export, recording or sound slot until the next action. `Rec`
+counts the running time of a take, and the keyboard panel shows whether a MIDI
+port is connected.
 
 ### Playing live
 

@@ -14,7 +14,7 @@
 .equ XS_GC,       8
 .equ XS_ROOT,     12
 .equ XS_BLACK,    16
-.equ XS_DEPTH,    20
+.equ XS_SCREEN,   20              /* root width | height << 16 */
 .equ XS_INLEN,    24
 .equ XS_LASTKEY,  28
 .equ XS_DIRTY,    40
@@ -24,6 +24,9 @@
 .equ XS_AUDOK,    44
 .equ XS_AUDFAIL,  45
 .equ XS_BTN,      46
+.equ XS_FULL,     47              /* window contents lost: send every row */
+
+.equ FIT_MAX_W,   2560            /* 2x: a larger frame would outlast the 40 ms audio buffer */
 
 .section .rodata.str,"a",@progbits
 s_env_disp:  .asciz "DISPLAY"
@@ -33,6 +36,9 @@ s_t_fmt:     .asciz "CELLULOID 86 | %u %u %u %u %u"
 
 .section .rodata
 s_t_offs:    .byte UI_CUR_PRESET, UI_PLAYING, UI_NOTE, UI_OCTAVE, UI_AUDIO_LIVE
+.balign 16
+.Lsc_shuf: .byte 0,4,1,5,2,6,3,7, 0,4,1,5,2,6,3,7
+.Lsc_rnd:  .word 32,32,32,32,32,32,32,32
 .Lcw_tpl:
     .byte 1, 0 ; .word 10 ; .long 0, 0 ; .word 0, 0, UI_WIDTH, UI_HEIGHT, 0, 1
     .long 0, 0x802, 0, X11_CW_EVENT_MASK
@@ -45,7 +51,13 @@ x11_ctx:       .zero UI_SIZE
 x11_pfd:       .zero 16               /* pollfd[2]: X socket, MIDI port */
 .balign 16
 x11_put_hdr:   .zero 24
-x11_band_buf:  .zero UI_BAND_BYTES
+x11_band_buf:  .zero FIT_MAX_W * 4
+.balign 16
+x11_row:       .zero UI_BAND_BYTES + 16      /* one canvas row after the vertical blend */
+x11_crc:       .zero UI_HEIGHT * 4        /* checksum of each canvas row as last sent */
+x11_chg:       .zero UI_HEIGHT + 1        /* row differs from the window */
+.balign 4
+x11_fit:       .zero 24               /* frame width, height, x, y in the window; 16.16 canvas step per pixel in x, y */
 .balign 16
 x11_io_buf:    .zero X11_IOBUF_SIZE
 x11_audio_buf: .zero X11_AUDIO_FRAMES * 4
@@ -70,6 +82,20 @@ x11_title_req: .zero 192
     lea rdi, [rsp + 40] ; lea rsi, [rip + s_t_fmt] ; mov rdx, rsp ; call io_fmt
     mov edi, 39 ; lea rsi, [rsp + 40] ; mov edx, eax ; call .Lset_prop2 ; add rsp, 120 ; ret
 
+/* Tell ui.s which character every key types, from the first two core keymap columns.
+ * ponytail: read once, first layout group only; re-read on MappingNotify if live switching matters. */
+.Lread_keymap:
+    push rbx ; push r13 ; push r14 ; lea rbx, [rip + x11_io_buf]
+    mov DWORD PTR [rbx], 101 | (2 << 16) ; mov DWORD PTR [rbx + 4], 8 | (248 << 8)
+    mov rsi, rbx ; mov edx, 8 ; call .Lxw ; test eax, eax ; js .Lrk_r
+    mov rsi, rbx ; mov edx, 32 ; call .Lxr ; test eax, eax ; js .Lrk_r
+    movzx r13d, BYTE PTR [rbx + 1] ; mov eax, -1 ; cmp BYTE PTR [rbx], 1 ; jne .Lrk_r ; cmp r13d, 1 ; jb .Lrk_r ; mov r14d, 8
+.Lrk_l:
+    mov DWORD PTR [rbx + 4], 0 ; mov rsi, rbx ; lea edx, [r13*4] ; call .Lxr ; test eax, eax ; js .Lrk_r
+    mov edi, r14d ; mov esi, [rbx] ; mov edx, [rbx + 4] ; call ui_keymap
+    inc r14d ; cmp r14d, 256 ; jb .Lrk_l ; xor eax, eax
+.Lrk_r: pop r14 ; pop r13 ; pop rbx ; ret
+
 .Lconnect_x:
     push rbx ; push r13 ; push r14 ; sub rsp, 136
     lea rdi, [rip + s_env_disp] ; call io_getenv ; test rax, rax ; jz .Lcx_e ; mov rsi, rax
@@ -91,7 +117,7 @@ x11_title_req: .zero 192
     movzx eax, WORD PTR [rbx + 24] ; add eax, 3 ; and eax, -4
     movzx ecx, BYTE PTR [rbx + 29] ; shl ecx, 3 ; add eax, ecx ; lea rcx, [rbx + rax + 40]
     mov eax, [rcx] ; mov [rbp + XS_ROOT], eax ; mov eax, [rcx + 12] ; mov [rbp + XS_BLACK], eax
-    cmp BYTE PTR [rcx + 38], 24 ; jne .Lcx_e
+    cmp BYTE PTR [rcx + 38], 24 ; jne .Lcx_e ; mov eax, [rcx + 20] ; mov [rbp + XS_SCREEN], eax
     mov r8d, [rbx + 12] ; mov r9d, [rbx + 16]
     mov eax, r9d ; and eax, 1 ; or eax, r8d ; mov [rbp + XS_WID], eax
     and r9d, 2 ; or r9d, r8d ; mov [rbp + XS_GC], r9d
@@ -99,7 +125,12 @@ x11_title_req: .zero 192
     mov edx, r13d ; mov eax, X11_IOBUF_SIZE ; cmp edx, eax ; cmova edx, eax ; mov r14d, edx
     mov rsi, rbx ; call .Lxr ; test eax, eax ; js .Lcx_e ; sub r13d, r14d ; jmp .Lcx_dr
 .Lcx_cw:
+    call .Lread_keymap ; test eax, eax ; js .Lcx_e
     mov rdi, rsp ; lea rsi, [rip + .Lcw_tpl] ; mov ecx, 56 ; rep movsb
+    /* start smaller on a screen that cannot hold 1280x800, leaving room for panels */
+    mov edi, UI_WIDTH ; mov esi, UI_HEIGHT ; movzx eax, WORD PTR [rbp + XS_SCREEN] ; movzx ecx, WORD PTR [rbp + XS_SCREEN + 2]
+    cmp ecx, esi ; jae .Lcx_w ; lea esi, [rcx - 80] ; lea edx, [rsi*8] ; push rax ; mov eax, edx ; mov ecx, 5 ; xor edx, edx ; div ecx ; mov edi, eax ; pop rax
+.Lcx_w: cmp edi, eax ; cmova edi, eax ; mov [rsp + 16], di ; mov [rsp + 18], si ; call .Lfit
     mov eax, [rbp + XS_WID] ; mov [rsp + 4], eax ; mov [rsp + 48], eax
     mov eax, [rbp + XS_ROOT] ; mov [rsp + 8], eax ; mov eax, [rbp + XS_BLACK] ; mov [rsp + 32], eax
     mov eax, [rbp + XS_GC] ; mov [rsp + 44], eax
@@ -112,19 +143,62 @@ x11_title_req: .zero 192
 .Lcx_ok: xor eax, eax
 .Lcx_r: add rsp, 136 ; pop r14 ; pop r13 ; pop rbx ; ret
 
+/* .Lfit(edi = window width, esi = height): largest centred 8:5 frame, up to 2x */
+.Lfit:
+    lea r8, [rip + x11_fit]
+    lea eax, [rsi*8] ; mov ecx, 5 ; xor edx, edx ; div ecx ; cmp eax, edi ; cmova eax, edi
+    mov ecx, 64 ; mov edx, FIT_MAX_W ; call io_clamp ; mov [r8], eax
+    lea ecx, [rax + rax*4] ; shr ecx, 3 ; mov [r8 + 4], ecx
+    sub edi, eax ; sar edi, 1 ; mov [r8 + 8], edi ; sub esi, ecx ; sar esi, 1 ; mov [r8 + 12], esi
+    lea esi, [rax - 1] ; mov eax, (UI_WIDTH - 1) << 16 ; xor edx, edx ; div esi ; mov [r8 + 16], eax
+    dec ecx ; mov eax, (UI_HEIGHT - 1) << 16 ; xor edx, edx ; div ecx ; mov [r8 + 20], eax ; ret
+
+/* .Lscale(r13d = frame row): bilinear row of the canvas -> x11_band_buf */
+.Lscale:
+    mov eax, r13d ; imul eax, [rip + x11_fit + 20] ; mov ecx, eax ; shr ecx, 16 ; shr eax, 9 ; and eax, 127
+    movd xmm4, eax ; pshuflw xmm4, xmm4, 0 ; punpcklqdq xmm4, xmm4
+    neg eax ; add eax, 128 ; movd xmm5, eax ; pshuflw xmm5, xmm5, 0 ; punpcklqdq xmm5, xmm5 ; pxor xmm6, xmm6
+    imul esi, ecx, UI_BAND_BYTES ; add rsi, [rip + ui_st + 40] ; lea rdi, [rsi + UI_BAND_BYTES]
+    cmp ecx, UI_HEIGHT - 1 ; cmovae rdi, rsi ; lea r8, [rip + x11_row] ; xor ecx, ecx
+.Lsc_v:
+    movdqu xmm0, [rsi + rcx] ; movdqu xmm1, [rdi + rcx] ; movdqa xmm2, xmm0 ; movdqa xmm3, xmm1
+    punpcklbw xmm0, xmm6 ; punpckhbw xmm2, xmm6 ; punpcklbw xmm1, xmm6 ; punpckhbw xmm3, xmm6
+    pmullw xmm0, xmm5 ; pmullw xmm2, xmm5 ; pmullw xmm1, xmm4 ; pmullw xmm3, xmm4
+    paddw xmm0, xmm1 ; paddw xmm2, xmm3 ; psrlw xmm0, 7 ; psrlw xmm2, 7 ; packuswb xmm0, xmm2 ; movdqa [r8 + rcx], xmm0
+    add ecx, 16 ; cmp ecx, UI_BAND_BYTES ; jb .Lsc_v
+    lea rdi, [rip + x11_band_buf] ; xor edx, edx ; mov r9d, [rip + x11_fit] ; mov r10d, [rip + x11_fit + 16]
+    movdqa xmm2, [rip + .Lsc_shuf] ; movdqa xmm3, [rip + .Lsc_rnd]
+.Lsc_h:
+    mov eax, edx ; shr eax, 16 ; movq xmm0, QWORD PTR [r8 + rax*4] ; pshufb xmm0, xmm2
+    mov eax, edx ; shr eax, 10 ; and eax, 63 ; mov ecx, eax ; shl ecx, 8 ; sub ecx, eax ; add ecx, 64    /* weights 64-f, f */
+    movd xmm1, ecx ; pshuflw xmm1, xmm1, 0 ; pmaddubsw xmm0, xmm1 ; paddw xmm0, xmm3 ; psrlw xmm0, 6 ; packuswb xmm0, xmm0
+    movd [rdi], xmm0 ; add rdi, 4 ; add edx, r10d ; dec r9d ; jnz .Lsc_h ; ret
+
 .Lredraw:
-    push rbx ; push r13 ; lea rbx, [rip + x11_put_hdr]
-    mov DWORD PTR [rbx], 0x05060248 ; mov rax, [rbp + XS_WID] ; mov [rbx + 4], rax
-    mov DWORD PTR [rbx + 12], (1 << 16) | UI_WIDTH ; mov DWORD PTR [rbx + 16], 0
-    mov DWORD PTR [rbx + 20], 24 << 8 ; xor r13d, r13d
+    push rbx ; push r13 ; push r14 ; push r15 ; lea rbx, [rip + x11_put_hdr] ; lea r14, [rip + x11_fit]
+    mov rdi, r12 ; xor esi, esi ; lea rdx, [rip + x11_band_buf] ; call ui_render_band      /* row 0 draws the canvas */
+    /* only rows that changed are scaled and sent, so a playing frame costs little more than the scope */
+    lea r8, [rip + x11_crc] ; lea r9, [rip + x11_chg] ; mov rsi, [rip + ui_st + 40] ; xor ecx, ecx ; movzx r10d, BYTE PTR [rbp + XS_FULL]
+    mov BYTE PTR [rbp + XS_FULL], 0
+.Lrd_c:
+    xor eax, eax ; mov edx, UI_BAND_BYTES / 8
+.Lrd_h: crc32 rax, QWORD PTR [rsi] ; add rsi, 8 ; dec edx ; jnz .Lrd_h
+    cmp eax, [r8 + rcx*4] ; mov [r8 + rcx*4], eax ; setne al ; or eax, r10d ; mov [r9 + rcx], al
+    inc ecx ; cmp ecx, UI_HEIGHT ; jb .Lrd_c
+    mov r15d, [r14] ; lea eax, [r15 + 6] ; shl eax, 16 ; or eax, 0x0248 ; mov [rbx], eax
+    mov rax, [rbp + XS_WID] ; mov [rbx + 4], rax ; lea eax, [r15 + 0x10000] ; mov [rbx + 12], eax
+    mov eax, [r14 + 8] ; mov [rbx + 16], ax ; mov DWORD PTR [rbx + 20], 24 << 8 ; xor r13d, r13d
 .Lrd_y:
-    cmp r13d, UI_HEIGHT ; jae .Lrd_ok
-    mov rdi, r12 ; mov esi, r13d ; lea rdx, [rip + x11_band_buf] ; call ui_render_band
-    mov [rbx + 18], r13w ; mov rsi, rbx ; mov edx, 24 + UI_BAND_BYTES ; call .Lxw ; test eax, eax ; js .Lrd_e
-    inc r13d ; jmp .Lrd_y
+    cmp r13d, [r14 + 4] ; jae .Lrd_ok
+    lea r9, [rip + x11_chg] ; mov eax, r13d ; cmp r15d, UI_WIDTH ; je .Lrd_1
+    imul eax, [r14 + 20] ; shr eax, 16 ; cmp WORD PTR [r9 + rax], 0 ; je .Lrd_n ; call .Lscale ; jmp .Lrd_w
+.Lrd_1: cmp BYTE PTR [r9 + rax], 0 ; je .Lrd_n ; mov rdi, r12 ; mov esi, r13d ; lea rdx, [rip + x11_band_buf] ; test esi, esi ; jz .Lrd_w ; call ui_render_band
+.Lrd_w:
+    mov eax, [r14 + 12] ; add eax, r13d ; mov [rbx + 18], ax ; mov rsi, rbx ; lea edx, [r15*4 + 24] ; call .Lxw ; test eax, eax ; js .Lrd_e
+.Lrd_n: inc r13d ; jmp .Lrd_y
 .Lrd_ok: xor eax, eax ; jmp .Lrd_r
 .Lrd_e: mov eax, -1
-.Lrd_r: pop r13 ; pop rbx ; ret
+.Lrd_r: pop r15 ; pop r14 ; pop r13 ; pop rbx ; ret
 
 .Lpump:
     push rbx ; push r13 ; push r14 ; push r15 ; mov ebx, edi
@@ -141,7 +215,9 @@ x11_title_req: .zero 192
 .Lp_pk:
     movzx eax, BYTE PTR [r13] ; and eax, 0x7f
     cmp eax, 2 ; je .Lp_k ; cmp eax, 3 ; je .Lp_ku ; cmp eax, 10 ; je .Lp_fo ; cmp eax, 4 ; je .Lp_b ; cmp eax, 5 ; je .Lp_rl ; cmp eax, 6 ; je .Lp_mt ; cmp eax, 8 ; je .Lp_mt
-    cmp eax, 17 ; je .Lp_q ; mov edx, 0x00481000 ; bt edx, eax ; jc .Lp_d ; cmp eax, 33 ; jne .Lp_nx
+    cmp eax, 17 ; je .Lp_q ; cmp eax, 22 ; je .Lp_sz ; mov edx, 0x00081000 ; bt edx, eax ; jc .Lp_ex ; cmp eax, 33 ; jne .Lp_nx
+.Lp_sz: movzx edi, WORD PTR [r13 + 20] ; movzx esi, WORD PTR [r13 + 22] ; call .Lfit
+.Lp_ex: mov BYTE PTR [rbp + XS_FULL], 1
 .Lp_d: mov BYTE PTR [rbp + XS_DIRTY], 1 ; jmp .Lp_nx
 .Lp_k:
     movzx esi, BYTE PTR [r13 + 1] ; mov edx, [r13 + 4] ; call perf_key_down ; test eax, eax ; jns .Lp_ck
@@ -149,9 +225,10 @@ x11_title_req: .zero 192
 .Lp_ku: movzx esi, BYTE PTR [r13 + 1] ; mov edx, [r13 + 4] ; call perf_key_up ; jmp .Lp_nx
 .Lp_fo: call perf_focus_out ; jmp .Lp_d
 .Lp_b:
-    call .Lp_xy ; movzx ecx, BYTE PTR [r13 + 1] ; cmp ecx, 1 ; je .Lp_b1
+    call .Lp_xy ; movzx ecx, BYTE PTR [r13 + 1] ; cmp ecx, 1 ; je .Lp_b1 ; cmp ecx, 3 ; je .Lp_b3
     lea ecx, [rcx*2 - 9] ; lea eax, [rcx + 1] ; test eax, -3 ; jnz .Lp_nx     /* 4 = wheel up, 5 = down */
     call ui_wheel ; jmp .Lp_ck
+.Lp_b3: call ui_rclick ; jmp .Lp_ck
 .Lp_b1: mov BYTE PTR [rbp + XS_BTN], 1 ; call ui_click
 .Lp_ck: test eax, eax ; jz .Lp_nx ; mov WORD PTR [rbp + XS_DIRTY], 0x0101 ; jmp .Lp_nx
 .Lp_rl: cmp BYTE PTR [r13 + 1], 1 ; jne .Lp_nx ; mov BYTE PTR [rbp + XS_BTN], 0 ; mov rdi, r12 ; call ui_release ; xor edi, edi ; call perf_release ; jmp .Lp_d
@@ -163,7 +240,11 @@ x11_title_req: .zero 192
 .Lp_tl:
     mov [rbp + XS_INLEN], r15d ; test r15d, r15d ; jz .Lp_r
     lea rdi, [rip + x11_io_buf] ; mov rsi, r13 ; mov ecx, r15d ; rep movsb ; jmp .Lp_r
-.Lp_xy: mov rdi, r12 ; movsx esi, WORD PTR [r13 + 24] ; movsx edx, WORD PTR [r13 + 26] ; ret
+.Lp_xy: /* window -> canvas coordinates */
+    lea rdi, [rip + x11_fit]
+    movsx eax, WORD PTR [r13 + 24] ; sub eax, [rdi + 8] ; imul eax, eax, UI_WIDTH ; cdq ; idiv DWORD PTR [rdi] ; mov esi, eax
+    movsx eax, WORD PTR [r13 + 26] ; sub eax, [rdi + 12] ; imul eax, eax, UI_HEIGHT ; cdq ; idiv DWORD PTR [rdi + 4] ; mov edx, eax
+    mov rdi, r12 ; ret
 .Lp_q:  mov DWORD PTR [rbp + XS_INLEN], 0 ; mov ebx, 2 ; jmp .Lp_r
 .Lp_0:  xor ebx, ebx ; jmp .Lp_r
 .Lp_er: mov ebx, -1
@@ -192,7 +273,7 @@ x11_run:
     mov rdi, rbp ; xor eax, eax ; mov ecx, 12 ; rep stosd
     mov DWORD PTR [rbp + XS_FD], -1 ; mov DWORD PTR [rbp + XS_LASTKEY], -1
     mov rdi, r12 ; call ui_init ; call perf_init ; call .Lconnect_x ; test eax, eax ; js .Lxr_f
-    mov BYTE PTR [rbp + XS_DIRTY], 1
+    mov BYTE PTR [rbp + XS_DIRTY], 1 ; mov BYTE PTR [rbp + XS_FULL], 1
 .Lxr_l:
     xor edi, edi ; cmp BYTE PTR [rbp + XS_AUDOK], 0 ; je .Lxr_t1 ; cmp BYTE PTR [rbp + XS_ENGON], 0 ; jne .Lxr_p
 .Lxr_t1: mov edi, 40
