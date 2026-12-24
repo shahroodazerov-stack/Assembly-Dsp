@@ -1586,7 +1586,7 @@ GUARDS = [
     # Tex 4 Sub Pulse: mono-clean tight bass
     (1 << 4, 16,  10, 240),
     (1 << 4, 10, 156, 255),
-    (1 << 4, 12,   0, 156),
+    (1 << 4, 12, 116, 156),  # floor keeps high notes audible (C6 was near -45 dBFS)
     (1 << 4, 11,   0,  20),
     (1 << 4, 24,   0,  72),
     (1 << 4, 25,   0,  32),
