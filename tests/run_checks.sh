@@ -142,6 +142,12 @@ else
     fail "could not generate --list"
 fi
 
+if python3 tests/preset_parity.py >"$OUT/parity.txt" 2>&1; then
+    pass "assembled preset records match tools/gen_presets.py"
+else
+    fail "preset parity"; tail -n 3 "$OUT/parity.txt" | sed 's/^/      /'
+fi
+
 # ---------------------------------------------------------------------------
 section "benchmark"
 if run_capture "--bench --preset 173 --seconds 2" "$OUT/bench.txt" 0 "$BIN" --bench --preset 173 --seconds 2; then
