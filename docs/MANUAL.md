@@ -280,10 +280,17 @@ Gives every channel of the song its own cue and mixes them:
 - Channel 10 plays a drum kit with all 47 General MIDI drums (notes 35 to 81):
   kicks, snares, toms, hats, cymbals and hand percussion. Harder hits are brighter,
   repeated hits vary, and a closed or pedal hat silences the open one. The kit has
-  its own small room, needs no cue, and is not counted in the list.
-- Each part has its own 16 voices, room and pitch bend, and follows the song's
-  channel volume (CC7), expression (CC11) and pan (CC10). These three have no
-  effect without `--parts`.
+  its own small room and fixed drum positions, so CC10 does not move it. It needs
+  no cue and is not counted in the list.
+- Each part has its own 16 voices and pitch bend, and follows the song's channel
+  volume (CC7), expression (CC11) and pan (CC10). These three have no effect
+  without `--parts`.
+- All parts except the drums play in one hall, the one of the string cue in the
+  feel and scene of `--preset`. Pan moves the player, not the hall: the reverb still answers from
+  both sides.
+- A channel without CC10 gets a seat that fits its instrument (violins left,
+  cellos and basses right, horns left, trombones right). Automatic parts are also
+  levelled for their register, so low strings and brass are not buried.
 - The whole mix is turned down only if its peak would pass -1 dBFS.
 - Songs over two hours are refused in this mode, because the mix is kept in memory
   (about 23 MB per minute).

@@ -58,6 +58,8 @@
 .equ SG_VOL,    192                /* u8 CC7, CC11, CC10 */
 .equ SG_EXPR,   193
 .equ SG_PAN,    194
+.equ SG_SEAT,   195                /* this part's place until the song sends CC10 */
+.equ SG_TRIM,   196                /* u32, 16 = unity */
 .equ SG_SIZE,   200
 .equ MF_TAIL,       60*48000       /* room for the last part's release and reverb */
 .equ MF_MAX_MIX,    2*3600*48000   /* part mixes live in memory: 8 bytes per frame */
@@ -85,6 +87,7 @@
 .balign 8
 .Lmx_k:     .float 0.002, 0.002    /* 10 ms gain glide */
 .Lmx_unity: .float 12700
+.Lmx_16:    .float 0.0625
 .Lmx_pan:   .float 63
 .Lmx_one:   .float 1
 .Lmx_zero:  .float 0
@@ -101,6 +104,22 @@
     tex 16, 8 ; tex 8, 10 ; tex 3, 14 ; tex 1, 6 ; tex 4, 14   /* reeds and flutes, leads, pads with a choir pad */
     tex 8, 14 ; tex 8, 7  ; tex 8, 15 ; tex 8, 11    /* effects, plucked world, percussive, noises */
 .if . - .Lgm_tex != 128 ; .error "GM table must cover 128 instruments" ; .endif
+.macro seat n, pan, trim
+    .rept \n ; .byte 64 + \pan, \trim ; .endr
+.endm
+/* General MIDI instrument -> seat on stage (CC10 units from the centre, minus = left) and level (16 = as is).
+ * The levels even out how loud the textures are in each instrument's own register. */
+.Lgm_seat:
+    seat 8, -10, 16 ; seat 8, -16, 16 ; seat 8, 0, 13               /* piano, mallets, organ */
+    seat 8, 14, 16  ; seat 8, 0, 32                                 /* guitars, basses */
+    seat 1, -26, 11 ; seat 1, 10, 15 ; seat 1, 22, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
+    seat 2, -8, 14  ; seat 1, -28, 16 ; seat 1, -14, 16             /* tremolo and pizzicato strings, harp, timpani */
+    seat 4, -8, 12  ; seat 3, 0, 16 ; seat 1, 0, 16                 /* string ensembles, voices, orchestra hit */
+    seat 1, 14, 20  ; seat 1, 24, 28 ; seat 1, 28, 51 ; seat 1, 14, 20   /* trumpet, trombone, tuba, muted trumpet */
+    seat 1, -20, 23 ; seat 3, 16, 23                                /* horn, brass sections */
+    seat 4, 12, 16  ; seat 2, -8, 16 ; seat 1, 16, 16 ; seat 1, 10, 16   /* saxophones, oboes, bassoon, clarinet */
+    seat 8, -12, 16 ; seat 48, 0, 16                                /* flutes; synths, world, percussion, noises */
+.if . - .Lgm_seat != 256 ; .error "GM seats must cover 128 instruments" ; .endif
 
 .section .bss
 .balign 8
@@ -453,15 +472,16 @@ perf_rec_write:
     add rdi, 4 ; add rdx, 8 ; dec esi ; jnz .Lma_l
 .Lma_d: movq QWORD PTR [rbp + SG_GCUR], xmm3 ; ret
 
-/* .Lmix_gain: volume, expression and pan of the current part -> target gains.
- * GM square law, unity at the default volume 100; pan turns the far side down. */
+/* .Lmix_gain: volume and expression of the current part -> target gains (GM square law, unity at the default
+ * volume 100); pan turns the player's far side down in front of the effects, so the shared room stays centred. */
 .Lmix_gain:
     push rax ; movzx eax, BYTE PTR [rbp + SG_VOL] ; movzx ecx, BYTE PTR [rbp + SG_EXPR] ; imul eax, ecx
     cvtsi2ss xmm0, eax ; divss xmm0, [rip + .Lmx_unity] ; mulss xmm0, xmm0
+    cvtsi2ss xmm1, DWORD PTR [rbp + SG_TRIM] ; mulss xmm1, [rip + .Lmx_16] ; mulss xmm0, xmm1
+    movss [rbp + SG_GTGT], xmm0 ; movss [rbp + SG_GTGT + 4], xmm0
     movzx eax, BYTE PTR [rbp + SG_PAN] ; sub eax, 64 ; cvtsi2ss xmm1, eax ; divss xmm1, [rip + .Lmx_pan]
-    movss xmm2, [rip + .Lmx_one] ; subss xmm2, xmm1 ; minss xmm2, [rip + .Lmx_one] ; mulss xmm2, xmm0 ; movss [rbp + SG_GTGT], xmm2
-    movss xmm2, [rip + .Lmx_one] ; addss xmm2, xmm1 ; minss xmm2, [rip + .Lmx_one] ; maxss xmm2, [rip + .Lmx_zero]
-    mulss xmm2, xmm0 ; movss [rbp + SG_GTGT + 4], xmm2 ; pop rax ; ret
+    movss xmm0, [rip + .Lmx_one] ; movaps xmm2, xmm0 ; subss xmm0, xmm1 ; minss xmm0, xmm2
+    addss xmm1, xmm2 ; minss xmm1, xmm2 ; maxss xmm1, [rip + .Lmx_zero] ; call dsp_fx_set_pan ; pop rax ; ret
 
 /* .Lsong_event(rbx = track, rbp = song state): run one event, then read the next delta */
 .Lsong_event:
@@ -524,7 +544,9 @@ perf_rec_write:
     xor eax, eax ; mov [rbp + SG_ACC], rax ; mov [rbp + SG_TICK], rax ; mov [rbp + SG_FRAC], rax ; mov [rbp + SG_POS], rax
     mov eax, 500000 ; cmp DWORD PTR [rbp + SG_SMPTE], 0 ; je .Lsp_tp ; add eax, eax
 .Lsp_tp: mov [rbp + SG_TEMPO], eax
-    mov WORD PTR [rbp + SG_VOL], 100 | 127 << 8 ; mov BYTE PTR [rbp + SG_PAN], 64 ; call .Lmix_gain
+    mov WORD PTR [rbp + SG_VOL], 100 | 127 << 8 ; mov al, [rbp + SG_SEAT] ; mov [rbp + SG_PAN], al
+    cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; jne .Lsp_nm ; call .Lmix_gain
+.Lsp_nm:
 
     /* Collect tracks */
     mov r14, [rbp + SG_BODY] ; mov r13, [rbp + SG_FEND] ; xor r15d, r15d ; lea rbx, [rip + perf_trk]
@@ -632,16 +654,22 @@ perf_render_midi:
 
 .Lsg_en:
     mov DWORD PTR [rbp + SG_MODE], SM_MIX ; xor ebx, ebx
+    mov edx, [rbp + SG_CUE] ; and edx, -16 ; inc edx ; call .Lsong_load    /* everybody plays in the strings' hall */
+    mov edi, 1 ; call dsp_fx_lock_room
 .Lsg_pt:
     bt [rbp + SG_USED], ebx ; jnc .Lsg_pn
     cmp ebx, 9 ; jne .Lsg_pc
-    lea rdi, [rip + .Lmsg_drums] ; call io_print ; call drum_init ; xor r14d, r14d ; jmp .Lsg_pp
+    lea rdi, [rip + .Lmsg_drums] ; call io_print ; call drum_init ; xor r14d, r14d
+    mov BYTE PTR [rbp + SG_SEAT], 64 ; mov DWORD PTR [rbp + SG_TRIM], 16 ; jmp .Lsg_pp
 .Lsg_pc:
     movzx r14d, WORD PTR [rbp + SG_CUES + rbx*2]
     sub rsp, 160 ; lea eax, [rbx + 1] ; mov [rsp], rax ; mov [rsp + 8], r14 ; lea rax, [rsp + 24] ; mov [rsp + 16], rax
     mov edi, r14d ; call preset_get ; mov rdi, rax ; lea rsi, [rsp + 24] ; call preset_build_name
     lea rdi, [rsp + 80] ; lea rsi, [rip + .Lfmt_part] ; mov rdx, rsp ; call io_fmt
     lea rdi, [rsp + 80] ; call io_print ; add rsp, 160
+    movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; lea rdx, [rip + .Lgm_seat] ; movzx ecx, BYTE PTR [rdx + rax*2]
+    mov [rbp + SG_SEAT], cl ; movzx ecx, BYTE PTR [rdx + rax*2 + 1] ; lea rdx, [rip + .Lgm_tex] ; movzx eax, BYTE PTR [rdx + rax]
+    xor eax, r14d ; test al, 15 ; mov eax, 16 ; cmovnz ecx, eax ; mov [rbp + SG_TRIM], ecx   /* level only fits its own texture */
 .Lsg_pp: xor eax, eax ; bts eax, ebx ; mov [rbp + SG_MASK], eax
     mov edx, r14d ; call .Lsong_load ; call .Lsong_play ; jc .Lsg_x
 .Lsg_pn: inc ebx ; cmp ebx, 16 ; jb .Lsg_pt

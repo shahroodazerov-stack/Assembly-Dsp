@@ -108,7 +108,24 @@ duo = lambda pan=0, vol=100: smf(track(prog(0, 0), (0, on(60)), (1920, off(60)))
                                  track((0, on(38, 120, 9)), (9, off(38, 9))))
 r, l, rt = stereo(duo(), "--parts", "auto", "--preset", "741")
 check("instruments pick the sounds", [v.split()[1:3] for v in r.stdout.splitlines()[:2]] == [["1:", "0736"], ["2:", "0737"]], r.stdout.split("\n")[:2])
-check("hard left pan", level(l, 67, 1) > 20 * level(rt, 67, 1) and level(rt, 60, 0.2) > 100)
+check("hard left pan", level(l, 67, 1) > 4 * level(rt, 67, 1) and level(rt, 60, 0.2) > 100)
+far = level(l, 67, 3.5) / level(rt, 67, 3.5)
+check("the room answers a hard-left player from both sides", 1 / 3 < far < 3, f"tail L/R {far:.1f}")
+
+
+def decay(program):
+    _, a, b = stereo(smf(track(prog(program, 0), *[(0, on(n, 110)) for n in (60, 64, 67)], (480, off(60)), (0, off(64)), (0, off(67)))),
+                     "--parts", "auto", "--preset", "741")
+    e = [sum(v * v for s in (a, b) for v in s[int(t * 48000):int((t + 0.4) * 48000)]) for t in (1.1, 2.1)]
+    return 60 / (10 * math.log10(e[0] / e[1]))
+
+
+pno, strs = decay(0), decay(48)
+check("piano and strings share one hall", 0.8 < pno / strs < 1.25, f"T60 {pno:.1f} and {strs:.1f} s")
+_, l, rt = stereo(smf(track(prog(40, 0), (0, on(76)), (960, off(76))), track(prog(42, 1), (0, on(48, 100, 1)), (960, off(48, 1)))),
+                  "--parts", "auto", "--preset", "741")
+check("without CC10 violins sit left and cellos right", level(l, 76, 0.1) > 1.2 * level(rt, 76, 0.1) and level(rt, 48, 0.1) > 1.2 * level(l, 48, 0.1))
+_, l, rt = stereo(duo(), "--parts", "auto", "--preset", "741")
 _, quiet, _ = stereo(duo(vol=50), "--parts", "auto", "--preset", "741")
 ratio = level(quiet, 67, 1) / level(quiet, 60, 0.3) / (level(l, 67, 1) / level(l, 60, 0.3))
 check("channel volume 50 is a quarter of 100", 0.2 < ratio < 0.3, f"{ratio:.2f}")
