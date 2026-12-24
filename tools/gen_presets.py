@@ -1693,18 +1693,20 @@ GUARDS = [
 _HUM = dict(cutoff=(108, 122))
 _SOLO = dict(detune=(0, 24), chorus=(0, 0))
 _PLUCKED_BASS = dict(attack=(6, 12), decay=(110, 140), sustain=(0, 0))  # fingered string dies away
+_TREMOLO = dict(lfo_shape=(3, 3), lfo_rate=(216, 233), lfo_depth=(80, 100))  # 8-12 Hz bow strokes
 CUE_VOICES = {
-  # Felt piano
+    # Felt piano
     (1, 0): dict(detune=(64, 96)),  # detuned, damp
     (3, 0): dict(reverb=(40, 80)),  # intimate wood
     (11, 0): dict(reverb=(20, 70)),  # hammered
     (12, 0): dict(reverb=(200, 230)),  # out of focus
-  # Strings
+    # Strings (lfo_shape 3 = bow tremolo at the LFO rate)
+    (1, 1): _TREMOLO, (7, 1): _TREMOLO,
     (0, 1): dict(attack=(84, 104)), (12, 1): dict(attack=(100, 124)),
     (2, 1): _SOLO, (10, 1): _SOLO,
     (4, 1): dict(cutoff=(165, 172)), (9, 1): dict(cutoff=(165, 176)),
     (13, 1): dict(attack=(3, 4), decay=(64, 84), sustain=(0, 0), chorus=(0, 20)),  # pizzicato
-  # Glass / FM bells
+    # Glass / FM bells
     (4, 2): dict(decay=(140, 176)),  # worn music box
     (11, 2): dict(drive=(130, 170), decay=(110, 150)),
     (3, 3): dict(decay=(140, 176)),  # music box
@@ -1712,9 +1714,9 @@ CUE_VOICES = {
     (7, 3): dict(decay=(64, 90), reverb=(16, 50)),
     (9, 3): dict(delay=(100, 140)),
     (11, 3): dict(drive=(190, 230)),
-  # Sub pulse
+    # Sub pulse
     (6, 4): dict(decay=(84, 104), sustain=(0, 40)),  # war drum
-  # Brass (wave2 7 = muted horn)
+    # Brass (wave2 7 = muted horn)
     (1, 5): dict(wave2=(7, 7)),
     (4, 5): dict(wave2=(7, 7), reverb=(205, 235)),  # two streets away
     (9, 5): dict(wave2=(7, 7)),
@@ -1722,7 +1724,7 @@ CUE_VOICES = {
     (11, 5): dict(drive=(130, 190)),
     (12, 5): dict(attack=(96, 120)),  # veiled
     (14, 5): dict(reverb=(220, 240)),
-  # Choir
+    # Choir
     (1, 6): dict(cutoff=(136, 152)), (4, 6): dict(cutoff=(124, 142)),
     (2, 6): {**_HUM, **_SOLO}, (10, 6): {**_HUM, **_SOLO},
     (3, 6): dict(_HUM, reverb=(40, 90)),
@@ -1730,33 +1732,33 @@ CUE_VOICES = {
     (11, 6): dict(drive=(180, 230)),
     (13, 6): dict(attack=(28, 38), decay=(76, 96), sustain=(90, 120)),
     (14, 6): dict(wave2=(2, 2)), (15, 6): dict(wave2=(2, 2)),  # sung 'ah'
-  # Harp
+    # Harp
     (11, 7): dict(decay=(100, 130), reverb=(30, 80)),
-  # Flute
+    # Flute
     (2, 8): dict(lfo_depth=(10, 40)), (14, 8): dict(lfo_depth=(10, 40)),  # straight tone
     (11, 8): dict(drive=(120, 170)),  # overblown
-  # Organ (mix = upperwork)
+    # Organ (mix = upperwork, lfo_shape 3 = tremulant)
     (2, 9): dict(mix=(40, 80), reverb=(80, 130)), (10, 9): dict(mix=(40, 80), reverb=(80, 130)),
-    (3, 9): dict(mix=(30, 70), reverb=(40, 90)),
+    (3, 9): dict(mix=(30, 70), reverb=(40, 90), lfo_shape=(3, 3), lfo_rate=(196, 204), lfo_depth=(50, 70)),
     (4, 9): dict(mix=(60, 100), reverb=(70, 120)), (8, 9): dict(mix=(60, 100)),
     (12, 9): dict(mix=(50, 90)),
     (11, 9): dict(wave1=(3, 3), mix=(220, 235)),  # every stop out
-    (13, 9): dict(reverb=(30, 80)),
+    (13, 9): dict(reverb=(30, 80), lfo_shape=(3, 3), lfo_rate=(200, 208), lfo_depth=(105, 130)),  # calliope
     (14, 9): dict(mix=(200, 230)), (15, 9): dict(mix=(200, 230)),
-  # Supersaw
+    # Supersaw
     (2, 10): dict(cutoff=(120, 144)), (3, 10): dict(cutoff=(130, 150)),
     (7, 10): dict(cutoff=(112, 140)), (9, 10): dict(cutoff=(120, 144)),
-  # Warm bass: walking lines are fingered, not held
+    # Warm bass: walking lines are fingered, not held
     (5, 13): _PLUCKED_BASS, (9, 13): _PLUCKED_BASS, (13, 13): _PLUCKED_BASS,
     (7, 13): dict(decay=(60, 84), sustain=(0, 0)),  # ticking
     (11, 13): dict(drive=(170, 215)),
-  # Drone / hybrid hit
+    # Drone / hybrid hit
     (13, 14): dict(lfo_rate=(190, 204)),
     (2, 15): dict(reverb=(215, 235)), (3, 15): dict(cutoff=(140, 176)),
     (7, 15): dict(reverb=(0, 24)),  # silenced room
     (10, 15): dict(reverb=(210, 230)),
 }
-CUE_OFFS = {**dict(zip(PARAM_KEYS, PARAM_PR_OFFS)), "wave1": 6, "wave2": 7, "ftype": 14}
+CUE_OFFS = {**dict(zip(PARAM_KEYS, PARAM_PR_OFFS)), "wave1": 6, "wave2": 7, "ftype": 14, "lfo_shape": 22}
 CUE_ROWS = [((c << 4) | t, CUE_OFFS[k], lo, hi)
             for (c, t), d in CUE_VOICES.items() for k, (lo, hi) in d.items()]
 
@@ -1847,7 +1849,7 @@ def validate_generated(cat_quad: list[int]) -> None:
         errs.append("synth pad texture chorus < 144 found")
     if any(r[4] in (0, 2, 3, 7, 15) and r[18] != 0 for r in recs):
         errs.append("struck/plucked texture holds instead of decaying")
-    if any(r[4] in (1, 5, 6, 8) and not 190 <= r[20] <= 209 for r in recs):
+    if any(r[4] in (1, 5, 6, 8) and r[22] != 3 and not 190 <= r[20] <= 209 for r in recs):
         errs.append("bowed/blown/sung vibrato rate outside 4.3-6.9 Hz")
     if any(r[4] in (2, 3) and r[7] not in (1, 3, 4, 5, 6) for r in recs):
         errs.append("bell FM ratio missing inharmonic/fifth set")
