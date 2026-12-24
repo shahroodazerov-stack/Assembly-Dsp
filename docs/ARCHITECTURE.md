@@ -131,7 +131,7 @@ denormal stalls.
       Helmholtz (`PolyBLAMP4` + Chebyshev additive) with pitch-normalized `1/n`
       bridge-force sheen & constant-RMS normalization, 6 kHz quadrature vibrato,
       Guettler bow-catch transient + cyclostationary stereo rosin noise, symphonic
-      seating pan (`[0, ±0.52, ±0.88]`), and an 8-lane AVX2 register-adaptive
+      seating pan (`[0, ±0.60, ±0.95]`), and an 8-lane AVX2 register-adaptive
       4-mode wooden body (`A0 / B1- / B1+ / Bridge Hill`).
     - *Orchestral Brass Swell (`tex 5`)*: 3-horn Fay-Poisson Burgers shock-wave
       "Cuivré" wave-steepening core (`+ w2==7` reedy mode), swell-coupled cutoff,
@@ -193,6 +193,10 @@ denormal stalls.
   Vibrato depth wanders ±35 %. Replaying a loaded cue live keeps the reverb, release
   tails and random state; loading another cue fades the old one over 8 ms. A key
   restruck while held releases its previous voice. `--render` stays deterministic.
+  **Legato:** on strings, brass, choir and flute, a note played while exactly one other
+  within an octave has been held for 0.1 s takes over from it: no bow, tongue or breath burst, a 30–90 ms
+  attack, a short slide (up to 1 semitone) and a 60 ms fade of the note being left.
+  Chords and pedalled notes keep full attacks.
 - **Throughput:** **`47.6–63.1× realtime`** single-voice packed (`54.0–62.9× RT`
   raw; `--bench --seconds 4`; 120 s sustained `p2937: 62.01× RT` packed), and
   **`25.8–37.3× RT`** 4-voice 10 s chord WAV render on `.raw` (`268.2–387.7 ms`
@@ -271,12 +275,16 @@ All UI code lives in **Chunk 1** (`0x600000`, `12,777 B` raw / `5,930 B` packed,
 - **Studio console (`src/ui.s`):** static box, label and hit tables. One hit table
   serves click, hover and wheel. Colours are a 3-byte palette (chrome + 16 feel
   accents); secondary text keeps at least 4.5:1 contrast.
-- **Cue list:** `ui_list` holds the visible cue ids: one feel, or the whole library
-  during a search, narrowed by the sound filter. `.Lsync` rebuilds it only when one
+- **Cue list:** `ui_list` holds the visible cue ids: one feel, the whole library
+  during a search, the favourites, or the 64 sounds nearest to `ui_anchor` (summed
+  difference of the 32 sound parameters), narrowed by the sound filter. `.Lsync` rebuilds it only when one
   of those inputs changes and keeps the selection inside it.
 - **Resizing (`src/x11.s`):** `.Lfit` centres the largest 8:5 frame in the window and
   `.Lscale` stretches canvas rows bilinearly. A checksum per canvas row skips rows
   the window already shows, so a playing frame sends little beyond the scope.
+- **Audio while drawing:** one thread renders sound and draws. `.Lxw` never waits for
+  a busy X server: while the socket is full it keeps rendering audio blocks. Exports
+  run in a forked child, so they neither pause nor reset the live engine.
 - **Lazy canvas + 1-scanline X11 streaming (`src/x11.s`, `1,846 B` code):**
   allocates the 1280×800 offscreen canvas lazily via anonymous `mmap` only on the
   first UI frame and streams scanlines via `PutImage` over `/tmp/.X11-unix/X<N>`

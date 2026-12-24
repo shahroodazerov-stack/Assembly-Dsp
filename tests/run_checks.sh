@@ -165,7 +165,7 @@ if objcopy --globalize-symbol=fx_render_reverb_stage2 --globalize-symbol=fx_p_cu
    && gcc -no-pie -z noexecstack -o "$OUT/room_check" tests/room_check.c "$OUT/fx.o" \
         build/dsp.o build/presets.o build/preset_text.o build/io.o -lm \
    && "$OUT/room_check" >"$OUT/rooms.txt"; then
-    pass "all 16 textures decay at their own room's T60, and echoes reach the reverb"
+    pass "all 16 textures decay at their own room's T60, echoes reach the reverb, and sections are wide but mono-safe"
 else
     fail "reverb room check"
     grep FAIL "$OUT/rooms.txt" 2>/dev/null | sed 's/^/      /'
@@ -271,7 +271,7 @@ if gcc -O2 -nostdlib -static -ffreestanding -fno-stack-protector -Wl,-e,playing_
         -o "$OUT/playing_test" tests/playing_test.c build/*.o \
         >"$OUT/playing.log" 2>&1; then
     "$OUT/playing_test"; rc=$?
-    if [ "$rc" -eq 0 ]; then pass "live playing: repeats ring on, vary, never stack a key; tremolo and tremulant work"; else fail "live playing check $rc (see tests/playing_test.c)"; fi
+    if [ "$rc" -eq 0 ]; then pass "live playing: repeats ring on, vary, never stack a key; tremolo, tremulant and legato work"; else fail "live playing check $rc (see tests/playing_test.c)"; fi
 else
     fail "live playing test did not build"; sed -n '1,6p' "$OUT/playing.log" | sed 's/^/      /'
 fi

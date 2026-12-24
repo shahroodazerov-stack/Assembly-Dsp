@@ -62,6 +62,8 @@ scales up to 2560×1600.
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16, clears the search) |
 | <kbd>PgUp</kbd> / <kbd>PgDn</kbd>, <kbd>Home</kbd> / <kbd>End</kbd> | Jump 8 cues, first / last cue |
 | <kbd>/</kbd> | Search all 4,096 cues by feel, name, scene, texture or sound. Every word must match, in any order. <kbd>Return</kbd> keeps the results, <kbd>Esc</kbd> clears them |
+| <kbd>B</kbd> or a cue's star | Mark / unmark a favourite (`~/.celluloid86.fav`). The star button beside the search box lists all favourites |
+| <kbd>M</kbd> or `Similar` | List the 64 cues whose sound settings are closest to the selected cue, nearest first |
 | <kbd>[</kbd> / <kbd>]</kbd> | Cycle the sound filter (`All sounds` or one of the 16 archetypes) |
 | <kbd>N</kbd> | Random cue from the visible list |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
@@ -77,7 +79,7 @@ scales up to 2560×1600.
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
 | Drag / wheel / double-click a macro | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
 | Wheel or scrollbar on the cue list | Scroll without changing the selected cue |
-| <kbd>Esc</kbd> / <kbd>Q</kbd> | Close the sheet or clear the search first, then quit; stops audio and closes the display |
+| <kbd>Esc</kbd> / <kbd>Q</kbd> | Close the sheet, search or list first, then quit; stops audio and closes the display |
 
 Search follows your keyboard layout. Other shortcuts keep their US QWERTY
 position so the note keys stay in piano order; the piano and the <kbd>F1</kbd> sheet
@@ -109,6 +111,8 @@ port is connected.
   pedal (CC64), mod wheel (CC1, moves the Motion macro) and all notes off
   (CC120/123). Pitch bend moves
   every sounding note by up to ±2 semitones. ALSA sequencer-only software ports are not seen.
+- **Legato:** with a string, brass, choir or flute cue, press the next key before
+  letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
 
 ### Live audio backend
@@ -146,7 +150,7 @@ celluloid86 --render FILE.wav [--preset N | --category C --track T]
             [--note N | --notes LIST] [--voicing V] [--macros M1..M8]
             [--strum-ms MS] [--velocity V] [--duration SEC] [--gate-ms MS]
 celluloid86 --render FILE.wav --midi SONG.mid [--preset N | --category C --track T]
-            [--voicing V] [--macros M1..M8]
+            [--parts auto|LIST] [--voicing V] [--macros M1..M8]
 celluloid86 --bench [--preset N] [--seconds S]
 celluloid86 --version | --help
 ```
@@ -251,11 +255,34 @@ sound.
   (CC1, Motion). Channels keep separate notes and pedals.
 - Pitch bend moves every sounding note, so a bend is ignored while another
   channel holds notes.
-- All tracks use the one cue, with at most 16 voices sounding at once. Channel 10
-  (drums) is skipped, and instrument changes in the file are ignored.
+- Without `--parts`, all tracks use the one cue, with at most 16 voices sounding at
+  once. Channel 10 (drums) is always skipped.
 - The file ends after the last note and its reverb have faded.
 - `--note`, `--notes`, `--duration`, `--gate-ms`, `--strum-ms` and `--velocity`
   do not apply. Unreadable files, or a silence over 10 minutes, exit with status 2.
+
+#### `--parts auto|LIST`: a full ensemble
+
+Gives every channel of the song its own cue and mixes them:
+
+```bash
+./build/celluloid86 --render score.wav --midi score.mid --preset 741 --parts auto
+# Channel 1: 0736 Late Pendulum
+# Channel 2: 0737 Forgotten Nocturne
+./build/celluloid86 --render score.wav --midi score.mid --preset 741 --parts auto,2937
+```
+
+- `auto` picks the texture that fits the General MIDI instrument at the channel's
+  first note (piano, strings, brass, bass and so on). The feel and scene come from
+  `--preset`, so the parts belong together. The chosen cues are printed.
+- A list names cues for the channels that play notes, in rising channel order.
+  `auto`, an empty entry or a missing one is chosen automatically.
+- Each part has its own 16 voices, room and pitch bend, and follows the song's
+  channel volume (CC7), expression (CC11) and pan (CC10). These three have no
+  effect without `--parts`.
+- The whole mix is turned down only if its peak would pass -1 dBFS.
+- Songs over two hours are refused in this mode, because the mix is kept in memory
+  (about 23 MB per minute).
 
 ### `--shot FILE.bmp`
 
@@ -343,7 +370,7 @@ and tail decay.
 | `DISPLAY` | `x11.s` | Local X display (`:N`, `:N.S`, `unix:N`) |
 | `CELLULOID_APLAY` | `audio.s` | Override path to live audio player |
 | `CELLULOID_MIDI` | `perform.s` | Raw MIDI port to read instead of the first one found |
-| `HOME` | `perform.s` | Folder of the sound slot file `.celluloid86` |
+| `HOME` | `perform.s` | Folder of the sound slot file `.celluloid86` and the favourites file `.celluloid86.fav` |
 | `MOCK_APLAY_OUT` | `tests/mock_aplay.sh` | Output file for the QA mock player (test only) |
 
 ## 6. Exit codes

@@ -69,4 +69,24 @@ with tempfile.TemporaryDirectory() as d:
         good = dip < 6
         ok &= good
         print(f"{'PASS' if good else 'FAIL'}  choir cue {preset}: quietest note 78-92 is {dip:.1f} dB below its neighbours")
+    # A small metal bell keeps ringing: the strike note outlives the click by seconds.
+    subprocess.run([BIN, "--render", path, "--preset", "19", "--note", "84", "--duration", "3"],
+                   check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2]
+    early, late = (sum(v * v for v in pcm[a:a + 4800]) for a in (12000, 96000))
+    drop = 10 * math.log10(late / early)
+    good = drop > -21
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  bell C6 rings on: {drop:.1f} dB from 0.25 to 2 s")
+    # Horns and trumpets at C4 still carry partial 9.
+    subprocess.run([BIN, "--render", path, "--preset", "5", "--note", "60", "--velocity", "120", "--duration", "2"],
+                   check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][48000:48000 + N]
+    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
+    h9 = peak_db(x, 261.63 * 9) - max(peak_db(x, 261.63 * n) for n in (1, 2, 3))
+    good = h9 > -22
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  brass C4: partial 9 {h9:.1f} dB")
 sys.exit(not ok)

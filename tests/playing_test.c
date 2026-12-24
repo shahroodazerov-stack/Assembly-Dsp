@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..6 = the check that failed. */
+ * Exit 0 = pass, 1..8 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -40,7 +40,29 @@ static long swing(int tex, int shape) {
     }
     return hi / (lo / 100 + 1);
 }
+static long energy(const s16 *p, int frames) {
+    long e = 0;
+    for (int i = 0; i < 2 * frames; i++) e += p[i] * (long)p[i];
+    return e / frames;
+}
+/* Strings, brass, choir and flute: a note played over a held one takes over without a hole in the sound. */
+static int legato(int tex) {
+    unsigned char p[40], *q = preset_get(tex);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p); dsp_note_on(0, 60, 100); dsp_note_on(0, 67, 100);
+    for (int i = 0; i < 2; i++) if (*(int *)(dsp_voices + i * V_SIZE + 4)) return 7; /* a chord is not legato */
+    dsp_init(p); dsp_note_on(0, 60, 100);
+    for (int i = 0; i < 3; i++) dsp_render_block(a, N);
+    dsp_note_on(0, 36, 100);
+    if (*(int *)(dsp_voices + V_SIZE + 4)) return 7;                                 /* a far-off bass is another part */
+    dsp_note_off(36); dsp_render_block(b, 9600);
+    dsp_note_on(0, 64, 100); dsp_render_block(b, 1920); dsp_note_off(60); dsp_render_block(b, 9600);
+    return energy(b + 2 * 2400, 7200) * 5 < energy(a, N) * 2 ? 8 : 0;                 /* dip under 4 dB */
+}
 static int run(void) {
+    static const unsigned char leg[] = {1, 5, 6, 8};
+    for (int i = 0; i < 4; i++) { int rc = legato(leg[i]); if (rc) return rc; }
     if (swing(1, 3) * 2 < swing(1, 0) * 3 || swing(9, 3) * 5 < swing(9, 0) * 6) return 6; /* tremolo strings, organ tremulant */
     for (int tex = 0; tex < 16; tex++) {
         dsp_trigger_voicing(tex, 60, 0, zero); dsp_render_block(a, N);

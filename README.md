@@ -292,6 +292,8 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16 feels) |
 | <kbd>Space</kbd> / <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2–6) |
+| <kbd>B</kbd> or a cue's star | Mark / unmark a favourite (`~/.celluloid86.fav`). The star button beside the search box lists all favourites |
+| <kbd>M</kbd> or `Similar` | List the 64 cues whose sound settings are closest to the selected cue, nearest first |
 | <kbd>V</kbd> | Cycle feel-matched chord voicing (`1`, `5TH`, `TRI`, `OPEN`) |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
@@ -317,6 +319,7 @@ See [docs/MANUAL.md](docs/MANUAL.md) for display and audio troubleshooting.
 ./build/celluloid86 --render chord.wav --preset 4095 --notes 48,55,60,64 --duration 8
 ./build/celluloid86 --render strum.wav --preset 0 --notes 60,64,67 --strum-ms 90
 ./build/celluloid86 --render score.wav --midi score.mid --preset 741   # a whole MIDI song
+./build/celluloid86 --render score.wav --midi score.mid --preset 741 --parts auto   # each instrument gets its own sound
 ./build/celluloid86 --shot cover.bmp --preset 2937 --playing --audio-live --voicing 2 --note 57 --octave 3
 ./build/celluloid86 --bench --preset 173 --seconds 4
 ```

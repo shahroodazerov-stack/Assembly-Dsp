@@ -1694,6 +1694,11 @@ _HUM = dict(cutoff=(108, 122))
 _SOLO = dict(detune=(0, 24), chorus=(0, 0))
 _PLUCKED_BASS = dict(attack=(6, 12), decay=(110, 140), sustain=(0, 0))  # fingered string dies away
 _TREMOLO = dict(lfo_shape=(3, 3), lfo_rate=(216, 233), lfo_depth=(80, 100))  # 8-12 Hz bow strokes
+def _weather(ftype, cutoff, **kw):
+    """Weather has no pitch: drop the second oscillator and sub, keep the noise bed full."""
+    return {**dict(ftype=(ftype, ftype), cutoff=cutoff, mix=(0, 16), sub=(0, 0), noise=(225, 255)), **kw}
+_GUSTS = dict(lfo_shape=(0, 0), lfo_rate=(36, 56), lfo_depth=(140, 158))  # 0.17-0.27 Hz swells
+_STEADY = dict(lfo_depth=(0, 24))
 CUE_VOICES = {
     # Felt piano
     (1, 0): dict(detune=(64, 96)),  # detuned, damp
@@ -1719,8 +1724,8 @@ CUE_VOICES = {
     (6, 4): dict(decay=(84, 104), sustain=(0, 40)),  # war drum
     # Brass (wave2 7 = muted horn)
     (1, 5): dict(wave2=(7, 7)),
-    (4, 5): dict(wave2=(7, 7), reverb=(205, 235)),  # two streets away
-    (9, 5): dict(wave2=(7, 7)),
+    (4, 5): dict(wave2=(7, 7), reverb=(205, 235), attack=(40, 48)),  # marching, two streets away
+    (9, 5): dict(wave2=(7, 7), attack=(40, 48)),  # sly, tongued
     (7, 5): dict(attack=(20, 28), decay=(76, 96), sustain=(100, 130)),  # clipped
     (11, 5): dict(drive=(130, 190)),
     (12, 5): dict(attack=(96, 120)),  # veiled
@@ -1749,15 +1754,39 @@ CUE_VOICES = {
     # Supersaw
     (2, 10): dict(cutoff=(120, 144)), (3, 10): dict(cutoff=(130, 150)),
     (7, 10): dict(cutoff=(112, 140)), (9, 10): dict(cutoff=(120, 144)),
+    (1, 10): dict(cutoff=(110, 126)), (12, 10): dict(cutoff=(130, 150)),
+    (10, 10): dict(mix=(0, 10), sub=(0, 0)),  # thin
+    (14, 10): dict(sub=(190, 220)),  # pedal weight
+    # Noise texture (ftype 0/1 low-pass, 2 band, 3 high-pass)
+    (0, 11): _weather(1, (132, 146), **_GUSTS),  # wind and distant thunder
+    (1, 11): _weather(2, (160, 176)),  # scraping
+    (2, 11): _weather(3, (134, 146), **_STEADY), (8, 11): _weather(2, (162, 174), **_STEADY),  # rain
+    (4, 11): _weather(3, (126, 138), **_STEADY),  # crackle and rain
+    (3, 11): _weather(0, (116, 128), **_STEADY),  # blanket
+    (5, 11): _weather(2, (150, 162), **_GUSTS), (15, 11): _weather(1, (172, 186)),
+    (6, 11): _weather(1, (118, 130), **_GUSTS),  # smoke and thunder
+    (7, 11): _weather(3, (142, 154)), (11, 11): _weather(3, (134, 146)), (13, 11): _weather(3, (142, 154)),
+    (10, 11): _weather(2, (144, 154), reso=(60, 72), **_GUSTS),  # cold wind
+    (14, 11): _weather(2, (138, 148), reso=(60, 72), **_GUSTS),  # wind through high windows
+    (12, 11): _weather(1, (136, 148), **_GUSTS),  # surf
+    # Arp pulse (lfo_rate = step tempo)
+    (2, 12): dict(lfo_rate=(6, 20)), (10, 12): dict(lfo_rate=(6, 20)), (9, 12): dict(lfo_rate=(40, 60)),
+    (14, 12): dict(lfo_rate=(60, 80)), (6, 12): dict(lfo_rate=(212, 228)),
+    (7, 12): dict(lfo_rate=(232, 250)), (11, 12): dict(lfo_rate=(240, 255)),
     # Warm bass: walking lines are fingered, not held
     (5, 13): _PLUCKED_BASS, (9, 13): _PLUCKED_BASS, (13, 13): _PLUCKED_BASS,
     (7, 13): dict(decay=(60, 84), sustain=(0, 0)),  # ticking
     (11, 13): dict(drive=(170, 215)),
     # Drone / hybrid hit
     (13, 14): dict(lfo_rate=(190, 204)),
+    (1, 14): dict(cutoff=(110, 126)), (3, 14): dict(cutoff=(118, 134)),
+    (6, 14): dict(sub=(200, 230)),
     (2, 15): dict(reverb=(215, 235)), (3, 15): dict(cutoff=(140, 176)),
     (7, 15): dict(reverb=(0, 24)),  # silenced room
     (10, 15): dict(reverb=(210, 230)),
+    (4, 15): dict(noise=(200, 225), cutoff=(222, 240)),  # locker slam
+    (14, 15): dict(cutoff=(118, 138), sub=(200, 240)),  # great door
+    (12, 15): dict(cutoff=(140, 160)),
 }
 CUE_OFFS = {**dict(zip(PARAM_KEYS, PARAM_PR_OFFS)), "wave1": 6, "wave2": 7, "ftype": 14, "lfo_shape": 22}
 CUE_ROWS = [((c << 4) | t, CUE_OFFS[k], lo, hi)
