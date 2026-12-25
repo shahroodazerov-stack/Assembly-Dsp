@@ -1120,9 +1120,9 @@ choir_vowels_5f:
     /* v5 closed-lip hum: 320 Hz and a faint nasal murmur near 1.4 kHz; fitted to recorded hums at C3, G3 and C4 */
     .long 0x3CAB92A6,0x3E99999A,0x3E8A3D71, 0x3D2E40F1,0x3E8F5C29,0x3B83126F, 0x3DC25C20,0x3EB33333,0x3D851EB8
     .long 0x3E20D97C,0x3DF5C28F,0xBCA3D70A, 0x3E6A927F,0x3DF5C28F,0x3B449BA6
-    /* v6 the same hum in chest voice: a stronger murmur at 1, 1.9, 2.6 and 3 kHz; fitted to men humming near C3 and G3 */
-    .long 0x3CAB92A6,0x3E99999A,0x3E8A3D71, 0x3D860A92,0x3E0F5C29,0x3DFBE76D, 0x3DFEADAF,0x3F19999A,0xBEB33333
-    .long 0x3E2EEC83,0x3E0F5C29,0xBEB33333, 0x3E490FDB,0x3E0F5C29,0xBEB33333
+    /* v6 the same hum in chest voice: murmur at 1, 1.5 and 3 kHz; fitted to men humming near C3 and G3 */
+    .long 0x3CAB92A6,0x3E99999A,0x3E8A3D71, 0x3D8761B7,0x3E3F7CEE,0x3D7DF3B6, 0x3DC66190,0x3E0F5C29,0x3EE66666
+    .long 0x3E425C20,0x3E0F5C29,0xBF4CCCCD, 0x3E4F1802,0x3E0F5C29,0xBF4CCCCD
 
 /* --- 4-Byte Aligned Tables & Deduplicated Scalars --- */
 .balign 4

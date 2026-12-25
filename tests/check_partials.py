@@ -69,12 +69,13 @@ with tempfile.TemporaryDirectory() as d:
     good = h[1] < h[0] - 19 and h[2] < h[0] - 31
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir hum C#4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
-    # Men hum low notes in chest voice: recorded C3 partials 5 to 8 lie 30 to 34 dB below the loudest, a G3 hum is purer.
+    # Men hum low notes in chest voice, with energy up to 3 kHz (recorded C3 partials 9 to 12 lie 34 to 38 dB below
+    # the loudest on average, one man 19 to 34 dB); a G3 hum is purer.
     lo, g3 = held(550, 48), held(550, 55)
-    lo, g3 = max(lo[4:8]) - max(lo), max(g3[4:8]) - max(g3)
+    lo, g3 = max(lo[8:12]) - max(lo), max(g3[8:12]) - max(g3)
     good = -35 < lo < -8 and g3 < lo - 6
     ok &= good
-    print(f"{'PASS' if good else 'FAIL'}  choir hum: loudest of H5-H8 at C3 {lo:.1f}, G3 {g3:.1f} dB from the loudest partial")
+    print(f"{'PASS' if good else 'FAIL'}  choir hum: loudest of H9-H12 at C3 {lo:.1f}, G3 {g3:.1f} dB from the loudest partial")
     # Recorded C4 'oo': H2 is 16 dB and H3 26 dB below H1. Hushed cues hold it instead of gliding to 'oh'.
     h = held(406, 60)
     good = h[1] < h[0] - 8 and h[2] < h[0] - 20
