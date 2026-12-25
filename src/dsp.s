@@ -724,7 +724,8 @@ p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
 p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
-p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.03, 0.5   /* plucked bass partials 2-5, then the step from each to the next */
+p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.03, 0.65  /* plucked bass partials 2-5, then the step from each to the next */
+p2_bs_lo:     .float 0.0040877, 3, .4, .5   /* the body is too small for the lowest notes: C2 in phase steps x 3, its offset, then at G1 the level partial 2 gains and partial 1 loses */
 p2_bs_pkg:    .float 2.2         /* level made up for the lost upper partials */
 p2_nyq_free:  .float .03, .12     /* phase steps whose 12th / 3rd partial stays under 0.36 fs */
 p2_bs_th_f:   .float .0015625     /* plucked bass body thump: 75 Hz in phase steps */
@@ -7411,9 +7412,15 @@ dsp_phys2_osc_subblock:
 .Los_bass:
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lbs_held
     /* Plucked string: partials 1-4 as recorded, 5-12 falling away */
+    vmovss xmm0, [rip + p2_bs_lo] ; vdivss xmm0, xmm0, [r14 + VR_DT1] ; vsubss xmm0, xmm0, [rip + p2_bs_lo + 4]
+    vmaxss xmm0, xmm0, [rbp - 124] ; vminss xmm0, xmm0, [rbp - 128] ; vmovss [rsp], xmm0         /* 0 from C2 up, 1 from G1 down */
     vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rip + p2_bs_pk] ; call .Lp2_cheb4
-    vmovss xmm12, [r14 + VR_DT1] ; vmovss xmm8, [rip + p2_bs_pk + 12] ; vmovss xmm7, [rip + p2_bs_pk + 16] ; call .Lp2_cheb_hi
-    vmovaps ymm14, ymm4 ; jmp .Lbs_o1
+    vmovss xmm12, [r14 + VR_DT1] ; vmovss xmm8, [rip + p2_bs_pk + 12] ; vmovss xmm7, [rip + p2_bs_pk + 16]
+    vmovss xmm1, [rsp] ; vfmadd231ss xmm8, xmm8, xmm1 ; call .Lp2_cheb_hi
+    vmovups ymm0, [r14 + VR_PH1_8] ; call dsp_sin8
+    vmovss xmm1, [rsp] ; vmulss xmm2, xmm1, [rip + p2_bs_lo + 8] ; vmulss xmm1, xmm1, [rip + p2_bs_lo + 12] ; vbroadcastss ymm2, xmm2 ; vbroadcastss ymm1, xmm1
+    vmulps ymm3, ymm0, ymm0 ; vaddps ymm3, ymm3, ymm3 ; vsubps ymm3, ymm3, [rip + v_one]             /* partial 2 */
+    vfmadd231ps ymm4, ymm3, ymm2 ; vfnmadd231ps ymm4, ymm0, ymm1 ; vmovaps ymm14, ymm4 ; jmp .Lbs_o1
 .Lbs_held:
     /* 1) O1 */
     vmovups ymm0, [r14 + VR_PH1_8]
