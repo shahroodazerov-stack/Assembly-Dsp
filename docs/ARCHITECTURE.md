@@ -196,7 +196,8 @@ denormal stalls.
   own touch (±6 % velocity, moving level, brightness and attack together), envelope
   timing (±6 %), intonation (up to ±3 cents for strings, brass, choir and flute;
   ±0.5 cent for fixed-pitch instruments), scoop depth (±35 %) and LFO start phase.
-  Vibrato depth wanders ±35 %. Replaying a loaded cue live keeps the reverb, release
+  Vibrato depth and speed wander during a note, vibrato sets in sooner or later per
+  note, and held brass and flute drift by about a cent. Replaying a loaded cue live keeps the reverb, release
   tails and random state; loading another cue fades the old one over 8 ms. A key
   restruck while held releases its previous voice. `--render` stays deterministic.
   **Legato:** on strings, brass, choir and flute, a note played while exactly one other

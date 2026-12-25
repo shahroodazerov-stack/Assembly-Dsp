@@ -86,6 +86,8 @@ left, and the arp tempo follows the phrase, from slow mourning to racing fury.
 Sub Pulse and Warm Bass draw on sine, triangle, square and saw oscillators, as analog
 monosynths do, and speak at once. Harp harmonics are nearly pure tones.
 Scenes swing twice as far on these three textures, which have few audible controls.
+Every brass feel is one instrument, horn (`wave1` 2) or trumpet (3), and only four feels
+are muted (`wave2` 7).
 
 The feel shifts each archetype across cutoff, resonance, drive, envelope,
 detune, chorus, LFO, filter-env, and FX space: AWE/HOPE/MIRTH/TRIUMPH lift air

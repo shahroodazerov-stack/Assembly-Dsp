@@ -5,7 +5,8 @@
  * of filtered noise for wires, sticks and wash. Harder strokes are shorter contacts, so they excite
  * higher modes. No two hits are the same: strike position, tuning and noise vary a little each time.
  * Pitches, decays and levels of the common drums were fitted to recordings of a real kit (Salamander Drumkit,
- * CC BY-SA 3.0). Only measurements were used: no sample data is in this program.
+ * CC BY-SA 3.0); claves, triangle, tambourine and guiro follow measurements of University of Iowa recordings.
+ * Only measurements were used: no sample data is in this program.
  * All voices share one small room. Setup math is x87 (once per hit), rendering is AVX2.
  */
 .intel_syntax noprefix
@@ -16,6 +17,7 @@
 .equ DR_BLOCK,  384
 .equ DR_FIRST,  35                 /* GM notes 35..81 */
 .equ DR_LAST,   81
+.equ DR_HAND,   60                 /* bongos and up: hand percussion */
 
 /* voice */
 .equ DR_MODES,  160
@@ -51,6 +53,7 @@
 .equ DV_K,          DV_H + 176
 .equ DV_HP,         DV_H + 192         /* all ones = highpass, 0 = bandpass */
 .equ DV_IC,         DV_H + 208         /* 4 x f32[4] filter state */
+.equ DV_SEND,        DV_H + 272         /* share that reaches the room */
 .equ DV_SIZE,    DV_H + 288
 
 /* patch: f32 each */
@@ -85,6 +88,7 @@
 .Ld_quart:.float 0.25
 .Ld_damp: .float 0.42
 .Ld_wet:  .float 0.30
+.Ld_close: .float 0.2              /* hand percussion is played close to its microphone */
 .Ld_nz:   .float 4.656613e-10
 .Ld_1:    .float 1, 1, 1, 1
 .Ld_2:    .float 2, 2, 2, 2
@@ -121,8 +125,8 @@
 .Ld_rat:  .float 1, 1.594, 2.136, 2.296, 2.653, 2.918, 3.156, 3.501, 3.600, 4.060, 4.154, 4.610, 4.832, 5.131, 5.412, 5.977
           .float 1, 2.756, 5.404, 8.933, 1.006, 3.62, 6.9, 0
           .float 1, 1.504, 2.31, 2.98, 3.87, 4.21, 5.53, 6.41
-          .float 1, 1.93, 2.87, 3.71, 4.93, 6.27, 7.76, 9.41
-.Ld_kn:   .byte 16, DR_MODES, 7, 8, 8
+          .float 1, 1.93, 1.951, 2.87, 2.893, 3.56, 3.71, 4.39, 4.42, 4.93, 5.58, 5.62, 6.27, 7.01, 7.76, 8.63   /* bent rod: pairs in and out of its plane beat */
+.Ld_kn:   .byte 16, DR_MODES, 7, 8, 16
 .Ld_kr:   .byte 0, 0, 16, 24, 32
 
 .balign 4
@@ -188,10 +192,10 @@
                     dn 3690, 0.528, 0, 9, 0.00944, 0.5
                     dn 7030, 0.547, 1, 0.73, 0.000212, 0.0329
                     dx 0, 0, 0, 0.109, 16510, 0.0773
-/* 13 tambourine */ dp 1, 4200, 15500, 0.28, 0.4, -0.2, 16000, 0.07
-                    dn 8800, 0.8, 1, 0.5, 0.001, 0.14
+/* 13 tambourine */ dp 1, 5600, 19500, 0.6, 0, -0.6, 20000, 0.07
+                    dn 11500, 0.8, 1, 0.5, 0.001, 0.2
                     dn 1800, 1, 0, 0.2, 0.0003, 0.02
-                    dx 2, 0.019, 0, 0.142
+                    dx 2, 0.019, 0, 0.092, 20000
 /* 14 cowbell */    dp 3, 490, 0, 1.07, 1.6, 2.5, 353, 0.134, 0, 0.02
                     dn 3890, 2, 0, 0.743, 0.00206, 0.0263
                     dn 269, 2, 0, 0.001, 0.000102, 0.0807
@@ -213,10 +217,10 @@
                     dn 9000, 1, 1, 0.22, 0.004, 0.05
                     dx 0, 0, 0, 0.541
 /* 19 guiro */      dp 2, 1000, 0, 0.02, 0.5, 0.3, 3000, 0
-                    dn 3100, 0.4, 0, 0.9, 0.0008, 0.022
-                    dn
-                    dx 9, 0.0095, 0, 1.26
-/* 20 claves */     dp 2, 2480, 0, 0.14, 0.6, 0.9, 9000, 0.6
+                    dn 2760, 0.35, 0, 0.8, 0.0008, 0.022
+                    dn 1780, 0.25, 0, 2, 0.0008, 0.022
+                    dx 9, 0.0095, 0, 1.05
+/* 20 claves */     dp 2, 2480, 0, 0.062, 0.3, 0.9, 9000, 0.6
                     dn 4000, 0.8, 0, 0.3, 0.0001, 0.006
                     dn
                     dx 0, 0, 0, 0.291
@@ -224,35 +228,43 @@
                     dn 1900, 0.7, 0, 0.45, 0.0002, 0.016
                     dn
                     dx 0, 0, 0, 0.241
-/* 22 triangle */   dp 4, 1960, 0, 3.4, 0.35, -0.1, 16000, 0.12
+/* 22 triangle */   dp 4, 1950, 0, 7.5, 0.1, -1, 8500, 0.12
                     dn 9000, 0.8, 0, 0.12, 0.0001, 0.006
                     dn
-                    dx 0, 0, 2, 0.249
+                    dx 0, 0, 2, 0.075, 14000
 /* 23 whistle */    dp 2, 1000, 0, 0.02, 0.5, 0.3, 3000, 0
                     dn 2350, 0.02, 0, 9, 0.012, 0.3
                     dn 4800, 0.6, 0, 0.1, 0.012, 0.3
                     dx 3, 0.03, 0, 0.835
 
 /* 24 long guiro */ dp 2, 1000, 0, 0.02, 0.5, 0.3, 3000, 0
-                    dn 3100, 0.4, 0, 0.9, 0.0008, 0.022
-                    dn
-                    dx 26, 0.0135, 0, 1.08
+                    dn 2760, 0.35, 0, 0.8, 0.0008, 0.022
+                    dn 1780, 0.25, 0, 2, 0.0008, 0.022
+                    dx 26, 0.0135, 0, 0.9
 
 /* 25 splash */     dp 1, 449, 11820, 1.5, 0, 0.0338, 23670, 0.0217, 0, 0.02
                     dn 8000, 0.482, 1, 1.03, 0.0448, 0.5
                     dn 8970, 0.881, 0, 0.262, 0.000136, 0.0638
                     dx 0, 0, 0, 0.566, 20000, 0.275
+/* 26 held triangle */ dp 4, 1950, 0, 0.3, 0.3, -1, 8500, 0.12
+                    dn 9000, 0.8, 0, 0.12, 0.0001, 0.006
+                    dn
+                    dx 0, 0, 2, 0.075, 14000
+/* 27 vibraslap */   dp 2, 1000, 0, 0.02, 0.5, 0.3, 3000, 0
+                    dn 3100, 0.4, 0, 0.9, 0.0008, 0.022
+                    dn
+                    dx 9, 0.0095, 0, 1.26
 
 /* GM note -> patch, semitones, pan (-64..63, audience view) */
 .Ld_map:
     .byte 0,-2,0,   0,0,0,    3,0,-14,  1,0,-5,   4,0,8,    2,0,-5          /* 35 kicks, stick, snare, clap, snare 2 */
     .byte 5,-7,40,  6,0,-30,  5,-4,28,  7,0,-30,  5,0,14,   8,0,-30         /* 41 toms and hats */
     .byte 5,3,0,    5,6,-14,  9,0,-38,  5,9,-26,  10,0,36,  12,0,46         /* 47 toms, crash, ride, china */
-    .byte 11,0,36,  13,0,20,  25,0,-20,  14,0,16,  9,-2,44,  19,-5,-20       /* 53 bell, tambourine, splash, cowbell */
+    .byte 11,0,36,  13,0,20,  25,0,-20,  14,0,16,  9,-2,44,  27,-5,-20       /* 53 bell, tambourine, splash, cowbell */
     .byte 10,2,42,  15,10,-28, 15,5,-28, 16,3,24, 15,3,24,  15,-3,18        /* 59 ride 2, bongos, congas */
     .byte 5,12,-34, 5,8,-24,  17,5,30,  17,0,30,  18,0,-40, 18,0,36         /* 65 timbales, agogos, cabasa, maracas */
     .byte 23,0,20,  23,0,20,  19,0,-24, 24,0,-24, 20,0,22,  21,5,-18        /* 71 whistles, guiros, claves, blocks */
-    .byte 21,0,-18, 15,14,26, 15,8,26,  22,0,-32, 22,0,-32                  /* 77 block, cuicas, triangles */
+    .byte 21,0,-18, 15,14,26, 15,8,26,  26,0,-32, 22,0,-32                  /* 77 block, cuicas, triangles */
 .if . - .Ld_map != 3*(DR_LAST - DR_FIRST + 1) ; .error "drum map size" ; .endif
 
 .section .bss
@@ -260,6 +272,7 @@
 dr_voice:  .zero DR_VOICES*DV_SIZE
 dr_line:   .zero 8*DR_LINE*4
 dr_buf:    .zero DR_BLOCK*8
+dr_send:   .zero DR_BLOCK*8         /* room input, right after dr_buf */
 dr_lp:     .zero 32
 dr_out:    .zero DR_BLOCK*4
 dr_rng:    .zero 16                /* noise, 4 lanes */
@@ -267,6 +280,7 @@ dr_pos:    .zero 4
 dr_rand:   .zero 4                 /* strike variation */
 dr_seed:   .zero 4                 /* fixed per patch: a cymbal keeps its own modes */
 dr_tmp:    .zero 4
+dr_near:   .zero 4
 dr_gain:   .zero 4
 dr_fmul:   .zero 4
 dr_cut:    .zero 4
@@ -301,6 +315,7 @@ drum_init:
 drum_hit:
     sub edi, DR_FIRST ; cmp edi, DR_LAST - DR_FIRST ; ja .Ldh_no
     push rbx ; push r12 ; push r13 ; push r14 ; push r15
+    mov eax, [rip + .Ld_1] ; cmp edi, DR_HAND - DR_FIRST ; cmovae eax, [rip + .Ld_close] ; mov [rip + dr_near], eax
     lea rax, [rip + .Ld_map] ; lea ecx, [rdi + rdi*2] ; add rax, rcx
     movzx ecx, BYTE PTR [rax] ; imul edx, ecx, 0x3C6EF35F ; mov [rip + dr_seed], edx
     imul ecx, ecx, DP_SIZE ; lea r12, [rip + .Ld_pat] ; add r12, rcx
@@ -330,6 +345,7 @@ drum_hit:
     add rcx, DV_SIZE ; dec edx ; jnz .Ldh_v
     mov rdi, rbx ; mov ecx, DV_SIZE/4 ; xor eax, eax ; rep stosd
     mov [rbx + DV_CHOKE], r8d ; mov eax, [rip + .Ld_1] ; mov [rbx + DV_ENV], eax ; mov [rbx + DV_ENVK], eax
+    mov eax, [rip + dr_near] ; mov [rbx + DV_SEND], eax
 
     /* modes: r13d index, r14d count */
     cvttss2si r15d, [r12 + DP_KIND] ; lea rax, [rip + .Ld_kn] ; movzx r14d, BYTE PTR [rax + r15] ; xor r13d, r13d
@@ -399,6 +415,7 @@ drum_render:
     push rbx ; push r12 ; push r13 ; mov r12, rdi ; mov r13d, esi
     sub [rip + dr_tail], esi
     lea rdi, [rip + dr_buf] ; lea ecx, [rsi*2] ; xor eax, eax ; rep stosd
+    lea rdi, [rip + dr_send] ; lea ecx, [rsi*2] ; rep stosd
     vmovdqa xmm11, [rip + dr_rng]
     lea rbx, [rip + dr_voice] ; mov r9d, DR_VOICES
 .Ldr_v:
@@ -436,6 +453,7 @@ drum_render:
     vmulps xmm2, xmm2, [rbx + DV_KD] ; vmulps xmm3, xmm3, [rbx + DV_KA] ; vmovaps [rbx + DV_ND], xmm2 ; vmovaps [rbx + DV_NA], xmm3
     vmulps xmm0, xmm0, [rbx + DV_NG] ; vmovhlps xmm1, xmm0, xmm0 ; vaddps xmm0, xmm0, xmm1 ; vaddps xmm0, xmm0, xmm8
     vbroadcastss xmm1, [rbx + DV_ENV] ; vmovq xmm2, QWORD PTR [rdi] ; vfmadd231ps xmm2, xmm0, xmm1 ; vmovlps QWORD PTR [rdi], xmm2
+    vbroadcastss xmm2, [rbx + DV_SEND] ; vmulps xmm0, xmm0, xmm2 ; vmovq xmm2, QWORD PTR [rdi + DR_BLOCK*8] ; vfmadd231ps xmm2, xmm0, xmm1 ; vmovlps QWORD PTR [rdi + DR_BLOCK*8], xmm2
     vmulss xmm1, xmm1, [rbx + DV_ENVK] ; vmovss [rbx + DV_ENV], xmm1
     vmulss xmm7, xmm7, [rbx + DV_DWK] ; vmovss [rbx + DV_DW], xmm7
     vmulss xmm10, xmm10, [rbx + DV_BK] ; vmovss [rbx + DV_B], xmm10
@@ -455,7 +473,7 @@ drum_render:
     vhaddps ymm3, ymm2, ymm2 ; vhaddps ymm3, ymm3, ymm3 ; vextractf128 xmm4, ymm3, 1 ; vaddss xmm3, xmm3, xmm4
     vmulss xmm3, xmm3, [rip + .Ld_quart] ; vbroadcastss ymm3, xmm3 ; vsubps ymm3, ymm2, ymm3
     vmulps ymm3, ymm3, [rip + .Ld_fb]
-    vbroadcastss ymm4, [rdi] ; vbroadcastss ymm5, [rdi + 4]
+    vbroadcastss ymm4, [rdi + DR_BLOCK*8] ; vbroadcastss ymm5, [rdi + DR_BLOCK*8 + 4]
     vfmadd231ps ymm3, ymm4, [rip + .Ld_inl] ; vfmadd231ps ymm3, ymm5, [rip + .Ld_inr]
     vextractf128 xmm4, ymm3, 1
     .irp i, 0, 1, 2, 3
