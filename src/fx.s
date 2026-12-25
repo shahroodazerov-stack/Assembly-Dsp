@@ -414,12 +414,11 @@ mc_sat_g2:       .long 0x3DFAE148  /* 0.35^2 = 0.1225 (ADAA1 console drive^2) */
 mc_xfmr_a:       .long 0x3D03DF2C  /* 1 - exp(-2*pi*250/48000) = 0.03219526 */
 mc_xfmr_k2:      .long 0x3CCCCCCD  /* 0.025 (LF iron-core H2 warmth) */
 mc_sat_dc:       .long 0x3AAB75EA  /* 1 - exp(-2*pi*10/48000) = 0.00130814 */
-mc_lim_atts:     .float  0.00138792 /* 15 ms slow attack */
 mc_mkup:         .float  1.18850223 /* +1.5 dB into the limiter */
 mc_lim_th:       .long 0x3F5851EC  /* 0.845 (-1.46 dBTP target ceiling) */
 mc_lim_att:      .long 0x3E800000  /* 0.25 (99.94% settled over 26 LA samples) */
-mc_lim_relf:     .long 0x39C68E6C  /* 55 ms fast release = 0.00037872 */
-mc_lim_rels:     .float  0.0001736 /* 120 ms slow release: longer ones hold a chord down after its attack */
+.equ LIM_HOLD, 1440               /* 30 ms, longer than one wave of the lowest notes */
+mc_lim_rel:      .float 0.00020831 /* 100 ms release */
 mc_c2_knee:      .long 0x3F51EB85  /* 0.820 (-1.72 dBFS safety knee) */
 mc_c2_span:      .long 0x3D851EB8  /* 0.065 (ceil = 0.885 = -1.06 dBFS) */
 mc_c2_ispan:     .long 0x41762762  /* 1/0.065 = 15.384615 */
@@ -598,9 +597,9 @@ m_sat_rprev:     .zero 8          /* initialized to [1.0, 1.0] */
 m_sat_ap:        .zero 8
 m_sat_phi:       .zero 8
 m_sat_dc:        .zero 8
-m_lim_g:         .zero 4          /* fast limiter gain (initialized to 1.0) */
-m_lim_gs:        .zero 4          /* slow limiter hold gain (initialized to 1.0) */
+m_lim_g:         .zero 4          /* limiter gain (initialized to 1.0) */
 m_lim_w:         .zero 4
+m_lim_hold:      .zero 4          /* samples left to wait */
 m_dith_e1:       .zero 8          /* 2nd-order NS error e[n-1] [L, R] */
 m_dith_e2:       .zero 8          /* 2nd-order NS error e[n-2] [L, R] */
 m_dith_g:        .zero 4          /* auto-black gate gain [0..1] */
@@ -3170,12 +3169,11 @@ fx_master_init:
     mov DWORD PTR [rip + fx_peak_l], 0
     mov DWORD PTR [rip + fx_peak_r], 0
 
-    /* ADAA1 r_prev = [1.0, 1.0] & dual-stage limiter unity gain = 1.0 */
+    /* ADAA1 r_prev = [1.0, 1.0] & limiter unity gain = 1.0 */
     mov eax, 0x3F800000
     mov [rip + m_sat_rprev], eax
     mov [rip + m_sat_rprev + 4], eax
     mov [rip + m_lim_g], eax
-    mov [rip + m_lim_gs], eax
 
     /* Deterministic 8-lane AVX2 TPDF dither seeds (byte-identical renders) */
     lea r8, [rip + fx_dither_l]
@@ -3351,7 +3349,6 @@ fx_render_master_stage34:
     vmovaps ymm10, [rip + m_tp_lr]              /* [L0..3 | R0..3] */
     vmovaps ymm11, [rip + m_tp_lr + 32]         /* [L4..7 | R4..7] */
     vmovaps ymm12, [rip + m_tp_lr + 64]         /* [L8..11 | R8..11] */
-    vmovss  xmm13, [rip + m_lim_gs]
     vmovss  xmm14, [rip + m_lim_g]
     vmovaps ymm15, [rip + v_abs_mask]
     xor r10d, r10d
@@ -3423,17 +3420,15 @@ fx_render_master_stage34:
     vucomiss xmm7, xmm2 ; jbe .Llim_tgt
     vdivss xmm1, xmm2, xmm7
 .Llim_tgt:
-    /* Fast lookahead stage (xmm14): att=0.25, rel=55ms */
-    vmovss xmm2, [rip + mc_lim_relf]
-    vucomiss xmm1, xmm14 ; jae .Llim_f ; vmovss xmm2, [rip + mc_lim_att]
+    /* Down within the lookahead, then wait before coming back up: without the wait the gain follows each wave and distorts */
+    vmovss xmm2, [rip + mc_lim_att] ; vucomiss xmm1, xmm14 ; jae .Llim_r
+    mov DWORD PTR [rip + m_lim_hold], LIM_HOLD ; jmp .Llim_f
+.Llim_r:
+    dec DWORD PTR [rip + m_lim_hold] ; jns .Llim_h
+    mov DWORD PTR [rip + m_lim_hold], 0 ; vmovss xmm2, [rip + mc_lim_rel]
 .Llim_f:
     vsubss xmm3, xmm1, xmm14 ; vfmadd231ss xmm14, xmm3, xmm2
-    /* Slow program-hold stage (xmm13): att=15ms, rel=120ms */
-    vmovss xmm2, [rip + mc_lim_rels]
-    vucomiss xmm1, xmm13 ; jae .Llim_s ; vmovss xmm2, [rip + mc_lim_atts]
-.Llim_s:
-    vsubss xmm3, xmm1, xmm13 ; vfmadd231ss xmm13, xmm3, xmm2
-    vminss xmm7, xmm14, xmm13                   /* g_lim = min(g_fast, g_slow) */
+.Llim_h:
 
     /* Read 32-sample delayed audio & store current */
     vmovss xmm0, [rsi + r8*4]
@@ -3441,7 +3436,7 @@ fx_render_master_stage34:
     vmovss [rsi + r8*4], xmm9
     vextractps [r11 + r8*4], xmm9, 1
     inc r8d ; and r8d, LIM_MASK
-    vbroadcastss xmm1, xmm7 ; vmulps xmm0, xmm0, xmm1
+    vbroadcastss xmm1, xmm14 ; vmulps xmm0, xmm0, xmm1
 
     /* C2 algebraic soft safety ceiling (knee=0.820, ceil=0.885) */
     vandps xmm1, xmm0, xmm15
@@ -3468,7 +3463,6 @@ fx_render_master_stage34:
     vmovaps [rip + m_tp_lr], ymm10
     vmovaps [rip + m_tp_lr + 32], ymm11
     vmovaps [rip + m_tp_lr + 64], ymm12
-    vmovss  [rip + m_lim_gs], xmm13
     vmovss  [rip + m_lim_g], xmm14
 
     /* ======== STAGE 4: Telemetry + 2nd-Order Psychoacoustic Noise-Shaped TPDF -> S16LE ======== */
