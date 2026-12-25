@@ -69,26 +69,32 @@ with tempfile.TemporaryDirectory() as d:
     good = h[1] < h[0] - 19 and h[2] < h[0] - 31
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir hum C#4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
-    # Men hum low notes in chest voice: at G3 their partials 5 to 8 lie only 18 to 30 dB below H1.
-    h = held(550, 55)
-    good = -30 < max(h[4:8]) - h[0] < -8
+    # Men hum low notes in chest voice: recorded C3 partials 5 to 8 lie 30 to 34 dB below the loudest, a G3 hum is purer.
+    lo, g3 = held(550, 48), held(550, 55)
+    lo, g3 = max(lo[4:8]) - max(lo), max(g3[4:8]) - max(g3)
+    good = -35 < lo < -8 and g3 < lo - 6
     ok &= good
-    print(f"{'PASS' if good else 'FAIL'}  choir hum G3: loudest of H5-H8 {max(h[4:8]) - h[0]:.1f} dB from H1")
+    print(f"{'PASS' if good else 'FAIL'}  choir hum: loudest of H5-H8 at C3 {lo:.1f}, G3 {g3:.1f} dB from the loudest partial")
     # Recorded C4 'oo': H2 is 16 dB and H3 26 dB below H1. Hushed cues hold it instead of gliding to 'oh'.
     h = held(406, 60)
     good = h[1] < h[0] - 8 and h[2] < h[0] - 20
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir 'oo' C4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
     # Harp strings are plucked nearer the middle than a guitar's: recorded H4 at C4 is 22 dB below H1.
-    subprocess.run([BIN, "--render", path, "--preset", "7", "--note", "60", "--duration", "1"],
-                   check=True, stdout=subprocess.DEVNULL)
-    with wave.open(path) as w:
-        pcm = array("h", w.readframes(w.getnframes()))[0::2][2400:2400 + N]
-    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
-    h4 = peak_db(x, 261.63 * 4, 261.63) - peak_db(x, 261.63, 261.63)
-    good = h4 < -15
+    # The long bass strings are plucked nearer the end: at C3 H4 is 12 dB below the loudest partial.
+    h4 = {}
+    for note in (48, 60):
+        subprocess.run([BIN, "--render", path, "--preset", "7", "--note", str(note), "--duration", "1"],
+                       check=True, stdout=subprocess.DEVNULL)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))[0::2][2400:2400 + N]
+        x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
+        f = 440 * 2 ** ((note - 69) / 12)
+        h = [peak_db(x, f * n, f) for n in range(1, 5)]
+        h4[note] = h[3] - max(h)
+    good = h4[48] > -16 and h4[60] < -15
     ok &= good
-    print(f"{'PASS' if good else 'FAIL'}  harp C4: H4 {h4:.1f} dB from H1")
+    print(f"{'PASS' if good else 'FAIL'}  harp: H4 at C3 {h4[48]:.1f}, at C4 {h4[60]:.1f} dB from the loudest partial")
     # Organ: a soft flute's even partials lie far below its fundamental; in a full chorus the octaves
     # (H2, H4) stand level with it and the odd partials stay well under.
     # Only a big registration draws the mixture, which gives a low C2 its pipes at H12 and H16.
