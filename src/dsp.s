@@ -150,7 +150,8 @@
 .equ VF_ADAA_UP,    VF_WS_XPREV
 .equ VF_RES_TOL,    456 - VF_BIAS
 .equ VF_LR_SKEW,    460 - VF_BIAS
-.equ V_FILL,        476 - V_BIAS       /* bowed strings: how far a soft note starts below its full level */
+.equ V_FILL,        476 - V_BIAS       /* bowed strings, trumpet: how far a note starts below its full level; -1 = slurred */
+.equ V_DUCK,        480 - V_BIAS       /* how far this note has given way to the slurred note after it */
 .equ VE_ARP_PEAK,   484 - VF_BIAS
 .equ P2_VE_ARP_PEAK,VE_ARP_PEAK
 .equ VE_AMP_PREV,   488 - VF_BIAS
@@ -769,8 +770,11 @@ ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than t
 st_fill_v:    .float 0.75       /* only below this velocity, */
 st_fill_k:    .float 0.9        /* and this much per unit of velocity below it */
 st_fill_t:    .float 4.1666667e-5  /* 1 / (0.5 s * 48000) */
-st_swell:     .float 0.07       /* per semitone above F#3, up to F#4, and per unit of fill */
-br_fill_v:    .float 1.1        /* a trumpet swells by this minus the velocity, at most br_fill_max */
+leg_dk:       .float 0.29      /* 3 dB */
+leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
+leg_dk_up:    .float 0.0011105 /* 150 ms */
+st_swell:     .float 0.10       /* per semitone above F#3, up to F#4, and per unit of fill */
+br_fill_v:    .float 1.08       /* a trumpet swells by this minus the velocity, at most br_fill_max */
 br_fill_max:  .float 0.28
 br_fill_t:    .float 1.6666667  /* 0.5 s / 0.3 s */
 st_heave:     .float 0.06       /* slow level wander per semitone below C4 */
@@ -1565,6 +1569,8 @@ dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
 dsp_trem_ph:    .zero 4
 .balign 8
+dsp_last_on:    .zero 8      /* the voice of the latest note */
+dsp_leg_duck:   .zero 8      /* legato pair: the voice being left, if it was the latest note */
 dsp_leg_old:    .zero 8      /* legato pair: the voice being left (0 = none) */
 dsp_leg_new:    .zero 8      /* ... and the one that took over */
 .balign 8
@@ -2883,9 +2889,12 @@ dsp_fe_block_env:
     vfmadd213ss xmm4, xmm3, [rip + fe_10]
     vmulss xmm1, xmm1, xmm4
 .Lbe_st_achk:
-    vucomiss xmm1, [rdi - 128]
+    vmovss xmm2, [rdi - 128] ; vmovss xmm3, [r15 + V_FILL] ; vucomiss xmm3, [rdi - 124] ; jae .Lbe_st_pk
+    vmovss xmm2, [rbx + PO_SUSTAIN]         /* slurred: straight to the held level, no new peak */
+.Lbe_st_pk:
+    vucomiss xmm1, xmm2
     jb .Lbe_st_dn
-    vmovss xmm1, [rdi - 128]
+    vmovaps xmm1, xmm2
     mov BYTE PTR [r15 + V_STAGE], 2
     jmp .Lbe_st_dn
 .Lbe_st_dec:
@@ -3044,6 +3053,15 @@ dsp_fe_block_env:
 .Lbe_fill_st:
     vmulss xmm1, xmm1, xmm1 ; vfmadd213ss xmm1, xmm1, [rdi - 128] ; vdivss xmm0, xmm0, xmm1 ; vfnmadd231ss xmm3, xmm3, xmm0
 .Lbe_nfill:
+    /* Slurred: one player cannot hold two notes, so the old one gives way a little until its key goes up, and comes back if that takes over 0.3 s */
+    cmp BYTE PTR [r15 + V_STAGE], 4 ; jae .Lbe_dk_g                  /* released: as it is */
+    vxorps xmm0, xmm0, xmm0 ; vmovss xmm1, [rip + leg_dk_up] ; lea rax, [r15 - V_BIAS] ; cmp rax, [rip + dsp_leg_duck] ; jne .Lbe_dk_s
+    mov rax, [rip + dsp_leg_new] ; cmp DWORD PTR [rax + 4], LEG_AGE + 14400 ; ja .Lbe_dk_s
+    vmovss xmm0, [rip + leg_dk] ; vmovss xmm1, [rip + leg_dk_dn]
+.Lbe_dk_s:
+    vsubss xmm0, xmm0, [r15 + V_DUCK] ; vfmadd213ss xmm0, xmm1, [r15 + V_DUCK] ; vmovss [r15 + V_DUCK], xmm0
+.Lbe_dk_g:
+    vfnmadd231ss xmm3, xmm3, [r15 + V_DUCK]
     vmulss xmm3, xmm3, [rsp + 16]           /* * drfa_cur */
     vmulss xmm3, xmm3, [r14 + FEB_VSCALE]   /* * voice_scale */
     lea eax, [r13 + 1] ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_swell_cur]
@@ -8174,6 +8192,8 @@ dsp_note_on:
     cmp DWORD PTR [rsi + 4], 4800 ; jae .Lon_leg
 .Lon_nleg: xor esi, esi
 .Lon_leg: mov [rip + dsp_leg_old], rsi ; mov [rip + dsp_leg_new], r15
+    /* The old note gives way only if it was the melody's last one: a drone under a melody stays */
+    xor eax, eax ; cmp rsi, [rip + dsp_last_on] ; cmovne rsi, rax ; mov [rip + dsp_leg_duck], rsi ; mov [rip + dsp_last_on], r15
     mov rdi, r15 ; lea rsi, [rip + p_base] ; mov edx, r13d ; mov ecx, r14d
     lea r8, [rip + dsp_rng] ; mov r9d, r12d
     call dsp_fe_note_on
@@ -8185,7 +8205,10 @@ dsp_note_on:
     mov rsi, [rip + dsp_leg_old] ; test rsi, rsi ; jz .Lon_end
     /* No new bow catch, tongue or breath burst; vibrato and section are already going */
     vmovss xmm0, [rip + fe_022] ; vmovss [r15 + 56], xmm0
-    mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0 ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0
+    mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0 ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0xBF800000
+    cmp DWORD PTR [rip + p_base + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lon_lsu ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0
+.Lon_lsu:
+    mov eax, [rip + leg_dk] ; mov [r15 + V_BIAS + V_DUCK], eax          /* both 3 dB down make one player's level */
     /* Attack 3x faster, within 30..90 ms */
     cmp DWORD PTR [r15 + 116], 0 ; je .Lon_lat
     vmovss xmm0, [r15 + 100] ; vmulss xmm0, xmm0, [rbp + DC_3] ; vmaxss xmm0, xmm0, [rip + fc_leg_a90] ; vminss xmm0, xmm0, [rip + fc_leg_a30] ; vmovss [r15 + 100], xmm0
