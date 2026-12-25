@@ -142,7 +142,8 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
 - **Drums:** MIDI channel 10 plays the drum kit over the current cue, which is the
   channel most pad controllers use. Notes 35 to 81 follow General MIDI (36 kick,
   38 snare, 42 closed hat, 46 open hat). Drums need no note end, are part of a
-  recording, and share the output with the cue without clipping.
+  recording, ring in the cue's room, and share the output with the cue without
+  clipping.
 - **Legato:** with a string, brass, choir or flute cue, press the next key before
   letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
