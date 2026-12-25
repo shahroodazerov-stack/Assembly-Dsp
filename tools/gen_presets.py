@@ -784,7 +784,7 @@ ARCHETYPES = [
          lfo_shape=[0, 1, 0, 1], glide=32/255, reverb=196/255, delay=128/255, chorus=128/255, shimmer=176/255,
          fenv_oct=1.08, fenv_s=1.34, vel_oct=196/255*1.8, penv_st=0, penv_ms=20),
     # 4 — Sub Pulse (deep mono-centered foundation, tight dry room, dynamic H2/H3 warmth)
-    dict(engine=5, wave1=[0, 0, 1, 0], wave2=[0, 1, 0, 2], detune_c=2.0, mix=58/255, sub=176/255,
+    dict(engine=5, wave1=[1, 0, 3, 2], wave2=[0, 1, 0, 2], detune_c=2.0, mix=58/255, sub=176/255,
          noise=4/255, cutoff_hz=450, q=0.85, ftype=[0, 1, 0, 0], drive=36/255, attack_s=.026,
          decay_s=1.62, sustain=178/255, release_s=.69, lfo_hz=1.78, lfo_depth=28/255,
          lfo_shape=[0, 1, 0, 0], glide=24/255, reverb=40/255, delay=14/255, chorus=10/255, shimmer=4/255,
@@ -838,7 +838,7 @@ ARCHETYPES = [
          lfo_shape=[0, 1, 2, 3], glide=22/255, reverb=124/255, delay=152/255, chorus=92/255, shimmer=104/255,
          fenv_oct=1.88, fenv_s=.43, vel_oct=168/255*1.8, penv_st=0, penv_ms=20),
     # 13 — Warm Bass (mono-locked cabinet warmth + dynamic H2-H4 presence, tight room)
-    dict(engine=5, wave1=[1, 2, 1, 2], wave2=[0, 1, 0, 2], detune_c=3.9, mix=72/255, sub=144/255,
+    dict(engine=5, wave1=[1, 2, 3, 2], wave2=[0, 1, 0, 2], detune_c=3.9, mix=72/255, sub=144/255,
          noise=4/255, cutoff_hz=1200, q=1.04, ftype=[0, 1, 0, 1], drive=46/255, attack_s=.033,
          decay_s=1.71, sustain=182/255, release_s=.73, lfo_hz=.55, lfo_depth=20/255,
          lfo_shape=[0, 1, 0, 1], glide=44/255, reverb=52/255, delay=18/255, chorus=28/255, shimmer=10/255,
@@ -908,8 +908,8 @@ _EXACT_ARCH_BYTE_OVERRIDES = [
     dict(cutoff=226, reso=26, drive=24, attack=4,  release=158, reverb=196, delay=16, shimmer=44,
          detune=48,  mix=168, sub=30, noise=12, decay=250, sustain=0,  lfo_rate=124, lfo_depth=0,
          chorus=0, fenv=92,  fenv_dec=186, glide=0,  vel=196),
-    # 4 Sub Pulse — deep mono-locked foundation (450Hz), tight dry room
-    dict(cutoff=116, reso=30, drive=36, attack=14, release=66,  reverb=40,  delay=14,  shimmer=4,
+    # 4 Sub Pulse — deep mono-locked foundation (~900 Hz, so dark feels still vary above the guard floor), tight dry room
+    dict(cutoff=134, reso=30, drive=36, attack=14, release=66,  reverb=40,  delay=14,  shimmer=4,
          detune=10,  mix=58,  sub=176, noise=4, decay=132, sustain=178, lfo_rate=152, lfo_depth=28,
          chorus=10,  fenv=64,  fenv_dec=88,  glide=24,  vel=104),
     # 5 Brass Swell — 3.6kHz warm horn -> Cuivre peak, tongue-stopped release
@@ -1584,16 +1584,16 @@ GUARDS = [
     (0x000C, 13,   0,  72),
     (0x000C, 37, 128, 236),
     # Tex 4 Sub Pulse: mono-clean tight bass
-    (1 << 4, 16,  10, 240),
+    (1 << 4, 16,  10,  34),  # VCA opens in tens of ms, never a pad fade
     (1 << 4, 10, 156, 255),
-    (1 << 4, 12, 116, 156),  # floor keeps high notes audible (C6 was near -45 dBFS)
+    (1 << 4, 12, 116, 172),  # floor keeps high notes audible (C6 was near -45 dBFS)
     (1 << 4, 11,   0,  20),
     (1 << 4, 24,   0,  72),
     (1 << 4, 25,   0,  32),
     (1 << 4, 26,   0,  20),
     (1 << 4, 27,   0,  12),
     # Tex 13 Warm Bass
-    (1 << 13, 16, 10, 240),
+    (1 << 13, 16, 10,  30),  # analog bass speaks at once
     (1 << 13, 10, 132, 255),
     (1 << 13, 12,  0, 184),
     (1 << 13, 11,  0,  20),
@@ -1699,6 +1699,7 @@ def _weather(ftype, cutoff, **kw):
     return {**dict(ftype=(ftype, ftype), cutoff=cutoff, mix=(0, 16), sub=(0, 0), noise=(225, 255)), **kw}
 _GUSTS = dict(lfo_shape=(0, 0), lfo_rate=(36, 56), lfo_depth=(140, 158))  # 0.17-0.27 Hz swells
 _STEADY = dict(lfo_depth=(0, 24))
+_HARMONICS = dict(cutoff=(90, 104))  # touched at the node: nearly a pure tone
 CUE_VOICES = {
     # Felt piano
     (1, 0): dict(detune=(64, 96)),  # detuned, damp
@@ -1721,7 +1722,13 @@ CUE_VOICES = {
     (9, 3): dict(delay=(100, 140)),
     (11, 3): dict(drive=(190, 230)),
     # Sub pulse
-    (6, 4): dict(decay=(84, 104), sustain=(0, 40)),  # war drum
+    (6, 4): dict(wave1=(0, 0), decay=(84, 104), sustain=(0, 40)),  # war drum
+    (1, 4): dict(wave1=(0, 0)),  # just below hearing
+    (2, 4): dict(wave1=(0, 1), decay=(128, 164), sustain=(60, 90)),  # heartbeat
+    (3, 4): dict(wave1=(0, 1), decay=(118, 134), sustain=(60, 90)),
+    (10, 4): dict(wave1=(0, 0)),  # a settling room: bare sine
+    (14, 4): dict(mix=(110, 140)),  # the earth: fuller octave
+    (11, 4): dict(wave1=(2, 3), decay=(100, 116), sustain=(50, 80)),  # fists on a door
     # Brass (wave2 7 = muted horn)
     (1, 5): dict(wave2=(7, 7)),
     (4, 5): dict(wave2=(7, 7), reverb=(205, 235), attack=(40, 48)),  # marching, two streets away
@@ -1739,7 +1746,11 @@ CUE_VOICES = {
     (13, 6): dict(attack=(28, 38), decay=(76, 96), sustain=(90, 120)),
     (14, 6): dict(wave2=(2, 2)), (15, 6): dict(wave2=(2, 2)),  # sung 'ah'
     # Harp
-    (11, 7): dict(decay=(100, 130), reverb=(30, 80)),
+    (11, 7): dict(decay=(100, 130), reverb=(30, 140)),
+    (1, 7): _HARMONICS, (7, 7): dict(_HARMONICS, decay=(150, 172)), (9, 7): _HARMONICS,
+    (3, 7): dict(cutoff=(112, 126), decay=(176, 196)),  # lullaby
+    (10, 7): dict(cutoff=(108, 122)),  # snow
+    (13, 7): dict(decay=(144, 168)),  # quick runs, damped
     # Flute
     (2, 8): dict(lfo_depth=(10, 40)), (14, 8): dict(lfo_depth=(10, 40)),  # straight tone
     (11, 8): dict(drive=(120, 170)),  # overblown
