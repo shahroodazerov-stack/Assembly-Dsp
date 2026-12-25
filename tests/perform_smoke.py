@@ -124,6 +124,11 @@ try:
     def peak(vel):
         send(0x90, 60, vel); time.sleep(0.9); p = level(tail(0.4), 60)
         send(0x80, 60, 0); time.sleep(2.5); return p
+    # Channel 10 plays the drum kit over the cue, without a note end, and leaves the cue's own note alone.
+    send(0x99, 36, 110); time.sleep(0.35)
+    x = tail(0.7); k, c = level(x, 33), level(x, 60)
+    check("MIDI channel 10 plays the drum kit", k > 300 and k > 10 * c, f"kick {k:.0f} C {c:.0f}")
+    time.sleep(3); check("drum rings out", level(tail(0.3), 33) < 5)
     soft, loud = peak(25), peak(125)
     check("MIDI velocity reaches the engine", loud > 1.3 * soft, f"{soft:.0f} -> {loud:.0f}")
     send(0x90, 60, 100); time.sleep(0.8); a = level(tail(0.3), 60)

@@ -11,6 +11,7 @@
 
 .equ PF_MIDI,       256            /* key ids: 0 mouse, 8..255 X keycodes, 256 + channel*128 + note MIDI */
 .equ PF_KEYS,       256 + 16*128
+.equ PF_DRUMS,      PF_MIDI + 9*128
 .equ PD_MIDI,       0xFFFF         /* pedal bits: one per MIDI channel, then Shift */
 .equ PD_SHIFT,      0x10000
 .equ PF_NONE,       0xFFFF
@@ -144,6 +145,8 @@ perf_trk:       .space MF_TRACKS * TK_SIZE
 perf_up_ms:     .space 4               /* X time of the last key release */
 perf_pedal:     .space 4               /* PD_* bits currently down */
 perf_engine:    .space 4               /* preset loaded in the engine + 1 */
+.globl perf_drums
+perf_drums:     .space 4               /* 1 = every key, click and MIDI channel plays the drum kit */
 .globl perf_nheld, perf_midi_fd1, perf_rec_on, perf_msg
 perf_nheld:     .space 4               /* keys held */
 perf_midi_fd1:  .space 4               /* fd + 1, 0 = closed */
@@ -171,13 +174,13 @@ perf_reset:
 /* perf_quiet(r12): drop held keys, pedals and pitch bend, so an offline render starts clean. */
 .globl perf_quiet
 perf_quiet:
-    call .Lmidi_panic ; and QWORD PTR [rip + dsp_bend_tgt], 0 ; mov edi, -1 ; xor esi, esi ; jmp .Lpedal
+    call drum_init ; call .Lmidi_panic ; and QWORD PTR [rip + dsp_bend_tgt], 0 ; mov edi, -1 ; xor esi, esi ; jmp .Lpedal
 
 /* perf_init(r12): load the user slots. */
 .globl perf_init
 perf_init:
     push rbx ; sub rsp, 16
-    mov edi, -1 ; call perf_reset
+    call drum_init ; mov edi, -1 ; call perf_reset
     lea rdi, [rip + .Lenv_home] ; call io_getenv ; test rax, rax ; jz .Lpi_r
     mov [rsp], rax ; mov rdi, rax ; call io_strlen ; cmp rax, 200 ; ja .Lpi_r
     lea rdi, [rip + perf_slot_path] ; lea rsi, [rip + .Lfmt_slot] ; mov rdx, rsp ; call io_fmt
@@ -199,6 +202,10 @@ perf_init:
 /* perf_press(edi = key id, esi = note, edx = velocity) -> eax = 1 */
 .globl perf_press
 perf_press:
+    lea eax, [rdi - PF_DRUMS] ; cmp eax, 128 ; jb .Lpp_dr                  /* MIDI channel 10 */
+    cmp DWORD PTR [rip + perf_drums], 0 ; je .Lpp_nt ; cmp edi, PF_MIDI ; jae .Lpp_dr ; sub esi, 24   /* C4 of the computer keys = kick */
+.Lpp_dr: mov edi, esi ; mov esi, edx ; call drum_hit ; or DWORD PTR [r12 + UI_PLAYING], 2 ; mov eax, 1 ; ret
+.Lpp_nt:
     push rbx ; push r13 ; push r14 ; push r15 ; sub rsp, 24
     mov r13d, edi ; mov r14d, esi ; mov r15d, edx
     call perf_release

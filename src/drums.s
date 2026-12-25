@@ -1,9 +1,11 @@
 /*
- * CELLULOID 86 — General MIDI drum kit for song renders (Chunk 1).
+ * CELLULOID 86 — General MIDI drum kit for song renders and live play (Chunk 1).
  *
- * Every hit is a struck object: up to 64 decaying modes (drum skin, metal plate or bar) plus two layers
+ * Every hit is a struck object: up to 160 decaying modes (drum skin, metal plate or bar) plus two layers
  * of filtered noise for wires, sticks and wash. Harder strokes are shorter contacts, so they excite
  * higher modes. No two hits are the same: strike position, tuning and noise vary a little each time.
+ * Pitches, decays and levels of the common drums were fitted to recordings of a real kit (Salamander Drumkit,
+ * CC BY-SA 3.0). Only measurements were used: no sample data is in this program.
  * All voices share one small room. Setup math is x87 (once per hit), rendering is AVX2.
  */
 .intel_syntax noprefix
@@ -16,35 +18,40 @@
 .equ DR_LAST,   81
 
 /* voice */
-.equ DV_X,      0                  /* f32[64]: modes as rotating phasors */
-.equ DV_Y,      256
-.equ DV_C,      512
-.equ DV_S,      768
-.equ DV_W,      1024               /* rad/sample, for the pitch drop of a stretched skin */
-.equ DV_GL,     1280
-.equ DV_GR,     1536
-.equ DV_NB,     1792               /* bytes of modes in use (multiple of 32) */
-.equ DV_LIFE,   1796               /* frames left, 0 = free */
-.equ DV_ENV,    1800
-.equ DV_ENVK,   1804               /* below 1 once choked */
-.equ DV_DW,     1808
-.equ DV_DWK,    1812
-.equ DV_CHOKE,  1816
-.equ DV_RTN,    1820               /* extra bursts left (claps, ratchets) */
-.equ DV_RTI,    1824
-.equ DV_RTT,    1828
-.equ DV_ND,     1840               /* f32[4] = layer 1 left, right, layer 2 left, right */
-.equ DV_NA,     1856
-.equ DV_KD,     1872
-.equ DV_KA,     1888
-.equ DV_NG,     1904
-.equ DV_A1,     1920
-.equ DV_A2,     1936
-.equ DV_A3,     1952
-.equ DV_K,      1968
-.equ DV_HP,     1984               /* all ones = highpass, 0 = bandpass */
-.equ DV_IC,     2000               /* 4 x f32[4] filter state */
-.equ DV_SIZE,   2080
+.equ DR_MODES,  160
+.equ DV_X,          0*4*DR_MODES       /* f32[DR_MODES]: modes as rotating phasors */
+.equ DV_Y,          1*4*DR_MODES
+.equ DV_C,          2*4*DR_MODES
+.equ DV_S,          3*4*DR_MODES
+.equ DV_W,          4*4*DR_MODES       /* rad/sample, for the pitch drop of a stretched skin */
+.equ DV_GL,         5*4*DR_MODES
+.equ DV_GR,         6*4*DR_MODES
+.equ DV_D,          7*4*DR_MODES       /* how much of the mode builds up after the hit */
+.equ DV_H,       8*4*DR_MODES
+.equ DV_NB,         DV_H + 0           /* bytes of modes in use (multiple of 32) */
+.equ DV_LIFE,       DV_H + 4           /* frames left, 0 = free */
+.equ DV_ENV,        DV_H + 8
+.equ DV_ENVK,       DV_H + 12          /* below 1 once choked */
+.equ DV_DW,         DV_H + 16
+.equ DV_DWK,        DV_H + 20
+.equ DV_CHOKE,      DV_H + 24
+.equ DV_RTN,        DV_H + 28          /* extra bursts left (claps, ratchets) */
+.equ DV_RTI,        DV_H + 32
+.equ DV_RTT,        DV_H + 36
+.equ DV_B,          DV_H + 40          /* build-up still missing, and its decay */
+.equ DV_BK,         DV_H + 44
+.equ DV_ND,         DV_H + 48          /* f32[4] = layer 1 left, right, layer 2 left, right */
+.equ DV_NA,         DV_H + 64
+.equ DV_KD,         DV_H + 80
+.equ DV_KA,         DV_H + 96
+.equ DV_NG,         DV_H + 112
+.equ DV_A1,         DV_H + 128
+.equ DV_A2,         DV_H + 144
+.equ DV_A3,         DV_H + 160
+.equ DV_K,          DV_H + 176
+.equ DV_HP,         DV_H + 192         /* all ones = highpass, 0 = bandpass */
+.equ DV_IC,         DV_H + 208         /* 4 x f32[4] filter state */
+.equ DV_SIZE,    DV_H + 288
 
 /* patch: f32 each */
 .equ DP_KIND,   0                  /* 0 skin, 1 plate, 2 bar, 3 bell, 4 triangle */
@@ -63,7 +70,9 @@
 .equ DP_RTI,    92                 /* seconds */
 .equ DP_CHOKE,  96
 .equ DP_LV,     100                /* level: also scales the two gains above */
-.equ DP_SIZE,   104
+.equ DP_FK,     104                /* above this the modes die off faster, Hz */
+.equ DP_BT,     108                /* highs of a plate swell with this time constant, s; 0 = at once */
+.equ DP_SIZE,   112
 
 .section .rodata
 .balign 32
@@ -84,6 +93,9 @@
 .Ld_9:    .float 9
 .Ld_27:   .float 27
 .Ld_full: .float 32000
+.Ld_knee: .float 27000
+.Ld_room: .float 5700              /* what is left above the knee */
+.Ld_abs:  .long 0x7FFFFFFF
 .Ld_half: .float 0.5
 .Ld_sr:   .float 48000
 .Ld_wk:   .float 1.308996939e-4    /* 2 pi / 48000 */
@@ -96,6 +108,8 @@
 .Ld_velp: .float 1.6
 .Ld_i127: .float 0.0078740157
 .Ld_1p4:  .float 1.4
+.Ld_inm:  .float 0.00625          /* 1 / DR_MODES */
+.Ld_bf:   .float 3000
 .Ld_i64:  .float 0.015625
 .Ld_i32k: .float 3.0517578e-5
 .Ld_det:  .float 0.004
@@ -108,7 +122,7 @@
           .float 1, 2.756, 5.404, 8.933, 1.006, 3.62, 6.9, 0
           .float 1, 1.504, 2.31, 2.98, 3.87, 4.21, 5.53, 6.41
           .float 1, 1.93, 2.87, 3.71, 4.93, 6.27, 7.76, 9.41
-.Ld_kn:   .byte 16, 64, 7, 8, 8
+.Ld_kn:   .byte 16, DR_MODES, 7, 8, 8
 .Ld_kr:   .byte 0, 0, 16, 24, 32
 
 .balign 4
@@ -118,70 +132,70 @@
 .macro dn hz=1000, k=1, hp=0, g=0, a=0.0002, t=0.01
     .float \hz, \k, \hp, \g, \a, \t
 .endm
-.macro dx n=0, i=0, choke=0, lv=1
-    .float \n, \i, \choke, \lv
+.macro dx n=0, i=0, choke=0, lv=1, fk=9000, bt=0
+    .float \n, \i, \choke, \lv, \fk, \bt
 .endm
 .Ld_pat:
-/* 0 kick */        dp 0, 50, 0, 0.55, 1.1, 1.5, 900, 0.95, 1.3, 0.016
-                    dn 3200, 0.9, 0, 1.9, 0.0003, 0.02
-                    dn 260, 1.2, 0, 0.9, 0.001, 0.07
-                    dx 0, 0, 0, 0.419
-/* 1 snare */       dp 0, 186, 0, 0.30, 0.7, 0.55, 3200, 0.34, 0.10, 0.012
-                    dn 4300, 1.7, 0, 1.7, 0.0012, 0.27
-                    dn 5500, 1, 1, 0.65, 0.0002, 0.022
-                    dx 0, 0, 0, 0.346
-/* 2 rim shot */    dp 0, 212, 0, 0.32, 0.4, 0.2, 5200, 0.30, 0.08, 0.012
-                    dn 4900, 1.7, 0, 1.6, 0.001, 0.24
-                    dn 3600, 0.7, 0, 0.9, 0.0002, 0.03
-                    dx 0, 0, 0, 0.316
-/* 3 side stick */  dp 2, 1720, 0, 0.07, 0.5, 0.3, 6000, 0.55
-                    dn 900, 0.8, 0, 0.6, 0.0002, 0.05
-                    dn 5200, 1, 1, 0.3, 0.0001, 0.012
-                    dx 0, 0, 0, 0.307
+/* 0 kick */        dp 0, 49.4, 0, 0.689, 0.342, 2.33, 300, 1.07, 1.3, 0.016
+                    dn 2620, 1.84, 0, 1.79, 0.00095, 0.0192
+                    dn 1350, 2, 0, 0.966, 0.00199, 0.0978
+                    dx 0, 0, 0, 0.694, 11030, 0
+/* 1 snare */       dp 0, 213, 0, 0.368, 0.613, 1.43, 1300, 0.671, 0.1, 0.012
+                    dn 3070, 2, 0, 0.73, 0.00553, 0.345
+                    dn 9040, 0.445, 1, 0.0182, 0.000376, 0.0136
+                    dx 0, 0, 0, 0.583, 9510, 0
+/* 2 rim shot */    dp 0, 194, 0, 0.277, 0, 1.32, 774, 0.405, 0.08, 0.012
+                    dn 3050, 2, 0, 0.575, 0.0124, 0.342
+                    dn 2670, 1.15, 0, 0.532, 0.000155, 0.0212
+                    dx 0, 0, 0, 1.09, 10760, 0
+/* 3 side stick */  dp 3, 590, 0, 0.133, 0.0118, 0.343, 4710, 0.166, 0, 0.02
+                    dn 515, 2, 0, 1.38, 0.000111, 0.0934
+                    dn 6180, 0.3, 1, 0.0614, 0.00448, 0.135
+                    dx 0, 0, 0, 0.782, 20000, 0
 /* 4 clap */        dp 2, 1000, 0, 0.02, 0.5, 0.3, 3000, 0
                     dn 1250, 0.75, 0, 1.5, 0.0003, 0.12
                     dn 3400, 1.2, 0, 0.35, 0.002, 0.24
                     dx 3, 0.0105, 0, 1.49
-/* 5 tom */         dp 0, 110, 0, 0.85, 0.9, 1.0, 1500, 0.72, 0.16, 0.045
-                    dn 2300, 0.9, 0, 1.1, 0.0002, 0.022
-                    dn 380, 1.3, 0, 0.35, 0.001, 0.12
-                    dx 0, 0, 0, 0.26
-/* 6 closed hat */  dp 1, 380, 15500, 0.11, 0.05, -0.75, 16000, 0.10
-                    dn 8200, 0.9, 1, 0.42, 0.0002, 0.085
-                    dn 5200, 1.1, 0, 0.35, 0.0002, 0.02
-                    dx 0, 0, 1, 0.0205
-/* 7 pedal hat */   dp 1, 380, 13500, 0.075, 0.05, -0.6, 11000, 0.09
-                    dn 7000, 1.1, 1, 0.25, 0.003, 0.07
-                    dn 900, 1, 0, 0.14, 0.001, 0.03
-                    dx 0, 0, 1, 0.0259
-/* 8 open hat */    dp 1, 380, 15500, 2.6, 0.25, -0.7, 16000, 0.085
-                    dn 8000, 0.9, 1, 0.34, 0.002, 1.5
-                    dn 5200, 1.1, 0, 0.3, 0.0002, 0.03
-                    dx 0, 0, 1, 0.031
-/* 9 crash */       dp 1, 230, 14500, 5.5, 0.55, 0.0, 9000, 0.085
-                    dn 6200, 1.2, 1, 0.42, 0.012, 1.7
-                    dn 3200, 1.4, 0, 0.42, 0.003, 0.7
-                    dx 0, 0, 0, 0.302
-/* 10 ride */       dp 1, 330, 13000, 4.5, 0.6, -0.1, 12000, 0.075
-                    dn 7800, 1, 1, 0.12, 0.004, 0.8
-                    dn 5400, 0.6, 0, 0.4, 0.0001, 0.025
-                    dx 0, 0, 0, 0.137
-/* 11 ride bell */  dp 3, 620, 0, 3.2, 0.7, 0.35, 8000, 0.26
-                    dn 7800, 1, 1, 0.07, 0.004, 0.7
-                    dn 5400, 0.6, 0, 0.3, 0.0001, 0.015
-                    dx 0, 0, 0, 0.252
-/* 12 china */      dp 1, 290, 12000, 2.2, 0.45, -0.15, 8000, 0.10
-                    dn 3900, 1, 0, 0.8, 0.006, 0.9
-                    dn 7200, 1.2, 1, 0.35, 0.002, 0.6
-                    dx 0, 0, 0, 0.186
+/* 5 tom */         dp 0, 97.9, 0, 1.72, 1.6, 2.5, 1950, 0.426, 0.16, 0.045
+                    dn 990, 2, 0, 1.28, 0.00102, 0.039
+                    dn 430, 1.58, 0, 1.64, 0.00399, 0.15
+                    dx 0, 0, 0, 1.08, 1420, 0
+/* 6 closed hat */  dp 1, 268, 14660, 0.12, 0, 1.11, 5180, 0.0365, 0, 0.02
+                    dn 8130, 0.823, 1, 2.41, 0.00396, 0.1
+                    dn 5600, 1.95, 0, 9, 0.00535, 0.05
+                    dx 0, 0, 1, 0.104, 16440, 0.0151
+/* 7 pedal hat */   dp 1, 218, 17510, 0.12, 1.6, 2.44, 6290, 0.0192, 0, 0.02
+                    dn 1370, 2, 1, 0.677, 0.0197, 0.1
+                    dn 652, 0.715, 0, 0.41, 0.00283, 0.05
+                    dx 0, 0, 1, 1.08, 19690, 0.0241
+/* 8 open hat */    dp 1, 361, 17840, 5.98, 0, 0.544, 24000, 0.0937, 0, 0.02
+                    dn 3940, 0.67, 1, 0.864, 0.00268, 0.5
+                    dn 15000, 1.47, 0, 4.65, 0.000395, 0.3
+                    dx 0, 0, 1, 0.0568, 18280, 0.0198
+/* 9 crash */       dp 1, 229, 19000, 4.06, 0, 0.335, 24000, 0.0752, 0, 0.02
+                    dn 3720, 0.307, 1, 0.48, 0.0507, 0.623
+                    dn 10450, 1.86, 0, 0.322, 0.000196, 0.217
+                    dx 0, 0, 0, 0.377, 19940, 0.0611
+/* 10 ride */       dp 1, 257, 18910, 8.47, 0, 0.753, 24000, 0.0601, 0, 0.02
+                    dn 3300, 0.697, 1, 0.7, 0.000634, 0.5
+                    dn 9150, 2, 0, 6.57, 0.000408, 0.0145
+                    dx 0, 0, 0, 0.0655, 9530, 0.0128
+/* 11 ride bell */  dp 1, 408, 18100, 3.73, 0, 0.345, 13520, 0.05, 0, 0.02
+                    dn 6940, 0.3, 1, 0.537, 0.0001, 0.3
+                    dn 4120, 2, 0, 4.78, 0.000582, 0.0999
+                    dx 0, 0, 0, 0.069, 15440, 0.0179
+/* 12 china */      dp 1, 291, 15200, 3.82, 0.168, -0.511, 8490, 0.0403, 0, 0.02
+                    dn 3690, 0.528, 0, 9, 0.00944, 0.5
+                    dn 7030, 0.547, 1, 0.73, 0.000212, 0.0329
+                    dx 0, 0, 0, 0.109, 16510, 0.0773
 /* 13 tambourine */ dp 1, 4200, 15500, 0.28, 0.4, -0.2, 16000, 0.07
                     dn 8800, 0.8, 1, 0.5, 0.001, 0.14
                     dn 1800, 1, 0, 0.2, 0.0003, 0.02
-                    dx 2, 0.019, 0, 0.168
-/* 14 cowbell */    dp 3, 562, 0, 0.42, 0.5, 0.45, 5200, 0.36
-                    dn 3200, 0.8, 0, 0.25, 0.0001, 0.012
-                    dn
-                    dx 0, 0, 0, 0.303
+                    dx 2, 0.019, 0, 0.142
+/* 14 cowbell */    dp 3, 490, 0, 1.07, 1.6, 2.5, 353, 0.134, 0, 0.02
+                    dn 3890, 2, 0, 0.743, 0.00206, 0.0263
+                    dn 269, 2, 0, 0.001, 0.000102, 0.0807
+                    dx 0, 0, 0, 2.05, 567, 0
 /* 15 conga */      dp 0, 240, 0, 0.42, 0.9, 1.05, 2400, 0.62, 0.05, 0.02
                     dn 1700, 0.8, 0, 0.45, 0.0002, 0.018
                     dn
@@ -193,7 +207,7 @@
 /* 17 agogo */      dp 3, 800, 0, 0.85, 0.6, 0.6, 7000, 0.36
                     dn 5200, 0.8, 0, 0.2, 0.0001, 0.01
                     dn
-                    dx 0, 0, 0, 0.245
+                    dx 0, 0, 0, 0.247
 /* 18 shaker */     dp 2, 1000, 0, 0.02, 0.5, 0.3, 3000, 0
                     dn 6400, 0.9, 0, 0.9, 0.007, 0.15
                     dn 9000, 1, 1, 0.22, 0.004, 0.05
@@ -205,15 +219,15 @@
 /* 20 claves */     dp 2, 2480, 0, 0.14, 0.6, 0.9, 9000, 0.6
                     dn 4000, 0.8, 0, 0.3, 0.0001, 0.006
                     dn
-                    dx 0, 0, 0, 0.289
+                    dx 0, 0, 0, 0.291
 /* 21 wood block */ dp 2, 880, 0, 0.11, 0.6, 0.55, 5000, 0.62
                     dn 1900, 0.7, 0, 0.45, 0.0002, 0.016
                     dn
-                    dx 0, 0, 0, 0.24
+                    dx 0, 0, 0, 0.241
 /* 22 triangle */   dp 4, 1960, 0, 3.4, 0.35, -0.1, 16000, 0.12
                     dn 9000, 0.8, 0, 0.12, 0.0001, 0.006
                     dn
-                    dx 0, 0, 2, 0.244
+                    dx 0, 0, 2, 0.249
 /* 23 whistle */    dp 2, 1000, 0, 0.02, 0.5, 0.3, 3000, 0
                     dn 2350, 0.02, 0, 9, 0.012, 0.3
                     dn 4800, 0.6, 0, 0.1, 0.012, 0.3
@@ -224,12 +238,17 @@
                     dn
                     dx 26, 0.0135, 0, 1.08
 
+/* 25 splash */     dp 1, 449, 11820, 1.5, 0, 0.0338, 23670, 0.0217, 0, 0.02
+                    dn 8000, 0.482, 1, 1.03, 0.0448, 0.5
+                    dn 8970, 0.881, 0, 0.262, 0.000136, 0.0638
+                    dx 0, 0, 0, 0.566, 20000, 0.275
+
 /* GM note -> patch, semitones, pan (-64..63, audience view) */
 .Ld_map:
     .byte 0,-2,0,   0,0,0,    3,0,-14,  1,0,-5,   4,0,8,    2,0,-5          /* 35 kicks, stick, snare, clap, snare 2 */
     .byte 5,-7,40,  6,0,-30,  5,-4,28,  7,0,-30,  5,0,14,   8,0,-30         /* 41 toms and hats */
     .byte 5,3,0,    5,6,-14,  9,0,-38,  5,9,-26,  10,0,36,  12,0,46         /* 47 toms, crash, ride, china */
-    .byte 11,0,36,  13,0,20,  9,8,-20,  14,0,16,  9,-2,44,  19,-5,-20       /* 53 bell, tambourine, splash, cowbell */
+    .byte 11,0,36,  13,0,20,  25,0,-20,  14,0,16,  9,-2,44,  19,-5,-20       /* 53 bell, tambourine, splash, cowbell */
     .byte 10,2,42,  15,10,-28, 15,5,-28, 16,3,24, 15,3,24,  15,-3,18        /* 59 ride 2, bongos, congas */
     .byte 5,12,-34, 5,8,-24,  17,5,30,  17,0,30,  18,0,-40, 18,0,36         /* 65 timbales, agogos, cabasa, maracas */
     .byte 23,0,20,  23,0,20,  19,0,-24, 24,0,-24, 20,0,22,  21,5,-18        /* 71 whistles, guiros, claves, blocks */
@@ -242,6 +261,7 @@ dr_voice:  .zero DR_VOICES*DV_SIZE
 dr_line:   .zero 8*DR_LINE*4
 dr_buf:    .zero DR_BLOCK*8
 dr_lp:     .zero 32
+dr_out:    .zero DR_BLOCK*4
 dr_rng:    .zero 16                /* noise, 4 lanes */
 dr_pos:    .zero 4
 dr_rand:   .zero 4                 /* strike variation */
@@ -320,13 +340,16 @@ drum_hit:
     lea rax, [rip + .Ld_kr] ; movzx eax, BYTE PTR [rax + r15] ; add eax, r13d ; lea rcx, [rip + .Ld_rat] ; fld DWORD PTR [rcx + rax*4] ; jmp .Ldh_f
 .Ldh_pl:                                                       /* plate: denser towards the bottom, jittered, fixed per cymbal */
     mov [rip + dr_tmp], r13d ; fld DWORD PTR [rip + .Ld_1p4] ; fild DWORD PTR [rip + dr_tmp] ; lea rdx, [rip + dr_seed] ; call .Lxr
-    fmul DWORD PTR [rip + .Ld_half] ; faddp ; fadd DWORD PTR [rip + .Ld_1] ; fmul DWORD PTR [rip + .Ld_i64] ; call .Lxp
+    fmul DWORD PTR [rip + .Ld_half] ; faddp ; fadd DWORD PTR [rip + .Ld_1] ; fmul DWORD PTR [rip + .Ld_inm] ; call .Lxp
     fld DWORD PTR [r12 + DP_F1] ; fdiv DWORD PTR [r12 + DP_F0] ; fsub DWORD PTR [rip + .Ld_1] ; fmulp ; fadd DWORD PTR [rip + .Ld_1]
 .Ldh_f:                                                        /* st0 = f/F0 */
-    fld DWORD PTR [r12 + DP_TS] ; fchs ; fld st(1) ; call .Lxp ; fmul DWORD PTR [r12 + DP_T] ; call .Lxt     /* st0 = decay, st1 = ratio */
+    fld DWORD PTR [r12 + DP_TS] ; fchs ; fld st(1) ; call .Lxp ; fmul DWORD PTR [r12 + DP_T]
+    fld st(1) ; fmul DWORD PTR [r12 + DP_F0] ; fdiv DWORD PTR [r12 + DP_FK] ; fmul st, st ; fadd DWORD PTR [rip + .Ld_1] ; fdivp ; call .Lxt   /* st0 = decay, st1 = ratio */
     fld DWORD PTR [r12 + DP_AS] ; fchs ; fld st(2) ; call .Lxp                                             /* amp, decay, ratio */
     fld st(2) ; fmul DWORD PTR [r12 + DP_F0] ; fmul DWORD PTR [rip + dr_fmul]                              /* Hz, amp, decay, ratio */
     fld DWORD PTR [rip + .Ld_top] ; fcomip st, st(1) ; ja 1f ; fldz ; fstp st(2)                           /* above hearing: mute */
+1:  cmp DWORD PTR [r12 + DP_BT], 0 ; je 1f
+    fld st(0) ; fdiv DWORD PTR [rip + .Ld_bf] ; fmul st, st ; fld st(0) ; fadd DWORD PTR [rip + .Ld_1] ; fdivp ; fstp DWORD PTR [rbx + r13*4 + DV_D]
 1:  fld st(0) ; fdiv DWORD PTR [rip + dr_cut] ; fmul st, st ; fadd DWORD PTR [rip + .Ld_1] ; fdivp st(2), st
     lea rdx, [rip + dr_rand] ; call .Lxr ; fmul DWORD PTR [rip + .Ld_vary] ; fadd DWORD PTR [rip + .Ld_1] ; fmulp st(2), st
     fxch ; fmul DWORD PTR [r12 + DP_G] ; fmul DWORD PTR [rip + dr_gain]
@@ -343,6 +366,9 @@ drum_hit:
     fld DWORD PTR [r12 + DP_GD] ; fmul DWORD PTR [rsp] ; pop rax ; fstp DWORD PTR [rbx + DV_DW]            /* harder = more stretch */
     fld DWORD PTR [rip + .Ld_tau] ; fdiv DWORD PTR [r12 + DP_GT] ; call .Lx2 ; fstp DWORD PTR [rbx + DV_DWK]
 
+    cmp DWORD PTR [r12 + DP_BT], 0 ; je 1f
+    mov eax, [rip + .Ld_1] ; mov [rbx + DV_B], eax ; fld DWORD PTR [rip + .Ld_tau] ; fdiv DWORD PTR [r12 + DP_BT] ; call .Lx2 ; fstp DWORD PTR [rbx + DV_BK]
+1:
     /* noise layers */
     xor r13d, r13d ; lea r14, [r12 + DP_N1]
 .Ldh_l:
@@ -363,7 +389,7 @@ drum_hit:
     cvttss2si eax, [r12 + DP_RTN] ; mov [rbx + DV_RTN], eax
     movss xmm0, [r12 + DP_RTI] ; mulss xmm0, [rip + .Ld_sr] ; cvttss2si ecx, xmm0 ; mov [rbx + DV_RTI], ecx ; mov [rbx + DV_RTT], ecx
     imul eax, ecx ; movss xmm0, [rip + dr_long] ; mulss xmm0, [rip + .Ld_sr] ; mulss xmm0, [rip + .Ld_1p4] ; cvttss2si ecx, xmm0
-    add eax, ecx ; mov [rbx + DV_LIFE], eax
+    add eax, ecx ; mov [rbx + DV_LIFE], eax ; mov DWORD PTR [rip + dr_tail], 48000
     pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx
 .Ldh_no: ret
 
@@ -381,7 +407,7 @@ drum_render:
     lea rdi, [rip + dr_buf] ; mov r8d, [rbx + DV_NB]
     vmovaps xmm12, [rbx + DV_A1] ; vmovaps xmm13, [rbx + DV_A2] ; vmovaps xmm14, [rbx + DV_A3] ; vmovaps xmm15, [rbx + DV_K]
 .Ldr_s:
-    vxorps xmm8, xmm8, xmm8 ; vxorps xmm9, xmm9, xmm9 ; vbroadcastss ymm7, [rbx + DV_DW] ; xor eax, eax
+    vxorps xmm8, xmm8, xmm8 ; vxorps xmm9, xmm9, xmm9 ; vbroadcastss ymm7, [rbx + DV_DW] ; vbroadcastss ymm10, [rbx + DV_B] ; xor eax, eax
     test r8d, r8d ; jz .Ldr_nz
 .Ldr_m:
     vmovaps ymm2, [rbx + rax + DV_X] ; vmovaps ymm3, [rbx + rax + DV_Y] ; vmulps ymm4, ymm7, [rbx + rax + DV_W]
@@ -389,6 +415,7 @@ drum_render:
     vmovaps ymm4, [rbx + rax + DV_C] ; vmovaps ymm5, [rbx + rax + DV_S]
     vmulps ymm6, ymm2, ymm4 ; vfnmadd231ps ymm6, ymm3, ymm5 ; vmulps ymm3, ymm3, ymm4 ; vfmadd231ps ymm3, ymm2, ymm5
     vmovaps [rbx + rax + DV_X], ymm6 ; vmovaps [rbx + rax + DV_Y], ymm3
+    vmulps ymm4, ymm10, [rbx + rax + DV_D] ; vfnmadd231ps ymm3, ymm3, ymm4
     vfmadd231ps ymm8, ymm3, [rbx + rax + DV_GL] ; vfmadd231ps ymm9, ymm3, [rbx + rax + DV_GR]
     add eax, 32 ; cmp eax, r8d ; jb .Ldr_m
     vhaddps ymm8, ymm8, ymm9 ; vextractf128 xmm9, ymm8, 1 ; vaddps xmm8, xmm8, xmm9 ; vhaddps xmm8, xmm8, xmm8  /* L, R */
@@ -411,6 +438,7 @@ drum_render:
     vbroadcastss xmm1, [rbx + DV_ENV] ; vmovq xmm2, QWORD PTR [rdi] ; vfmadd231ps xmm2, xmm0, xmm1 ; vmovlps QWORD PTR [rdi], xmm2
     vmulss xmm1, xmm1, [rbx + DV_ENVK] ; vmovss [rbx + DV_ENV], xmm1
     vmulss xmm7, xmm7, [rbx + DV_DWK] ; vmovss [rbx + DV_DW], xmm7
+    vmulss xmm10, xmm10, [rbx + DV_BK] ; vmovss [rbx + DV_B], xmm10
     cmp DWORD PTR [rbx + DV_RTN], 0 ; je .Ldr_sn ; dec DWORD PTR [rbx + DV_RTT] ; jnz .Ldr_sn
     dec DWORD PTR [rbx + DV_RTN] ; mov eax, [rbx + DV_RTI] ; mov [rbx + DV_RTT], eax
     vmovq xmm0, QWORD PTR [rip + .Ld_1] ; vmovlps QWORD PTR [rbx + DV_ND], xmm0 ; vmovlps QWORD PTR [rbx + DV_NA], xmm0
@@ -443,6 +471,23 @@ drum_render:
     vbroadcastss xmm1, [rip + .Ld_full] ; vmulps xmm0, xmm0, xmm1 ; vcvtps2dq xmm0, xmm0 ; vpackssdw xmm0, xmm0, xmm0 ; vmovd [r12], xmm0
     add r12, 4 ; add rdi, 8 ; dec r13d ; jnz .Ldr_r
     mov [rip + dr_pos], r8d ; vmovaps [rip + dr_lp], ymm10
+    vzeroupper ; pop r13 ; pop r12 ; pop rbx ; ret
+
+/* drum_mix(rdi = s16 stereo, esi = frames, a multiple of 8 up to DR_BLOCK): play the kit over a live block.
+ * Peaks bend towards full scale instead of clipping; everything up to 27,000 passes unchanged. */
+.globl drum_mix
+drum_mix:
+    cmp DWORD PTR [rip + dr_tail], 0 ; jg 1f ; ret
+1:  push rbx ; push r12 ; push r13 ; mov rbx, rdi ; mov r12d, esi
+    lea rdi, [rip + dr_out] ; call drum_render
+    lea rsi, [rip + dr_out] ; vbroadcastss ymm5, [rip + .Ld_knee] ; vbroadcastss ymm6, [rip + .Ld_room] ; vbroadcastss ymm7, [rip + .Ld_abs]
+.Ldm_l:
+    vpmovsxwd ymm0, [rbx] ; vpmovsxwd ymm1, [rsi] ; vpaddd ymm0, ymm0, ymm1 ; vcvtdq2ps ymm0, ymm0
+    vandps ymm1, ymm0, ymm7 ; vsubps ymm2, ymm1, ymm5 ; vxorps ymm3, ymm3, ymm3 ; vmaxps ymm2, ymm2, ymm3      /* overshoot */
+    vaddps ymm3, ymm2, ymm6 ; vdivps ymm3, ymm6, ymm3 ; vmulps ymm2, ymm2, ymm3 ; vminps ymm1, ymm1, ymm5 ; vaddps ymm1, ymm1, ymm2
+    vandnps ymm0, ymm7, ymm0 ; vorps ymm0, ymm0, ymm1 ; vcvtps2dq ymm0, ymm0
+    vextracti128 xmm1, ymm0, 1 ; vpackssdw xmm0, xmm0, xmm1 ; vmovdqu [rbx], xmm0
+    add rbx, 16 ; add rsi, 16 ; sub r12d, 4 ; ja .Ldm_l
     vzeroupper ; pop r13 ; pop r12 ; pop rbx ; ret
 
 /* drum_busy() -> eax = 1 while a voice or the room sounds */
