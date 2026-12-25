@@ -25,6 +25,7 @@ src/drums.s        General MIDI drum kit: modal skins, plates and bars + noise +
 src/layer.s        Second sound, layered or split: a private copy of the running image (Chunk 1, lazy)
 src/idea.s         What was played, as a MIDI file: takes and the last phrase (Chunk 1, lazy)
 src/loop.s         Looper: a repeating phrase with up to eight layers (Chunk 1, lazy)
+src/metronome.s    Metronome, heard but never recorded; the looper closes on its bars (Chunk 1, lazy)
 src/x11.s          raw X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
 include/celluloid.inc  the single shared ABI contract
@@ -208,11 +209,13 @@ denormal stalls.
   **Legato:** on strings, brass, choir and flute, a note played while exactly one other
   within an octave has been held for 0.1 s takes over from it: no bow, tongue or breath burst, a 30–90 ms
   attack, a short slide (up to 1 semitone) and a 60 ms fade of the note being left.
-  Chords and pedalled notes keep full attacks.
+  Chords and pedalled notes keep full attacks. The new note goes straight to its held level, and both start
+  3 dB down (`V_DUCK`), so the melody does not swell at each change. If the old key is still down after 0.3 s that note comes
+  back, so chords built one note at a time stay whole; a drone under a melody gives way only to the first note.
   **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over half a second or more
   (`V_FILL`, up to 6 dB lower at velocity 30 at the start). Not on pizzicato, slurred notes or cues that swell slowly.
-  From F♯3 up they start as loud as before but swell to a higher level (`st_swell`), up to 3 dB more at velocity 30 from F♯4 up.
-  **Trumpet bloom:** the same fill, over about 0.3 s: held notes end 2 dB above their start, 1.3 dB when loud. Short notes keep their level.
+  From F♯3 up they start as loud as before but swell to a higher level (`st_swell`), up to 4 dB more at velocity 30 from F♯4 up.
+  **Trumpet bloom:** the same fill, over about 0.3 s: held notes end 2 dB above their start, 1 dB when loud. Short notes keep their level.
   **Held notes:** below C4 a string section's level wanders more, by about 1.9 dB at C3 and below as in recorded
   sections, growing over the first second so short notes stay even. Brass vibrato follows the square of the
   depth: about 1 cent at preset depths, as in recordings, and unchanged at full depth. Horns use about twice that rule, up to the same maximum.

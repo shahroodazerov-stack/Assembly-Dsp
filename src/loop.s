@@ -6,6 +6,9 @@
  * on into the loop until the next note, so the seam has no gap. Added layers are stored LP_LAG earlier than
  * they are rendered, because the player hears the loop that much later than the engine makes it.
  *
+ * With the metronome on, the first phrase closes at the end of a bar. The player hears the beat LP_LAG after it is
+ * made, so the repeat starts LP_LAG before the phrase is complete, and the rest is stored behind it like a layer.
+ *
  * A saved loop is one WAV per layer, all of the loop's length, as celluloid86-loop-NNN-L.wav in the current folder.
  */
 .intel_syntax noprefix
@@ -17,6 +20,7 @@
 .equ LP_BYTES,   LP_BLOCKS*LB*4
 .equ LP_MIN,     30*LB             /* a quarter second: shorter is a double tap */
 .equ LP_LAG,     8*LB              /* 64 ms: pipe and player buffer of audio.s */
+.equ LP_BEAT,    2880000           /* frames per beat * beats per minute */
 .equ LP_QUIET,   64
 .equ O_NEW,      193               /* O_WRONLY | O_CREAT | O_EXCL */
 .equ NR_access,  21
@@ -41,6 +45,13 @@
 lp_prev:  .zero LB*4               /* the last block that was played, without the loop */
 lp_acc:   .zero LB*8
 lp_ptr:   .zero LP_LAYERS*8
+.globl loop_grid, loop_due, loop_beats, loop_early, loop_at
+loop_grid:  .zero 4                /* 1 = the loop has beats and holds the tempo */
+loop_due:   .zero 4                /* length the first phrase will get at the end of its bar, 0 = not closing */
+loop_beats: .zero 4                /* 0 until the first phrase is closed */
+loop_early: .zero 4                /* the first note came this many frames after its beat (or before: negative) */
+loop_at:    .zero 4                /* place in the loop of the block that was mixed last, -1 = none */
+.balign 8
 lp_drop:  .zero 8                  /* undone layer that still has to fade out */
 .globl loop_state, loop_layers, loop_pos, loop_len
 loop_state:  .zero 4               /* 0 empty, 1 waiting for the first note, 2 first phrase, 3 playing, 4 adding a layer, 5 stopped */
@@ -103,26 +114,54 @@ loop_mark:
     mov eax, [rip + loop_state] ; cmp eax, 1 ; je .Lmk_1 ; cmp eax, 3 ; je .Lcut ; cmp eax, 4 ; jne .Lmk_r ; cmp DWORD PTR [rip + lp_new], 0 ; je .Lmk_r
     call .Lcut ; mov esi, [rip + loop_layers] ; cmp esi, LP_LAYERS ; jae 1f ; call .Lmap ; js 1f ; inc DWORD PTR [rip + loop_layers]
 1:  mov DWORD PTR [rip + lp_lag], LP_LAG ; mov eax, [rip + loop_layers] ; jmp .Lbegin
-.Lmk_1: mov DWORD PTR [rip + loop_state], 2 ; mov DWORD PTR [rip + lp_lag], 0 ; mov DWORD PTR [rip + loop_pos], 0 ; mov eax, 1 ; mov [rip + loop_layers], eax ; jmp .Lbegin
+.Lmk_1: mov DWORD PTR [rip + loop_state], 2 ; mov DWORD PTR [rip + lp_lag], 0 ; mov DWORD PTR [rip + loop_pos], 0 ; mov DWORD PTR [rip + loop_layers], 1 ; call .Lloose
+    mov eax, [rip + click_on] ; mov [rip + loop_grid], eax ; test eax, eax ; jz 1f ; call click_mark ; mov [rip + loop_early], eax
+1:  mov eax, 1 ; jmp .Lbegin
+.Lloose: xor eax, eax ; mov [rip + loop_grid], eax ; mov [rip + loop_due], eax ; mov [rip + loop_beats], eax ; mov [rip + loop_early], eax ; ret
 .Lmk_r: ret
 
 /* .Lclose: the first phrase ends here and repeats */
 .Lclose:
-    mov eax, [rip + loop_pos] ; cmp eax, LP_MIN ; jb loop_undo
+    mov eax, [rip + loop_pos] ; cmp eax, LP_MIN ; jb loop_undo ; cmp DWORD PTR [rip + loop_grid], 0 ; jne .Lbars
     mov [rip + loop_len], eax ; mov [rip + lp_tail], eax ; mov DWORD PTR [rip + loop_pos], 0 ; mov DWORD PTR [rip + loop_state], 3
+/* loop_fit -> eax = 1: a loop recorded without the metronome gets the number of beats that fits best */
+.globl loop_fit
+loop_fit:
+    cmp DWORD PTR [rip + click_on], 0 ; je .Lone ; cmp DWORD PTR [rip + loop_grid], 0 ; jne .Lone ; mov eax, [rip + loop_state] ; cmp eax, 3 ; jb .Lone
+    push rbx ; mov ebx, [rip + loop_len] ; mov eax, [rip + click_bpm] ; mul ebx ; mov ecx, LP_BEAT ; add eax, LP_BEAT/2 ; adc edx, 0 ; div ecx ; mov ecx, 1 ; test eax, eax ; cmovz eax, ecx
+    mov [rip + loop_beats], eax ; mov ecx, LP_BEAT ; mul ecx ; mov ecx, ebx ; shr ecx, 1 ; add eax, ecx ; adc edx, 0 ; div ebx ; mov ecx, 1 ; mov edx, 240 ; call io_clamp ; mov [rip + click_bpm], eax
+    mov DWORD PTR [rip + loop_grid], 1 ; pop rbx
 .Lone: mov eax, 1 ; ret
+
+/* .Lbars(eax = frames so far): the first phrase will last whole bars; up to half a beat late still means the bar line before */
+.Lbars:
+    push rbx ; push r12 ; push r13 ; mov ebx, eax ; mov r12d, [rip + click_bpm] ; mov eax, LP_BEAT ; mul DWORD PTR [rip + click_bar] ; div r12d ; mov r13d, eax      /* frames in a bar */
+    mov eax, LP_BEAT/2 ; xor edx, edx ; div r12d ; sub ebx, eax ; mov eax, 0 ; cmovs ebx, eax ; lea eax, [rbx + r13 - 1] ; xor edx, edx ; div r13d ; mov ebx, 1 ; test eax, eax ; cmovnz ebx, eax
+1:  mov eax, ebx ; imul eax, [rip + click_bar] ; mov [rip + loop_beats], eax ; mov ecx, LP_BEAT/LB ; mul ecx ; mov ecx, r12d ; shr ecx, 1 ; add eax, ecx ; adc edx, 0 ; div r12d
+    cmp eax, LP_BLOCKS ; jbe 2f ; dec ebx ; jmp 1b
+2:  imul eax, eax, LB ; mov [rip + loop_due], eax ; pop r13 ; pop r12 ; pop rbx ; jmp .Lone
+
+/* .Lfold: the phrase gets the length it was due, and what was played past that goes to its start */
+.Lfold:
+    push rbx ; push r12 ; push r13 ; mov r13d, [rip + loop_due] ; mov [rip + loop_len], r13d ; mov DWORD PTR [rip + loop_due], 0 ; mov r12d, [rip + loop_pos] ; mov ebx, r13d
+1:  cmp ebx, r12d ; jae 2f ; mov rdi, [rip + lp_ptr] ; lea rsi, [rdi + rbx*4] ; mov eax, ebx ; sub eax, r13d ; lea rdi, [rdi + rax*4]
+    movss xmm0, [rip + .Lk_one] ; xorps xmm1, xmm1 ; call .Lmul ; add ebx, LB ; jmp 1b
+2:  pop r13 ; pop r12 ; pop rbx ; ret
 
 /* loop_toggle -> eax = 1: wait for the first phrase, close it, then begin and end each layer */
 loop_toggle:
-    mov eax, [rip + loop_state] ; cmp eax, 1 ; jb 1f ; je loop_undo ; cmp eax, 3 ; jb .Lclose ; je 3f ; cmp eax, 5 ; je .Lplay
+    mov eax, [rip + loop_state] ; cmp eax, 1 ; jb 1f ; je loop_undo ; cmp eax, 3 ; jb 4f ; je 3f ; cmp eax, 5 ; je .Lplay
     mov DWORD PTR [rip + loop_state], 3 ; xor eax, eax ; xchg eax, [rip + lp_new] ; test eax, eax ; jnz .Lone            /* nothing was played */
     mov eax, [rip + loop_len] ; mov [rip + lp_tail], eax ; jmp .Lone
+4:  cmp DWORD PTR [rip + loop_due], 0 ; jne .Lone ; jmp .Lclose
 1:  xor esi, esi ; call .Lmap ; js .Lone ; mov DWORD PTR [rip + loop_state], 1 ; jmp .Lone
 3:  mov DWORD PTR [rip + loop_state], 4 ; mov DWORD PTR [rip + lp_new], 1 ; jmp .Lone
 
 /* loop_stop -> eax = 1: stop, or start from the top; an empty loop opens the last saved one */
 loop_stop:
-    mov eax, [rip + loop_state] ; cmp eax, 5 ; je .Lplay ; cmp eax, 1 ; je .Lone ; jb .Lopen ; cmp eax, 2 ; jne 1f ; call .Lclose ; cmp DWORD PTR [rip + loop_state], 3 ; jne .Lone
+    mov eax, [rip + loop_state] ; cmp eax, 5 ; je .Lplay ; cmp eax, 1 ; je .Lone ; jb .Lopen ; cmp eax, 2 ; jne 1f
+    call .Lclose ; cmp DWORD PTR [rip + loop_due], 0 ; je 2f ; call .Lcut ; call .Lfold ; mov DWORD PTR [rip + loop_state], 5 ; jmp .Lone
+2:  cmp DWORD PTR [rip + loop_state], 3 ; jne .Lone
     call .Lcut ; mov DWORD PTR [rip + loop_state], 5 ; jmp .Lone                                                       /* it never played: no fade */
 1:  call .Lcut ; mov DWORD PTR [rip + lp_new], 0 ; mov DWORD PTR [rip + loop_state], 5 ; mov DWORD PTR [rip + lp_edge], 2 ; jmp .Lone
 .Lplay: mov DWORD PTR [rip + loop_state], 3 ; mov DWORD PTR [rip + loop_pos], 0 ; mov DWORD PTR [rip + lp_edge], 1 ; jmp .Lone
@@ -134,7 +173,7 @@ loop_undo:
 1:  mov DWORD PTR [rip + lp_wr], 0 ; mov rdi, [rip + lp_drop] ; test rdi, rdi ; jz 2f ; call .Lunmap                   /* two undos within one block */
 2:  xor eax, eax ; mov ecx, [rip + loop_layers] ; sub ecx, 1 ; adc ecx, 0 ; mov [rip + loop_layers], ecx ; lea rdx, [rip + lp_ptr] ; xchg rax, [rdx + rcx*8] ; mov [rip + lp_drop], rax
     cmp DWORD PTR [rip + loop_state], 3 ; je 3f ; mov rdi, rax ; mov QWORD PTR [rip + lp_drop], 0 ; call .Lunmap        /* was not sounding */
-3:  cmp DWORD PTR [rip + loop_layers], 0 ; jne .Lone ; mov DWORD PTR [rip + loop_state], 0 ; jmp .Lone
+3:  cmp DWORD PTR [rip + loop_layers], 0 ; jne .Lone ; mov DWORD PTR [rip + loop_state], 0 ; call .Lloose ; jmp .Lone
 
 /* .Lname(edi = layer from 1, rcx = 48 bytes) -> rdi = file name */
 .Lname:
@@ -185,12 +224,12 @@ loop_saved:
     lea rsi, [rip + lp_ptr] ; mov rdi, [rsi + rbx*8] ; call .Lunmap
 4:  mov edi, r12d ; call io_close
 5:  add rsp, 112 ; mov eax, ebx ; shr r13d, 2 ; mov ecx, r13d ; pop r13 ; pop r12 ; pop rbx ; test eax, eax ; jz .Lnone
-    mov [rip + loop_layers], eax ; mov [rip + loop_len], ecx ; jmp .Lplay
+    mov [rip + loop_layers], eax ; mov [rip + loop_len], ecx ; call .Lloose ; call .Lplay ; jmp loop_fit
 6:  mov edi, r12d ; call io_close ; inc ebx ; cmp ebx, LP_LAYERS ; jb 2b ; jmp 5b
 
-/* loop_runs -> eax != 0 while the loop needs the player, notes or not */
+/* loop_runs -> eax != 0 while the loop or the metronome needs the player, notes or not */
 loop_runs:
-    mov eax, [rip + loop_state] ; sub eax, 2 ; cmp eax, 3 ; sbb eax, eax ; cmp DWORD PTR [rip + lp_edge], 1 ; ja 1f ; cmp QWORD PTR [rip + lp_drop], 0 ; je 2f
+    mov eax, [rip + loop_state] ; sub eax, 2 ; cmp eax, 3 ; sbb eax, eax ; or eax, [rip + click_on] ; cmp DWORD PTR [rip + lp_edge], 1 ; ja 1f ; cmp QWORD PTR [rip + lp_drop], 0 ; je 2f
 1:  or eax, 1                                                       /* one more block to fade out */
 2:  ret
 
@@ -200,8 +239,9 @@ loop_mix:
     lea rdi, [rip + lp_acc] ; xor eax, eax ; mov ecx, LB ; rep stosq
     /* layers */
     mov r14d, [rip + lp_edge] ; mov DWORD PTR [rip + lp_edge], 0
-    mov eax, [rip + loop_state] ; sub eax, 3 ; cmp eax, 2 ; jb 1f ; cmp r14d, 2 ; jne .Lmx_dr
-1:  xor r13d, r13d
+    mov eax, [rip + loop_state] ; sub eax, 3 ; cmp eax, 2 ; jb 1f ; mov DWORD PTR [rip + loop_at], -1 ; cmp r14d, 2 ; jne .Lmx_dr ; jmp 5f
+1:  mov [rip + loop_at], r12d
+5:  xor r13d, r13d
 2:  cmp r13d, [rip + loop_layers] ; jae .Lmx_dr
     lea rsi, [rip + lp_ptr] ; mov rsi, [rsi + r13*8] ; lea rsi, [rsi + r12*4] ; inc r13d ; inc r15d
     movss xmm0, [rip + .Lk_one] ; xorps xmm1, xmm1 ; cmp r14d, 1 ; jb 4f ; jne 3f ; xorps xmm0, xmm0 ; movss xmm1, [rip + .Lk_up] ; jmp 4f
@@ -249,7 +289,10 @@ loop_mix:
 .Lmx_a:
     mov eax, [rip + loop_state] ; sub eax, 2 ; cmp eax, 3 ; jae 2f ; add r12d, LB ; mov [rip + loop_pos], r12d
     test eax, eax ; jz 1f ; cmp r12d, [rip + loop_len] ; jb 2f ; mov DWORD PTR [rip + loop_pos], 0 ; jmp 2f
-1:  cmp r12d, LP_BLOCKS*LB ; jb 2f ; call .Lclose
+1:  mov eax, [rip + loop_due] ; test eax, eax ; jnz 3f ; cmp r12d, LP_BLOCKS*LB ; jb 2f ; call .Lclose ; mov eax, [rip + loop_due] ; test eax, eax ; jz 2f
+3:  sub eax, LP_LAG ; mov ebx, r12d ; sub ebx, eax ; js 2f                                                            /* ebx = how late it closes */
+    call .Lfold ; mov [rip + loop_pos], ebx ; mov DWORD PTR [rip + lp_lag], LP_LAG ; mov DWORD PTR [rip + loop_state], 3 ; mov eax, [rip + loop_len] ; mov [rip + lp_tail], eax
+    test ebx, ebx ; jz 2f ; mov DWORD PTR [rip + lp_edge], 1
 2:  pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; ret
 
 .section .note.GNU-stack,"",@progbits

@@ -270,7 +270,7 @@ try:
     # The same from the window: L steps the sound, then the split (click, wheel) and the level (drag).
     xdo("key", "F5"); time.sleep(0.2); at(677, 476, "click", 1, "click", 5)      # hidden without a second sound: nothing to hit
     xdo("key", "l"); xdo("key", "l"); at(677, 476, "click", 1); at(677, 476, "click", 5)
-    at(752, 476, "mousedown", 1); at(777, 476); xdo("mouseup", 1); xdo("key", "shift+F9"); time.sleep(0.3)
+    at(752, 476, "mousedown", 1); at(777, 476); xdo("mouseup", 1); at(594, 221, "click", 4); xdo("key", "shift+F9"); time.sleep(0.3)
     got = open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120]
     check("second sound controls in the window", got == slot(2, 59, 50)[:8], list(got))
     # A player that ends (a speaker was unplugged) stops Play, and the next Play starts a new one.

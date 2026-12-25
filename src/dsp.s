@@ -150,7 +150,8 @@
 .equ VF_ADAA_UP,    VF_WS_XPREV
 .equ VF_RES_TOL,    456 - VF_BIAS
 .equ VF_LR_SKEW,    460 - VF_BIAS
-.equ V_FILL,        476 - V_BIAS       /* bowed strings: how far a soft note starts below its full level */
+.equ V_FILL,        476 - V_BIAS       /* bowed strings, trumpet: how far a note starts below its full level; -1 = slurred */
+.equ V_DUCK,        480 - V_BIAS       /* how far this note has given way to the slurred note after it */
 .equ VE_ARP_PEAK,   484 - VF_BIAS
 .equ P2_VE_ARP_PEAK,VE_ARP_PEAK
 .equ VE_AMP_PREV,   488 - VF_BIAS
@@ -724,7 +725,8 @@ p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
 p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
-p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.03, 0.5   /* plucked bass partials 2-5, then the step from each to the next */
+p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.03, 0.65  /* plucked bass partials 2-5, then the step from each to the next */
+p2_bs_lo:     .float 0.0040877, 3, .4, .5   /* the body is too small for the lowest notes: C2 in phase steps x 3, its offset, then at G1 the level partial 2 gains and partial 1 loses */
 p2_bs_pkg:    .float 2.2         /* level made up for the lost upper partials */
 p2_nyq_free:  .float .03, .12     /* phase steps whose 12th / 3rd partial stays under 0.36 fs */
 p2_bs_th_f:   .float .0015625     /* plucked bass body thump: 75 Hz in phase steps */
@@ -741,7 +743,8 @@ pl_slow:      .float 0.3, 0.11   /* how fast a plucked string fades at the end, 
 p1_pz_dkt:    .float 0.055
 p1_pz_lp:     .float 6.91152         /* fingertip corner over the note's frequency, times 2 pi */
 p1_pz_lpm:    .float .042           /* and its lowest corner: between a cello and a viola on the C below middle C */
-p1_hp_dec:    .float 2.0
+p1_hp_loss:   .float 91.7       /* harp: below C5 the string loss eases with pitch (1 / C5 in phase steps) */
+p1_hp_dec:    .float 2.0, 0.02, -.4
 p1_br_dyn1:   .float 1.9         /* brightness against loudness: x (1.9 - 0.9 x) */
 p1_br_dyn2:   .float 0.9
 p1_br_tb_n0:  .float 57.0
@@ -769,8 +772,11 @@ ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than t
 st_fill_v:    .float 0.75       /* only below this velocity, */
 st_fill_k:    .float 0.9        /* and this much per unit of velocity below it */
 st_fill_t:    .float 4.1666667e-5  /* 1 / (0.5 s * 48000) */
-st_swell:     .float 0.07       /* per semitone above F#3, up to F#4, and per unit of fill */
-br_fill_v:    .float 1.1        /* a trumpet swells by this minus the velocity, at most br_fill_max */
+leg_dk:       .float 0.29      /* 3 dB */
+leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
+leg_dk_up:    .float 0.0011105 /* 150 ms */
+st_swell:     .float 0.10       /* per semitone above F#3, up to F#4, and per unit of fill */
+br_fill_v:    .float 1.08       /* a trumpet swells by this minus the velocity, at most br_fill_max */
 br_fill_max:  .float 0.28
 br_fill_t:    .float 1.6666667  /* 0.5 s / 0.3 s */
 st_heave:     .float 0.06       /* slow level wander per semitone below C4 */
@@ -784,8 +790,8 @@ p1_rad_kt:   .long 0x3CA3D70A  /* deeper roll-off per semitone below C4 */
 p1_rad_kts:  .float 0.08        /* bowed: the lowest string of a cello hardly radiates its fundamental */
 p1_rad_mks:  .float 1.94        /* its makeup */
 p1_rad_mk:   .long 0x3D4CCCCD  /* makeup per semitone below C4 */
-p1_e4_after: .float 0.45, 0.85, 0.0917   /* aftersound decay against the preset's: up to C5, from F5 up, step per semitone */
-p1_e4_aft_r: .float 0.30    /* aftersound against prompt sound at C4 */
+p1_e4_after: .float 0.45, 0.85, 0.0917, .005   /* aftersound decay against the preset's: at C5, from F5 up, step per semitone between, and below C5 */
+p1_e4_aft_r: .float 0.42    /* aftersound against prompt sound at C4 */
 p1_e4_dir_k: .long 0xC0D00000  /* piano prompt sound: 2^(-6.5 t) = 0.22 s at C4 */
 p1_e4_dir_r: .long 0x3A44A5B7  /* its loss per 8 samples */
 p1_e4_loss1: .long 0x3B1D4952  /* string loss per 8 samples: 0.30/s per kHz ... */
@@ -806,7 +812,7 @@ p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,4,6,8, 2,2,3,4    /* C2
 p2_org_hi:         .float 0.07, 0.008, 0.03, 0.66     /* H5 gain base, +per wave2, H(n+1)/H(n) per wave2, base */
 p1_e4_mid_k: .float 0.0625     /* gone 16 semitones away */
 p1_e4x_t0:   .float 0.0658, 2.40  /* strike point / 2, taper * PAMP scale */
-p1_e4x_t7:   .float 1.18  /* taper * PAMP scale of harp partials 9 and up */
+p1_e4x_t7:   .float 0.5  /* taper * PAMP scale of harp partials 9 and up */
 p1_e4_0095: .long 0X3DC28F5C
 p1_e4_0062: .long 0X3D7DF3B6
 p1_e4_0042: .long 0X3D2C0831
@@ -1070,7 +1076,7 @@ p1_e4_piano_w:   .float 1.0, 0.95, 0.88, 0.80, 0.74, 0.66, 0.46, 0.46 /* strike 
 p1_e4_mid:       .float -.27, -.27, .6, .58, .4, .1, -.6, -.35     /* what the soundboard takes from partials 1-8 at middle C, level made up */
 p1_e4_harp_w:    .float 1.0, 0.75, 0.58, 0.48, 0.41, 0.36, 0.32, 0.28 /* ~n^-0.6 gut-string pluck taper */
 /* [w0, wa, wb, da, db, d_base, d_det, loss_mul] (EXACT zero-mean pitch!) */
-p1_e4_uni_t0:    .long 0x3F19999A,0x3E6147AE,0x3E3851EC,0xBEE66666,0x3F0CCCCD,0x3A03126F,0x3E0F5C29,0x3F800000
+p1_e4_uni_t0:    .long 0x3F19999A,0x3E6147AE,0x3E3851EC,0xBEE66666,0x3F0CCCCD,0x3A03126F,0x3E0F5C29,0x3F19999A
 p1_e4_uni_t7:    .long 0x3F2E147B,0x3E3851EC,0x3E0F5C29,0xBED70A3D,0x3F0A3D71,0x3966AFCD,0x3D99999A,0x40A00000
 /* Choir (tex 6) 8-wide F1..F4 stereo detune & Singer's Formant vectors */
 p1_ch_det14:     .long 0x3F79DB23,0x3F83126F, 0x3F85A1CB,0x3F74BC6A, 0x3F75C28F,0x3F851EB8, 0x3F845A1D,0x3F774BC7
@@ -1565,6 +1571,8 @@ dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
 dsp_trem_ph:    .zero 4
 .balign 8
+dsp_last_on:    .zero 8      /* the voice of the latest note */
+dsp_leg_duck:   .zero 8      /* legato pair: the voice being left, if it was the latest note */
 dsp_leg_old:    .zero 8      /* legato pair: the voice being left (0 = none) */
 dsp_leg_new:    .zero 8      /* ... and the one that took over */
 .balign 8
@@ -2295,15 +2303,19 @@ dsp_fe_note_on:
     vmovss xmm1, [rsp + 28]
     cmp DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Lno_dkt
     vminss xmm1, xmm1, [rip + fc_1_5]       /* piano treble rings longer than plain key tracking gives */
-    lea eax, [r12 - 72] ; vcvtsi2ss xmm0, xmm0, eax ; vmulss xmm0, xmm0, [rip + p1_e4_after + 8]
+    lea eax, [r12 - 72] ; vcvtsi2ss xmm0, xmm0, eax ; vminss xmm4, xmm0, [rdi - 124] ; vmulss xmm0, xmm0, [rip + p1_e4_after + 8]
     vaddss xmm0, xmm0, [rip + p1_e4_after] ; vmaxss xmm0, xmm0, [rip + p1_e4_after] ; vminss xmm0, xmm0, [rip + p1_e4_after + 4]
+    vfmadd231ss xmm0, xmm4, [rip + p1_e4_after + 12]
     vmulss xmm1, xmm1, xmm0                 /* its aftersound fades more slowly than the preset's decay, least so in the treble */
 .Lno_dkt:
     cmp DWORD PTR [rbx + PO_TEXTURE], 3 ; jne .Lno_dkb
     vminss xmm1, xmm1, [rip + p2_bl_dkt]    /* a small bell's strike note rings as long as a middle one */
 .Lno_dkb:
     vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
-    vmovss xmm1, [rip + p1_hp_dec] ; cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; je .Lno_dkm   /* gut harp strings */
+    cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; jne .Lno_dknh
+    lea eax, [r12 - 60] ; vcvtsi2ss xmm1, xmm1, eax ; vminss xmm1, xmm1, [rdi - 124] ; vmulss xmm1, xmm1, [rip + p1_hp_dec + 4] ; vmaxss xmm1, xmm1, [rip + p1_hp_dec + 8]
+    vaddss xmm1, xmm1, [rdi - 128] ; vmulss xmm1, xmm1, [rip + p1_hp_dec] ; jmp .Lno_dkm   /* gut harp strings */
+.Lno_dknh:
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_dkp
     cmp DWORD PTR [rbx + PO_TEXTURE], 13 ; jne .Lno_dkpz
     vmovss xmm0, [rip + fe_u8_dec] ; vdivss xmm0, xmm0, [rsp + 16]   /* plucked bass: the hand damps every key alike */
@@ -2883,9 +2895,12 @@ dsp_fe_block_env:
     vfmadd213ss xmm4, xmm3, [rip + fe_10]
     vmulss xmm1, xmm1, xmm4
 .Lbe_st_achk:
-    vucomiss xmm1, [rdi - 128]
+    vmovss xmm2, [rdi - 128] ; vmovss xmm3, [r15 + V_FILL] ; vucomiss xmm3, [rdi - 124] ; jae .Lbe_st_pk
+    vmovss xmm2, [rbx + PO_SUSTAIN]         /* slurred: straight to the held level, no new peak */
+.Lbe_st_pk:
+    vucomiss xmm1, xmm2
     jb .Lbe_st_dn
-    vmovss xmm1, [rdi - 128]
+    vmovaps xmm1, xmm2
     mov BYTE PTR [r15 + V_STAGE], 2
     jmp .Lbe_st_dn
 .Lbe_st_dec:
@@ -3044,6 +3059,15 @@ dsp_fe_block_env:
 .Lbe_fill_st:
     vmulss xmm1, xmm1, xmm1 ; vfmadd213ss xmm1, xmm1, [rdi - 128] ; vdivss xmm0, xmm0, xmm1 ; vfnmadd231ss xmm3, xmm3, xmm0
 .Lbe_nfill:
+    /* Slurred: one player cannot hold two notes, so the old one gives way a little until its key goes up, and comes back if that takes over 0.3 s */
+    cmp BYTE PTR [r15 + V_STAGE], 4 ; jae .Lbe_dk_g                  /* released: as it is */
+    vxorps xmm0, xmm0, xmm0 ; vmovss xmm1, [rip + leg_dk_up] ; lea rax, [r15 - V_BIAS] ; cmp rax, [rip + dsp_leg_duck] ; jne .Lbe_dk_s
+    mov rax, [rip + dsp_leg_new] ; cmp DWORD PTR [rax + 4], LEG_AGE + 14400 ; ja .Lbe_dk_s
+    vmovss xmm0, [rip + leg_dk] ; vmovss xmm1, [rip + leg_dk_dn]
+.Lbe_dk_s:
+    vsubss xmm0, xmm0, [r15 + V_DUCK] ; vfmadd213ss xmm0, xmm1, [r15 + V_DUCK] ; vmovss [r15 + V_DUCK], xmm0
+.Lbe_dk_g:
+    vfnmadd231ss xmm3, xmm3, [r15 + V_DUCK]
     vmulss xmm3, xmm3, [rsp + 16]           /* * drfa_cur */
     vmulss xmm3, xmm3, [r14 + FEB_VSCALE]   /* * voice_scale */
     lea eax, [r13 + 1] ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_swell_cur]
@@ -4656,8 +4680,8 @@ dsp_phys1_osc_subblock:
     cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Le4_nodir
     vmovss  xmm4, [r15 + V_ARP_PH]
     vmulss  xmm0, xmm4, [rdx + P1C_AGE_S] ; vmulss xmm0, xmm0, [rip + p1_e4_dir_k] ; call dsp_exp2
-    vmaxss  xmm1, xmm4, [rbp - 128]
-    vmulss  xmm1, xmm1, [rip + p1_e4_aft_r]  /* treble: the aftersound takes over sooner */
+    vmovss  xmm1, [rbp - 128] ; vdivss xmm1, xmm1, xmm4 ; vmaxss xmm1, xmm4, xmm1
+    vmulss  xmm1, xmm1, [rip + p1_e4_aft_r]  /* bass and treble: the aftersound takes over sooner */
     vaddss  xmm1, xmm0, xmm1 ; vdivss xmm0, xmm0, xmm1
     vmulss  xmm0, xmm0, xmm4 ; vmulss xmm0, xmm0, [rip + p1_e4_dir_r] ; vmovss [r14 + E4S_DIR], xmm0
 .Le4_nodir:
@@ -4665,7 +4689,9 @@ dsp_phys1_osc_subblock:
     vmovss  xmm4, [r8 + 28]
     vmovss  xmm1, [r15 + V_VEL] ; vsubss xmm1, xmm1, [rbp - 92] ; vmaxss xmm1, xmm1, [rbp - 124]
     vmovss  xmm2, [rbp - 128] ; vfnmadd231ss xmm2, xmm1, [rbp + 36] ; vmulss xmm4, xmm4, xmm2
-    cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Le4_nd
+    cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; je .Le4_ndp
+    vmovss  xmm1, [r15 + V_INC1] ; vmulss xmm1, xmm1, [rip + p1_hp_loss] ; vminss xmm1, xmm1, [rbp - 128] ; vmulss xmm4, xmm4, xmm1 ; jmp .Le4_nd
+.Le4_ndp:
     cmp     BYTE PTR [r15 + V_STAGE], 4 ; jb .Le4_nd
     cmp     BYTE PTR [r15 + V_NOTE], PNO_UNDAMPED ; jae .Le4_nd
     vmulss  xmm4, xmm4, [rbp - 28]
@@ -7411,9 +7437,15 @@ dsp_phys2_osc_subblock:
 .Los_bass:
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lbs_held
     /* Plucked string: partials 1-4 as recorded, 5-12 falling away */
+    vmovss xmm0, [rip + p2_bs_lo] ; vdivss xmm0, xmm0, [r14 + VR_DT1] ; vsubss xmm0, xmm0, [rip + p2_bs_lo + 4]
+    vmaxss xmm0, xmm0, [rbp - 124] ; vminss xmm0, xmm0, [rbp - 128] ; vmovss [rsp], xmm0         /* 0 from C2 up, 1 from G1 down */
     vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rip + p2_bs_pk] ; call .Lp2_cheb4
-    vmovss xmm12, [r14 + VR_DT1] ; vmovss xmm8, [rip + p2_bs_pk + 12] ; vmovss xmm7, [rip + p2_bs_pk + 16] ; call .Lp2_cheb_hi
-    vmovaps ymm14, ymm4 ; jmp .Lbs_o1
+    vmovss xmm12, [r14 + VR_DT1] ; vmovss xmm8, [rip + p2_bs_pk + 12] ; vmovss xmm7, [rip + p2_bs_pk + 16]
+    vmovss xmm1, [rsp] ; vfmadd231ss xmm8, xmm8, xmm1 ; call .Lp2_cheb_hi
+    vmovups ymm0, [r14 + VR_PH1_8] ; call dsp_sin8
+    vmovss xmm1, [rsp] ; vmulss xmm2, xmm1, [rip + p2_bs_lo + 8] ; vmulss xmm1, xmm1, [rip + p2_bs_lo + 12] ; vbroadcastss ymm2, xmm2 ; vbroadcastss ymm1, xmm1
+    vmulps ymm3, ymm0, ymm0 ; vaddps ymm3, ymm3, ymm3 ; vsubps ymm3, ymm3, [rip + v_one]             /* partial 2 */
+    vfmadd231ps ymm4, ymm3, ymm2 ; vfnmadd231ps ymm4, ymm0, ymm1 ; vmovaps ymm14, ymm4 ; jmp .Lbs_o1
 .Lbs_held:
     /* 1) O1 */
     vmovups ymm0, [r14 + VR_PH1_8]
@@ -8176,6 +8208,8 @@ dsp_note_on:
     cmp DWORD PTR [rsi + 4], 4800 ; jae .Lon_leg
 .Lon_nleg: xor esi, esi
 .Lon_leg: mov [rip + dsp_leg_old], rsi ; mov [rip + dsp_leg_new], r15
+    /* The old note gives way only if it was the melody's last one: a drone under a melody stays */
+    xor eax, eax ; cmp rsi, [rip + dsp_last_on] ; cmovne rsi, rax ; mov [rip + dsp_leg_duck], rsi ; mov [rip + dsp_last_on], r15
     mov rdi, r15 ; lea rsi, [rip + p_base] ; mov edx, r13d ; mov ecx, r14d
     lea r8, [rip + dsp_rng] ; mov r9d, r12d
     call dsp_fe_note_on
@@ -8187,7 +8221,10 @@ dsp_note_on:
     mov rsi, [rip + dsp_leg_old] ; test rsi, rsi ; jz .Lon_end
     /* No new bow catch, tongue or breath burst; vibrato and section are already going */
     vmovss xmm0, [rip + fe_022] ; vmovss [r15 + 56], xmm0
-    mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0 ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0
+    mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0 ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0xBF800000
+    cmp DWORD PTR [rip + p_base + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lon_lsu ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0
+.Lon_lsu:
+    mov eax, [rip + leg_dk] ; mov [r15 + V_BIAS + V_DUCK], eax          /* both 3 dB down make one player's level */
     /* Attack 3x faster, within 30..90 ms */
     cmp DWORD PTR [r15 + 116], 0 ; je .Lon_lat
     vmovss xmm0, [r15 + 100] ; vmulss xmm0, xmm0, [rbp + DC_3] ; vmaxss xmm0, xmm0, [rip + fc_leg_a90] ; vminss xmm0, xmm0, [rip + fc_leg_a30] ; vmovss [r15 + 100], xmm0

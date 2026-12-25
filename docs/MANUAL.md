@@ -89,6 +89,8 @@ scales up to 2560×1600.
 | <kbd>.</kbd> | Stop the loop, or start it again from the top; with an empty loop, open the last saved one |
 | <kbd>;</kbd> or `Save` | Save the loop, one WAV per layer |
 | <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
+| <kbd>'</kbd> or `Metronome` | Metronome on / off. You hear it, but takes and loops do not hold it |
+| <kbd>\</kbd> | Tap the tempo: press in time, twice or more |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
@@ -197,11 +199,17 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   line up as tracks in a music program. With an empty loop, <kbd>.</kbd> opens the saved loop with the highest
   number, so you can go on building it. It opens only files the app wrote. A take
   with <kbd>C</kbd> holds the finished mix. The `.mid` file holds only what you play, not the loop.
+- **Metronome:** <kbd>'</kbd> starts it, and tapping <kbd>\</kbd> sets 40 to 240 beats per minute. While it runs, the
+  looper works in whole bars: start your phrase on the first beat, and press <kbd>,</kbd> during
+  the last bar. The loop closes at the end of that bar by itself. A press up to half a beat late
+  still counts, but the first repeat then starts a moment late. The loop keeps its tempo until you empty it.
+  If you switch the metronome on over a loop played without it, it takes the tempo that fits that loop.
 - **Your notes as MIDI:** open the `.mid` files in any music program, or turn them into
   sound again with `--render OUT.wav --midi FILE.mid --preset N --parts auto`, where N is the
   cue number stored as the track name. The cue is on channel 1, the second sound on 2
   and drums on 10. Pedal, pitch bend, mod wheel and key pressure are included, and
-  chords are written out as notes. The tempo is a fixed 120, as you play freely.
+  chords are written out as notes. With the metronome on, the file has
+  its tempo, and a saved phrase begins on a bar line; otherwise the tempo is a fixed 120.
   A phrase starts with the first note after everything has died away.
 
 ### Inside a music program (CLAP plugin)

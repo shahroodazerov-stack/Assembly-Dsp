@@ -92,6 +92,56 @@ try:
             break
         size = os.path.getsize(pcm); time.sleep(0.5)
     check("undoing everything empties the loop", os.path.getsize(pcm) == size and app.poll() is None)
+
+    # Metronome: tempo by tapping, first beat stressed.
+    def beats(at, end=None, floor=3500):
+        """Frame and strength of every click from frame `at` on; the notes below reach 2,000, a click 5,000"""
+        x = np.abs(np.fromfile(pcm, "<i2").astype(int)[2 * at:end and 2 * end:2]); out = []; i = 0
+        while (hit := np.flatnonzero(x[i:i + 200000] > floor)).size:
+            i += int(hit[0]); out.append((at + i, int(x[i:i + 200].max()))); i += 4000
+        return out
+    now = lambda: os.path.getsize(pcm) // 4
+    t = time.time()
+    for k in range(6):
+        time.sleep(max(0, t + 0.4 * k - time.time())); xdo("key", "backslash")
+    time.sleep(1); at = now(); time.sleep(4); b = beats(at); gap = np.diff([p for p, _ in b])
+    beat = gap.mean(); bpm = round(2880000 / beat); loud = [k for k, (_, v) in enumerate(b) if v > 7000]
+    check("tapping sets the metronome", 140 < bpm < 160 and gap.max() - gap.min() < 40 and set(np.diff(loud)) == {4}, f"{bpm} {gap.min()}..{gap.max()} {loud}")
+
+    # Loops are whole 8 ms blocks, so one beat may stretch by up to half of one.
+    # A phrase played to it closes on the bar line, and loop and metronome never drift apart.
+    xdo("key", "comma"); time.sleep(0.2); start = now()
+    def play(beat_no, *msg):                          # press when the player hears that beat: 64 ms after it was made
+        while now() < b[-1][0] + beat_no * beat + 3072:
+            time.sleep(0.001)
+        send(*msg)
+    b = beats(now() - 30000); first_beat = 2
+    play(first_beat, 0x90, 36, 30); play(first_beat + 3, 0x80, 36, 0, 0x90, 43, 30); play(first_beat + 6, 0x80, 43, 0); xdo("key", "comma")
+    time.sleep(beat / 48000 * 26); all_ = beats(start); gap = np.diff([p for p, _ in all_])
+    check("the metronome stays even while the loop closes and repeats", gap.max() - gap.min() < 200, f"{gap.min()}..{gap.max()}")
+    xdo("key", "apostrophe"); time.sleep(beat / 48000 * 17 + 1); x = heard(beat / 48000 * 17); n, d = period(x)
+    check("the loop is two bars long and free of clicks", d <= 2 and abs(n - 8 * beat) < 200 and np.abs(x).max() < 3000, f"{n / beat:.3f} beats, off by {d}, peak {np.abs(x).max()}")
+    xdo("key", "c"); time.sleep(0.3); xdo("key", "apostrophe"); time.sleep(2); xdo("key", "c"); time.sleep(0.3)
+    w = np.fromfile(os.path.join(tmp, "celluloid86-take-002.wav"), "<i2")[22:].astype(int)
+    check("a take does not hold the metronome", np.abs(w).max() < 3000, np.abs(w).max())
+    xdo("key", "BackSpace"); time.sleep(8)
+
+    # A saved idea has the tempo and starts on the bar.
+    b = beats(now() - 60000); play(2, 0x90, 60, 90); play(3, 0x80, 60, 0); xdo("key", "i"); time.sleep(0.4)
+    ev, _ = events("celluloid86-idea-001.mid"); raw = open(os.path.join(tmp, "celluloid86-idea-001.mid"), "rb").read()
+    on, off = ([e[0] * 2 for e in ev if e[1] == s][0] for s in (0x90, 0x80)); us = int.from_bytes(raw[26:29], "big")
+    check("a saved idea keeps tempo and beats", abs(us - 60e6 / bpm) < 2 and abs(on - round(on)) < 0.12 and abs(off - on - 1) < 0.12, f"{us} {on:.3f} {off:.3f}")
+    # The same controls with the mouse: wheel +5, arrow -1, one more beat per bar, then off.
+    press = lambda x, b=1: (xdo("mousemove", "--window", wid, x, 402, "click", b), time.sleep(0.2))
+    press(690, 4); press(634); press(857); time.sleep(9); at = now(); time.sleep(5); b = beats(at); gap = np.diff([p for p, _ in b]).mean()
+    loud = [k for k, (_, v) in enumerate(b) if v > 7000]
+    check("tempo and beats follow the window's controls", round(2880000 / gap) == bpm + 4 and set(np.diff(loud)) == {5}, f"{2880000 / gap:.1f} {loud}")
+    press(564); size = 0
+    for _ in range(60):
+        if now() == size:
+            break
+        size = now(); time.sleep(0.5)
+    check("the metronome stops", now() == size and app.poll() is None)
 finally:
     for p in reversed(procs):
         if p.poll() is None:
