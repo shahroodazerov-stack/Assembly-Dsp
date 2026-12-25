@@ -104,6 +104,7 @@ fc_1248:        .float 1248.0
 fc_00001:       .float 0.0001
 fc_000001:      .float 0.00001
 fc_inv96:       .float 0.0104166667
+fc_hall_in:     .float 0.0000183105 /* s16 -> hall input: 0.6, so a choked hat still stops clearly */
 fc_pan8:        .float 0.0165286   /* 1 - exp(-8/480): 10 ms glide in 8-frame steps */
 fc_slew96:      .float 0.000991277 /* 0.09516258 / 96 (tau = 20 ms) */
 fc_1e_12:       .long  0x2B8CBCCC  /* 1e-12 */
@@ -239,8 +240,9 @@ fxm_tex_delay_b:.byte 19,33,29,24,12,27,38,17, 26,35,23,41,6,14,44,21
 fx_tex_t60_u8:  .byte 75, 85, 100, 100, 100, 95, 150, 80, 90, 180, 85, 100, 80, 100, 160, 100
 /* Texture 0..15 -> +12st shimmer level (%). < 100 marks an acoustic instrument: no +7st either */
 fx_tex_oct_u8:  .byte 25, 30, 100, 100, 100, 20, 50, 35, 30, 30, 100, 100, 100, 100, 100, 100
-/* Texture 0..15 -> reverb send (%): how far back the player sits. Close piano, far organ and choir */
-fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 200, 230, 150, 170, 240, 120, 120, 100, 100, 160, 130
+/* Texture 0..15 -> reverb send (%): how far back the player sits. Close piano, far organ.
+ * Choir stays below 200: more hides its quick start behind the slower build of the reverb */
+fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 200, 190, 150, 170, 240, 120, 120, 100, 100, 160, 130
 fx_room_min:    .float 0.55       /* smallest room; 0.5 lets the short tails ring more */
 fx_room_ref:    .float 2.8        /* T60 (s) of the full-size hall the ER/FDN lengths describe */
 /* Feel 0..15 -> +7st fifth halo (*0.01) */
@@ -467,6 +469,8 @@ fx_rev_act:     .zero 4
 fx_rev_qcnt:    .zero 4
 .balign 32
 fx_glue_zero_end:
+fx_hall_only:   .zero 4                 /* 1 = reverb without the dry sound (dsp_fx_add_hall) */
+.balign 8
 fx_room_lock:   .zero 8                 /* f32 T60, HF ratio of a shared room; 0 = off. Survives dsp_fx_init */
 
 .balign 32
@@ -771,6 +775,63 @@ dsp_fx_init:
     call dsp_fx_update_live
     pop r12
     xor eax, eax
+    ret
+
+/* dsp_fx_add_hall(rdi = s16 stereo in/out, esi = frames, mult of 8): adds the current room's answer to a
+ * finished sound. The sound itself passes untouched; no chorus, echo, shimmer or pan. */
+.globl dsp_fx_add_hall
+dsp_fx_add_hall:
+    push rbx
+    push r12
+    sub rsp, 392
+    mov rbx, rdi
+    mov r12d, esi
+    mov DWORD PTR [rip + fx_hall_only], 1
+.Lah_l:
+    xor eax, eax
+    mov [rip + fx_p_tgt + FP_DLY_MIX], rax  /* echo, chorus */
+    mov [rip + fx_p_cur + FP_DLY_MIX], rax
+    mov [rip + fx_p_tgt + FP_SH_MIX], eax
+    mov [rip + fx_p_cur + FP_SH_MIX], eax
+    mov [rip + fx_pan_tgt], rax
+    mov [rip + fx_pan_cur], rax
+    mov esi, 96
+    cmp r12d, esi
+    cmovb esi, r12d
+    test esi, esi
+    jz .Lah_d
+    lea rdx, [rip + mix_buf]
+    vbroadcastss xmm2, [rip + fc_hall_in]
+.Lah_i:
+    vpmovsxwd xmm0, QWORD PTR [rbx + rax*4]     /* L R L R */
+    vcvtdq2ps xmm0, xmm0
+    vmulps xmm0, xmm0, xmm2
+    vshufps xmm0, xmm0, xmm0, 0xD8              /* L L R R */
+    vmovlps [rdx + rax*4], xmm0
+    vmovhps [rdx + rax*4 + MIX_BUF_R_OFFSET], xmm0
+    add eax, 2
+    cmp eax, esi
+    jb .Lah_i
+    mov [rsp + 384], esi
+    mov rdi, rsp
+    call dsp_render_fx
+    mov esi, [rsp + 384]
+    sub r12d, esi
+    xor eax, eax
+.Lah_o:
+    vmovdqu xmm0, [rsp + rax*4]
+    vpaddsw xmm0, xmm0, [rbx + rax*4]
+    vmovdqu [rbx + rax*4], xmm0
+    add eax, 4
+    cmp eax, esi
+    jb .Lah_o
+    lea rbx, [rbx + rsi*4]
+    jmp .Lah_l
+.Lah_d:
+    mov DWORD PTR [rip + fx_hall_only], 0
+    add rsp, 392
+    pop r12
+    pop rbx
     ret
 
 /* ================================================================== */
@@ -2990,6 +3051,10 @@ fx_render_reverb_stage2:
     vunpcklps xmm3, xmm3, xmm4
     vbroadcastss xmm4, [rip + rev_sh_to_dir] /* 0.11 */
     vfmadd231ps xmm0, xmm3, xmm4        /* + 0.11*sh48 */
+    cmp DWORD PTR [rip + fx_hall_only], 0
+    je .Lrev_full
+    vxorps xmm0, xmm0, xmm0
+.Lrev_full:
     vaddps xmm0, xmm0, xmm2             /* + rev_out */
     vmovss [r12 + r10*4], xmm0
     vextractps [r12 + MIX_BUF_R_OFFSET + r10*4], xmm0, 1
