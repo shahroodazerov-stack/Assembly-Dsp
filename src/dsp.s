@@ -717,6 +717,7 @@ p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
 p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
+p1_str_lpc:  .float 0.015       /* darker around a cello's lowest string */
 p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#6 */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
@@ -765,6 +766,8 @@ fe_spk_slow_k: .float 1.6666667
 p1_br_spk_hi: .float 10.0       /* low brass speaks at most ~1.4x slower than the cue's attack: more reads as a silent key */
 p1_br_spk_lo: .float -18.0      /* treble brass speaks at most ~2x faster than the cue's attack */
 p1_rad_kt:   .long 0x3CA3D70A  /* deeper roll-off per semitone below C4 */
+p1_rad_kts:  .float 0.08        /* bowed: the lowest string of a cello hardly radiates its fundamental */
+p1_rad_mks:  .float 1.94        /* its makeup */
 p1_rad_mk:   .long 0x3D4CCCCD  /* makeup per semitone below C4 */
 p1_e4_after: .float 0.45, 0.85, 0.0917   /* aftersound decay against the preset's: up to C5, from F5 up, step per semitone */
 p1_e4_aft_r: .float 0.30    /* aftersound against prompt sound at C4 */
@@ -1096,6 +1099,19 @@ p1_str_body_gkm:
     .long 0x3C951203, 0x3CF6B5E4, 0x3D10D32C, 0x3E3B03FF
     .long 0x3E555555, 0x3E68BA2F, 0x3E73CF3D, 0x3F25294A
     .long 0x3E99999A, 0x3E800000, 0x3E800000, 0x3E19999A
+p1_str_body_bow:
+    /* Bowed only: contrabass, then a cello's C2 string fitted to recordings (79, 143, 320, 1480 Hz), then the cello above */
+    .long 0x3B84F83D, 0x3BF034CF, 0x3C3428A4, 0x3D838A78
+    .long 0x3E800000, 0x3E86BCA2, 0x3E8E38E4, 0x3F308D3E
+    .float 0.8, 0.8, 0.5, 0.05
+    .float 0.005197, 0.009340, 0.020934, 0.0972
+    .float 0.433, 0.286, 0.75, 0.6667
+    .float -0.302, 1.206, -0.976, 0.02
+    .long 0x3BD22DFC, 0x3C3A97F2, 0x3C83E874, 0x3DC70100
+    .long 0x3E638E39, 0x3E73CF3D, 0x3E800000, 0x3F2AAAAB
+    .float 0.8, 0.8, 0.2, 0.02
+p1_str_i6:   .float 0.16666667
+p1_str_i8:   .float 0.125
 
 /* Bowed Strings (tex 1) 1/n^2 Chebyshev Additive Table (n = 1..20, 80 B) */
 p1_str_inv_n2:
@@ -4328,6 +4344,14 @@ dsp_phys1_note_on:
 
     /* Register-adaptive 4-Mode Wooden Body Init -> [r12 + 0..63] (VS_BODY_A1..M1) */
     lea     rax, [rip + p1_str_body_gkm]
+    cmp     DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lsbi_n
+    lea     ecx, [r13 - 31] ; cmp ecx, 44 - 31 ; jae .Lsbi_n
+    lea     rax, [rip + p1_str_body_bow]       /* bowed G1 to G#2 pass through the lowest string of a cello */
+    cmp     r13d, 36 ; jge .Lsbi_c
+    lea     ecx, [r13 - 30] ; vcvtsi2ss xmm0, xmm0, ecx ; vmulss xmm0, xmm0, [rip + p1_str_i6] ; jmp .Lsbi_go
+.Lsbi_c:
+    add     rax, 48 ; lea ecx, [r13 - 36] ; vcvtsi2ss xmm0, xmm0, ecx ; vmulss xmm0, xmm0, [rip + p1_str_i8] ; jmp .Lsbi_go
+.Lsbi_n:
     cmp     r13d, 30 ; jle .Lsbi_0
     cmp     r13d, 44 ; jl  .Lsbi_01
     cmp     r13d, 56 ; jl  .Lsbi_12
@@ -4358,6 +4382,7 @@ dsp_phys1_note_on:
     /* Wood modes: fixed in Hz, so every note gets its own colour; lower for the larger instruments below D4 */
     lea     r8, [r15 - V_BIAS + VE4X_WD] ; lea rdx, [rip + p1_wd_f]
     lea     ecx, [r13 - 62] ; xor eax, eax ; test ecx, ecx ; cmovg ecx, eax
+    mov     eax, -14 ; cmp ecx, eax ; cmovl ecx, eax
     vcvtsi2ss xmm0, xmm0, ecx ; vmulss xmm0, xmm0, [rip + fc_1_24] ; call dsp_exp2
     vmulss  xmm4, xmm0, [rbp - 76] ; vmovss xmm6, [rip + p1_wd_k] ; xor eax, eax
 .Lp1no_wd:
@@ -5779,8 +5804,17 @@ dsp_phys1_post_body:
     cmp eax, 7 ; jae .Lpb_core ; cmp eax, 6 ; je .Lpb_core
     movzx r10d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; mov r11d, 60 ; sub r11d, r10d
     mov r10d, 0 ; cmovs r11d, r10d ; vcvtsi2ss xmm4, xmm4, r11d
-    vmovss xmm3, [rip + p1_rad_kt] ; vfmadd213ss xmm3, xmm4, [rip + v_one]
-    vmovss xmm5, [rip + p1_rad_mk] ; vfmadd213ss xmm4, xmm5, [rip + v_one] ; vbroadcastss xmm4, xmm4
+    vmovss xmm3, [rip + p1_rad_kt] ; cmp eax, 1 ; jne .Lpb_kt ; vmovss xmm8, [rip + v_one] ; cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpb_kt
+    movzx r9d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; sub r9d, 36 ; mov r11d, r9d ; neg r11d ; cmovns r9d, r11d
+    mov r11d, 8 ; sub r11d, r9d ; cmovs r11d, r10d ; mov r9d, r11d ; vcvtsi2ss xmm6, xmm6, r11d ; vmulss xmm6, xmm6, [rip + p1_rad_kts]   /* most at C2, none 8 semitones away */
+    vfmadd213ss xmm3, xmm4, xmm6 ; vaddss xmm3, xmm3, [rip + v_one]
+    vmovss xmm5, [rip + p1_rad_mk] ; vfmadd213ss xmm4, xmm5, [rip + v_one]
+    vfmadd132ss xmm6, xmm8, [rip + p1_rad_mks] ; vmulss xmm4, xmm4, xmm6 ; jmp .Lpb_kt2      /* as loud as its neighbours */
+.Lpb_kt:
+    vfmadd213ss xmm3, xmm4, [rip + v_one]
+    vmovss xmm5, [rip + p1_rad_mk] ; vfmadd213ss xmm4, xmm5, [rip + v_one]
+.Lpb_kt2:
+    vbroadcastss xmm4, xmm4
     vmulss xmm5, xmm3, [rip + p1_rad_g] ; vbroadcastss xmm5, xmm5
     vmovq xmm2, QWORD PTR [rdi + VE4X_HP] ; vmovq xmm3, QWORD PTR [rdi + VE4X_HP + 8]
     vbroadcastss xmm8, [rip + v_one]         /* bowed body: 2-pole low-pass, darker for larger instruments */
@@ -5792,8 +5826,10 @@ dsp_phys1_post_body:
     vcvtsi2ss xmm7, xmm7, r10d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lph]
     vfmadd132ss xmm7, xmm8, [rip + p1_str_lph] ; vbroadcastss xmm7, xmm7 ; vmulps xmm4, xmm4, xmm7      /* as loud as before */
 .Lpb_nhi:
-    vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8 ; vbroadcastss xmm8, xmm6
-    cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lpb_nlp   /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
+    vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8
+    cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpb_pz
+    vcvtsi2ss xmm7, xmm7, r9d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lpc] ; vbroadcastss xmm8, xmm6 ; jmp .Lpb_nlp
+.Lpb_pz:                                       /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
     vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm] ; vminss xmm6, xmm6, [rip + v_one] ; vbroadcastss xmm8, xmm6
     vbroadcastss xmm6, [rip + p1_pz_g] ; vmulps xmm4, xmm4, xmm6
 .Lpb_nlp:
