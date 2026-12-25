@@ -150,6 +150,12 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   38 snare, 42 closed hat, 46 open hat). Drums need no note end, are part of a
   recording, ring in the cue's room, and share the output with the cue without
   clipping.
+- **Second sound:** a second sound can play with the cue, for example strings under a
+  piano. It is one of the 16 sounds in the cue's own feel and scene, so it follows
+  when you change cues. It either sounds on every key (layer) or takes the keys below
+  a split point, where chords are off. It has its own level and its own 16 voices.
+  Pedal, wheel, pitch bend and the eight faders move both. Sound slots remember it.
+  `Play` and recordings include it; WAV export and song files do not.
 - **Legato:** with a string, brass, choir or flute cue, press the next key before
   letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
@@ -163,10 +169,14 @@ music program and add "Celluloid 86" as an instrument.
   cues. A new cue starts with the next note. *Each key plays* turns keys into chords.
 - **Shaping it:** the eight faders (Warmth to Bloom) work while notes sound. Every
   control can be automated and is saved with your project.
+- **Second sound:** *Second sound* adds one of the 16 sounds in the same feel and scene.
+  *Split below* gives it the keys under that note (*All keys* layers both), and
+  *Second level* sets how loud it is. Projects saved before this existed still load.
 - **Playing:** velocity, sustain pedal, pitch bend and mod wheel work as in the window.
   Channel 10 plays the drum kit; *Drum kit* makes every channel play it (note 36 is
   the kick).
-- **Several copies** run side by side, each with its own engine (about 1.5 MB).
+- **Several copies** run side by side, each with its own engine (about 1.5 MB, twice that
+  with a second sound).
 - **Checked in** REAPER 7.86 for Linux: notes, automation, undo, saving and reopening,
   duplicate tracks, and projects at 44.1, 48 and 96 kHz. To repeat the check, run
   `xvfb-run -a tests/host_reaper.py /path/to/REAPER`.

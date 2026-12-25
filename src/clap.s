@@ -11,9 +11,12 @@
 .intel_syntax noprefix
 .include "celluloid.inc"
 
-.equ CL_PARAMS,  13                /* feel, scene, sound, voicing, 8 faders, drum kit */
+.equ CL_PARAMS,  16                /* feel, scene, sound, voicing, 8 faders, drum kit, second sound, split, level */
 .equ CL_MACRO0,  4
 .equ CL_DRUMS,   12
+.equ CL_SECOND,  13
+.equ CL_SPLIT,   14
+.equ CL_LEVEL,   15
 .equ CL_BLOCK,   384               /* the most the engine renders at once */
 .equ CL_HIST,    1024              /* resampler input, frames */
 .equ CL_TAPS,    64
@@ -54,8 +57,9 @@
 .Lcl_i256:   .double 0.00390625
 .Lcl_bw0:    .double 0.42
 .Lcl_bw2:    .double 0.08
-.Lcl_max:    .double 15, 15, 15, 3, 100, 100, 100, 100, 100, 100, 100, 100, 1
-.Lcl_min:    .double 0, 0, 0, 0, -100, -100, -100, -100, -100, -100, -100, -100, 0
+.Lcl_max:    .double 15, 15, 15, 3, 100, 100, 100, 100, 100, 100, 100, 100, 1, 16, 96, 100
+.Lcl_min:    .double 0, 0, 0, 0, -100, -100, -100, -100, -100, -100, -100, -100, 0, 0, 0, 0
+.Lcl_70:     .double 70
 .balign 4
 .Lcl_plug:   .long .Lcl_init - .Lcl_plug, 0, .Lcl_activate - .Lcl_plug, .Lcl_nop - .Lcl_plug      /* 0: filled by the caller */
              .long .Lcl_yes - .Lcl_plug, .Lcl_nop - .Lcl_plug, .Lcl_reset - .Lcl_plug, .Lcl_process - .Lcl_plug
@@ -86,16 +90,21 @@
 .Lcl_f2:     .asciz "stereo"
 .Lcl_empty = . - 1
 .Lcl_names:  .asciz "Feel", "Scene", "Sound", "Each key plays", "Warmth", "Air", "Grit", "Width"
-             .asciz "Motion", "Tension", "Space", "Bloom", "Drum kit"
+             .asciz "Motion", "Tension", "Space", "Bloom", "Drum kit", "Second sound", "Split below", "Second level"
+.Lcl_second: .asciz "Off"          /* runs on */
 .Lcl_sounds: .asciz "Felt piano", "Strings", "Glass", "FM bell", "Sub", "Brass", "Choir", "Harp"
              .asciz "Flute", "Organ", "Supersaw", "Noise", "Arp", "Bass", "Drone", "Hit"
 .Lcl_voices: .asciz "Note", "5th", "Triad", "Open"
 .Lcl_offon:  .asciz "Off", "On"
+.Lcl_all:    .asciz "All keys"
+.Lcl_keys:   .asciz "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+.Lcl_fmt_k:  .asciz "%s%u"
 .Lcl_fmt_p:  .asciz "+%u"
 .Lcl_fmt_m:  .asciz "-%u"
 .Lcl_fmt_0:  .asciz "%u"
 .Lcl_mod0:   .asciz "Sound"
 .Lcl_mod1:   .asciz "Shape the sound"
+.Lcl_mod2:   .asciz "Second sound"
 .Lcl_out:    .asciz "Main"
 .Lcl_in:     .asciz "Notes"
 .Lcl_stereo: .asciz "stereo"
@@ -195,7 +204,9 @@ cl_lib: lea rcx, [rip + .Lcl_desc] ; lea rdx, [rip + __ehdr_start] ; sub rcx, rd
 
 .Lcl_destroy:                      /* stays in the library: the copy cannot unmap itself */
     push rbx ; mov rbx, [rdi + 8] ; lea rdx, [rip + __ehdr_start] ; lea rax, [rip + cg_f_destroy] ; sub rax, rdx ; add rax, rbx ; call rax    /* a window left open */
-    mov rdi, rbx ; pop rbx ; lea rsi, [rip + _end] ; lea rax, [rip + __ehdr_start] ; sub rsi, rax ; mov eax, NR_munmap ; syscall ; ret
+    lea rdx, [rip + __ehdr_start] ; lea rax, [rip + lay_d] ; sub rax, rdx ; mov rdi, [rax + rbx] ; test rdi, rdi ; jz 1f                          /* the second sound's copy */
+    add rdi, rbx ; lea rsi, [rip + _end] ; sub rsi, rdx ; mov eax, NR_munmap ; syscall
+1:  mov rdi, rbx ; pop rbx ; lea rsi, [rip + _end] ; lea rax, [rip + __ehdr_start] ; sub rsi, rax ; mov eax, NR_munmap ; syscall ; ret
 
 /* ------------------------------------------------------------------ */
 /* Everything below runs in an instance's own copy                     */
@@ -214,7 +225,7 @@ cl_lib: lea rcx, [rip + .Lcl_desc] ; lea rdx, [rip + __ehdr_start] ; sub rcx, rd
 
 .Lcl_init:
     ENTER
-    mov edi, -1 ; call perf_reset ; mov DWORD PTR [r12 + UI_NOTE], 60 ; call .Lapply_all ; mov eax, 1 ; LEAVE_
+    mov edi, -1 ; call perf_reset ; mov DWORD PTR [r12 + UI_NOTE], 60 ; mov rax, [rip + .Lcl_70] ; mov [rip + cl_val + CL_LEVEL*8], rax ; call .Lapply_all ; mov eax, 1 ; LEAVE_
 
 .Lcl_get_ext:                      /* (plugin, id) */
     lea rdx, [rip + .Lcl_ext_ids]
@@ -275,9 +286,9 @@ cl_lib: lea rcx, [rip + .Lcl_desc] ; lea rdx, [rip + __ehdr_start] ; sub rcx, rd
     mov [rip + cl_have], ecx ; mov DWORD PTR [rip + cl_rd], 0 ; push rbx ; mov ebx, ecx
     cmp DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; je 1f
     mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
-1:  call dsp_is_active ; test eax, eax ; jnz 2f ; call drum_busy ; test eax, eax ; jnz 2f
+1:  call dsp_is_active ; test eax, eax ; jnz 2f ; call lay_busy ; test eax, eax ; jnz 2f
     lea rdi, [rip + cl_blk] ; mov ecx, ebx ; rep stosd ; pop rbx ; ret
-2:  lea rdi, [rip + cl_blk] ; mov esi, ebx ; call drum_live ; lea rsi, [rip + cl_blk] ; mov ecx, ebx ; pop rbx ; jmp cg_meter
+2:  lea rdi, [rip + cl_blk] ; mov esi, ebx ; call lay_live ; lea rsi, [rip + cl_blk] ; mov ecx, ebx ; pop rbx ; jmp cg_meter
 
 /* .Lrender(ebp = up to frame, r13d = from frame; r14, r15 = left, right): moves r13d */
 .Lrender:
@@ -332,7 +343,7 @@ cl_lib: lea rcx, [rip + .Lcl_desc] ; lea rdx, [rip + __ehdr_start] ; sub rcx, rd
     mov rax, [rsp + 16] ; call .Levent ; jmp .Lpr_e
 .Lpr_end:
     mov ebp, [rbx + CP_FRAMES] ; call .Lrender
-    call dsp_is_active ; mov ebx, eax ; call drum_busy ; or ebx, eax ; call .Lfp_off
+    call dsp_is_active ; mov ebx, eax ; call lay_busy ; or ebx, eax ; call .Lfp_off
     mov [rip + cg_busy], ebx ; inc DWORD PTR [rip + cg_beat] ; or ebx, [rip + cg_open]                 /* an open window may start a note any time */
     mov eax, 4 ; mov ecx, 1 ; test ebx, ebx ; cmovnz eax, ecx ; LEAVE_
 .Lpr_err: xor eax, eax ; LEAVE_
@@ -369,7 +380,8 @@ cl_set:
     cvtsd2si eax, [rsi] ; mov [r12 + UI_CATEGORY], eax ; shl eax, 4 ; cvtsd2si ecx, [rsi + 8] ; add eax, ecx ; shl eax, 4 ; cvtsd2si ecx, [rsi + 16]
     add eax, ecx ; mov [r12 + UI_CUR_PRESET], eax ; ret
 .Lap_v: mov [r12 + UI_VOICING], eax ; ret
-.Lap_m: cmp edi, CL_DRUMS ; je .Lap_d ; mov [r12 + rdi + UI_MACROS - CL_MACRO0], al ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1 ; ret
+.Lap_m: cmp edi, CL_DRUMS ; je .Lap_d ; ja .Lap_2 ; mov [r12 + rdi + UI_MACROS - CL_MACRO0], al ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1 ; ret
+.Lap_2: lea rcx, [rip + perf_second] ; mov [rcx + rdi*4 - CL_SECOND*4], eax ; ret      /* these three lie in a row */
 .Lap_d: mov [rip + perf_drums], eax
 .Lev_r: ret
 .Lapply_all: xor edi, edi
@@ -386,6 +398,9 @@ cl_set:
     mov rdi, rdx ; xor eax, eax ; mov ecx, 1320/8 ; rep stosq
     mov [rbp], ebx ; lea ecx, [rbx - CL_MACRO0] ; mov eax, 1 << 5 ; cmp ecx, 8 ; jb 1f ; or eax, 1 | 1 << 16    /* automatable; the choices are stepped lists */
 1:  mov [rbp + 4], eax ; setb al ; movzx eax, al ; lea rsi, [rip + .Lcl_mod0] ; lea rdx, [rip + .Lcl_mod1] ; cmp ecx, 8 ; cmovb rsi, rdx
+    lea rdx, [rip + .Lcl_mod2] ; cmp ebx, CL_SECOND ; cmovae rsi, rdx ; cmp ebx, CL_LEVEL ; jne 1f                /* a plain fader that starts at 70 */
+    mov DWORD PTR [rbp + 4], 1 << 5 ; mov rax, [rip + .Lcl_70] ; mov [rbp + 1312], rax
+1:
     lea rdi, [rbp + 272] ; call .Lcopy
     lea rdi, [rip + .Lcl_names] ; mov esi, ebx ; call io_str_idx ; mov rsi, rax ; lea rdi, [rbp + 16] ; call .Lcopy
     lea rcx, [rip + .Lcl_min] ; mov rax, [rcx + rbx*8] ; mov [rbp + 1296], rax
@@ -401,10 +416,16 @@ cl_set:
 /* .Ltext(edi = parameter, esi = value): writes at most 100 bytes to rsp-independent rbp */
 .Ltext:
     lea eax, [rdi - CL_MACRO0] ; cmp eax, 8 ; jb .Ltx_m
+    cmp edi, CL_LEVEL ; je .Ltx_n ; cmp edi, CL_SPLIT ; je .Ltx_k ; cmp edi, CL_SECOND ; jne 1f ; lea rdi, [rip + .Lcl_second] ; jmp .Ltx_i
+1:
     cmp edi, 1 ; ja .Ltx_c ; je .Ltx_s ; lea rdi, [rip + preset_text_base] ; jmp .Ltx_i
 .Ltx_s: cvtsd2si eax, [rip + cl_val] ; shl eax, 4 ; lea esi, [rsi + rax + 160] ; lea rdi, [rip + preset_text_base] ; jmp .Ltx_i   /* scenes belong to a feel */
 .Ltx_c: cmp edi, 3 ; lea rdi, [rip + .Lcl_sounds] ; jb .Ltx_i ; lea rdi, [rip + .Lcl_voices] ; je .Ltx_i ; lea rdi, [rip + .Lcl_offon]
 .Ltx_i: call io_str_idx ; mov rsi, rax ; mov rdi, rbp ; jmp .Lcopy
+.Ltx_k: test esi, esi ; lea rdi, [rip + .Lcl_all] ; jz .Ltx_i ; cmp esi, 12 ; jb .Ltx_n                      /* note name, C4 = 60 */
+    mov eax, esi ; xor edx, edx ; mov ecx, 12 ; div ecx ; dec eax ; push rax ; mov esi, edx ; lea rdi, [rip + .Lcl_keys] ; call io_str_idx
+    push rax ; lea rsi, [rip + .Lcl_fmt_k] ; mov rdx, rsp ; mov rdi, rbp ; call io_fmt ; pop rax ; pop rax ; ret
+.Ltx_n: mov eax, esi ; lea rsi, [rip + .Lcl_fmt_0] ; jmp 1f
 .Ltx_m: mov eax, esi ; test esi, esi ; lea rsi, [rip + .Lcl_fmt_0] ; jz 1f ; lea rsi, [rip + .Lcl_fmt_p] ; jns 1f ; lea rsi, [rip + .Lcl_fmt_m] ; neg eax
 1:  push rax ; mov rdx, rsp ; mov rdi, rbp ; call io_fmt ; pop rax ; ret
 
@@ -445,22 +466,25 @@ cl_set:
 .equ CL_STATE, 8 + CL_PARAMS*8
 .Lcl_save:                         /* (plugin, ostream) */
     ENTER
-    sub rsp, 128 ; mov rbx, rsi ; movabs rax, CL_MAGIC ; mov [rsp], rax
-    lea rdi, [rsp + 8] ; call cg_view ; call .Lstream ; add rsp, 128 ; LEAVE_
+    sub rsp, 160 ; mov rbx, rsi ; movabs rax, CL_MAGIC ; mov [rsp], rax
+    lea rdi, [rsp + 8] ; call cg_view ; call .Lstream ; add rsp, 160 ; LEAVE_
 .Lcl_load:                         /* (plugin, istream): all or nothing */
     ENTER
-    sub rsp, 128 ; mov rbx, rsi ; call .Lstream ; test eax, eax ; jz 2f
+    sub rsp, 160 ; mov rbx, rsi ; xor eax, eax ; mov [rsp + CL_SECOND*8 + 8], rax ; mov [rsp + CL_SPLIT*8 + 8], rax
+    mov rax, [rip + .Lcl_70] ; mov [rsp + CL_LEVEL*8 + 8], rax ; call .Lstream ; test eax, eax ; jnz 1f
+    cmp ecx, (CL_PARAMS - CL_SECOND)*8 ; mov eax, 0 ; jne 2f                /* projects from before the second sound end here */
+1:
     movabs rax, CL_MAGIC ; cmp [rsp], rax ; mov eax, 0 ; jne 2f ; call cg_forget ; xor ecx, ecx ; lea rdx, [rip + cl_val]
 1:  lea rax, [rip + .Lcl_min] ; movsd xmm0, [rsp + rcx*8 + 8] ; maxsd xmm0, [rax + rcx*8] ; lea rax, [rip + .Lcl_max] ; minsd xmm0, [rax + rcx*8]
     movsd [rdx + rcx*8], xmm0 ; inc ecx ; cmp ecx, CL_PARAMS ; jb 1b
     mov DWORD PTR [rip + cl_sync], 1 ; mov eax, 1
-2:  add rsp, 128 ; LEAVE_
+2:  add rsp, 160 ; LEAVE_
 /* .Lstream(rbx = stream, buffer above the return address) -> eax = 1 when all bytes went through */
 .Lstream:
     push r13 ; lea rbp, [rsp + 16] ; mov r13d, CL_STATE
 1:  mov rdi, rbx ; mov rsi, rbp ; mov edx, r13d ; call [rbx + 8] ; test rax, rax ; jle 2f ; cmp rax, r13 ; ja 2f ; add rbp, rax ; sub r13, rax ; jnz 1b
     mov eax, 1 ; pop r13 ; ret
-2:  xor eax, eax ; pop r13 ; ret
+2:  xor eax, eax ; mov ecx, r13d ; pop r13 ; ret                          /* ecx = bytes missing */
 
 /* ------------------------------------------------------------------ */
 /* Ports: one stereo output, one note input                            */
