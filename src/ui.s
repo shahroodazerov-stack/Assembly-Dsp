@@ -50,6 +50,13 @@
 .equ SONG_X,        648
 .equ SONG_W,        102
 .equ STAT_X,        974
+.ifdef PLUG                            /* clap_ui.s: the host has its own recorder, export and shortcuts */
+.equ HINT_R,        STAT_X-14
+.set MOUSE_DOWN,    plug_press
+.else
+.equ HINT_R,        SONG_X-14
+.set MOUSE_DOWN,    perf_press
+.endif
 .equ STAT_Y,        10
 .equ STAT_W,        284
 .equ STAT_H,        28
@@ -297,8 +304,13 @@
     str S_j3 "Width: wider and more detuned" ; str S_j4 "Motion: deeper, faster movement" ; str S_j5 "Tension: a sharper, more ringing tone"
     str S_j6 "Space: more reverb" ; str S_j7 "Bloom: swells in and fades out slower"
     str SP_VHINT "Each key plays one note" ; str S_j8 "Each key plays a note and its fifth" ; str S_j9 "Each key plays a three-note chord" ; str S_ja "Each key plays a wide chord"
-    str S_JRESET "Set every slider back to this cue's own sound" ; str S_JCUE "Click to choose a cue, wheel to scroll" ; str S_JPIANO "Click a key, or use the letters on the keys"
-    str S_DRUMS "Drums" ; str S_JDRUMS "Keys play a drum kit: C kick, D snare, F# hat" ; str S_JFAVS "Show your favourites" ; str S_JHELP "Show all keyboard shortcuts"
+    str S_JRESET "Set every slider back to this cue's own sound" ; str S_JCUE "Click to choose a cue, wheel to scroll" ; 
+.ifdef PLUG
+    str S_JPIANO "Click a key to hear this sound" ; str S_JDRUMS "Notes play a drum kit: C kick, D snare, F# hat"
+.else
+    str S_JPIANO "Click a key, or use the letters on the keys" ; str S_JDRUMS "Keys play a drum kit: C kick, D snare, F# hat"
+.endif
+    str S_DRUMS "Drums" ; str S_JFAVS "Show your favourites" ; str S_JHELP "Show all keyboard shortcuts"
     str S_REC "Rec" ; str S_RECT "%u:%2" ; str S_SLOT "Sound saved" ; str S_TAKE "Saved celluloid86-take-%3.wav" ; str S_TAKEBAD "Cannot write here"
     str S_SLOTS "My sounds" ; str S_FSLOT "F%u" ; str S_HFULL "F%u: %s / right-click to replace"
     str S_HEMPTY "F%u is empty / click to save this sound" ; str S_MIDI "MIDI on" ; str S_NOMIDI "No MIDI"
@@ -356,10 +368,12 @@ ui_accents:
     .word SIDEBAR_W-1, 0, 1, UI_HEIGHT, P_BDR
     .word SIDEBAR_W, 0, UI_WIDTH-SIDEBAR_W, TOPBAR_H-1, P_INK2
     .word SIDEBAR_W, TOPBAR_H-1, UI_WIDTH-SIDEBAR_W, 1, P_BDR
+.ifndef PLUG
     .word HELP_X, HELP_Y, HELP_W, HELP_H, B_BTN
     .word SONG_X, EXP_Y, SONG_W, EXP_H, B_BTN
     .word REC_X, EXP_Y, REC_W, EXP_H, B_BTN
     .word EXP_X, EXP_Y, EXP_W, EXP_H, B_BTN
+.endif
     .word STAT_X, STAT_Y, STAT_W, STAT_H, B_PANEL
     .word HERO_X+2, 144, 2, 42, P_ACC
     .word PLAY_X, PLAY_Y, PLAY_W, PLAY_H, BX_CH|(P_BDRHI<<5)|P_ACC
@@ -394,10 +408,12 @@ ui_accents:
     .word S_SUB, 19, 74, (P_MUTED<<8)|F_LBL
     .word S_FEELS, 19, 110, (P_MUTED<<8)|F_LBL
     .word S_SLOTS, 19, SLOT_Y-9, (P_MUTED<<8)|F_LBL
+.ifndef PLUG
     .word S_HELP, HELP_X+14, HELP_Y+21, (P_IDIM<<8)|F_UI
     .word S_F1, HELP_X+HELP_W-26, HELP_Y+21, (P_MUTED<<8)|F_LBL
     .word S_SONG, SONG_X+SONG_W/2, 29, (P_IDIM<<8)|F_UI|T_CTR
     .word S_EXPORT, EXP_X+EXP_W/2, 29, (P_IDIM<<8)|F_UI|T_CTR
+.endif
     .word S_ADSR, 280, 402, (P_FAINT<<8)|F_LBL
     .word S_FLT, 398, 402, (P_FAINT<<8)|F_LBL
     .word S_MACROS, RACK_X+16, RACK_Y+25, (P_IDIM<<8)|F_UI
@@ -415,10 +431,12 @@ ui_accents:
 /* Hit grid shared by click, hover and wheel: x, y, cell w, cell h, pitch x, pitch y, cols, rows, action, dir */
 .equ ONE, 4096
 .Lhits:
+.ifndef PLUG
     .word SONG_X, EXP_Y, SONG_W, EXP_H, ONE, ONE, 1, 1, 27, 0
     .word REC_X, EXP_Y, REC_W, EXP_H, ONE, ONE, 1, 1, 21, 0
     .word EXP_X, EXP_Y, EXP_W, EXP_H, ONE, ONE, 1, 1, 6, 0
     .word HELP_X, HELP_Y, HELP_W, HELP_H, ONE, ONE, 1, 1, 17, 0
+.endif
     .word CAT_X, SLOT_Y, SLOT_W, SLOT_H, SLOT_PX, SLOT_PY, 4, 2, 22, 0
     .word CAT_X, CAT_Y, CAT_W, CAT_H, ONE, CAT_PITCH, 1, CATEGORY_COUNT, 7, 0
     .word PLAY_X, PLAY_Y, PLAY_W, PLAY_H, ONE, ONE, 1, 1, 2, 0
@@ -500,7 +518,7 @@ ui_lkey:        .space 4              /* what ui_list was built from */
 ui_qgen:        .space 4
 ui_qlen:        .space 4
 ui_query:       .space QUERY_MAX + 4
-.globl ui_smode, ui_help
+.globl ui_smode, ui_help, ui_scope
 ui_smode:       .space 1              /* 1 = typing in the search box */
 ui_help:        .space 1              /* 1 = shortcut sheet open, 2 = song panel */
 ui_view:        .space 1              /* cue list: 0 feel or search, 1 favourites, 2 similar sounds */
@@ -854,7 +872,7 @@ ui_text_ex:
     call preset_get ; mov rdi, rax ; lea rsi, [rip + ui_tmp2] ; mov [rsp+8], rsi ; call preset_build_name ; mov ebx, S_HFULL
 .Ld_he: mov edi, ebx ; mov rsi, rsp ; call .Lfmt ; lea rdi, [rip + ui_tmp]
 .Ld_hs:
-    mov esi, HERO_X ; mov edx, 30 ; mov ecx, (P_MUTED<<8)|F_UI|T_CLIP ; mov r9d, SONG_X-14 ; call ui_text_ex
+    mov esi, HERO_X ; mov edx, 30 ; mov ecx, (P_MUTED<<8)|F_UI|T_CLIP ; mov r9d, HINT_R ; call ui_text_ex
 
     mov eax, [r12 + UI_EXPORT_CUE] ; mov ebx, S_SAVED ; cmp DWORD PTR [rip + perf_msg], 2 ; jne .Ld_sf ; mov eax, [rip + perf_take] ; mov ebx, S_TAKE
 .Ld_sf: mov [rsp], rax ; mov edi, ebx ; mov rsi, rsp ; call .Lfmt
@@ -872,6 +890,7 @@ ui_text_ex:
     mov edi, STAT_X+14 ; mov esi, 21 ; mov edx, 6 ; mov ecx, 6 ; lea r8d, [r14 + BX_CH] ; call .Lbox
     lea rdi, [rip + ui_tmp] ; cmp ebx, S_SAVED ; je .Ld_s2 ; mov esi, ebx ; call .Lui_str ; mov rdi, rax
 .Ld_s2: mov esi, STAT_X+28 ; mov edx, 29 ; mov ecx, r14d ; shl ecx, 8 ; or ecx, F_UI|T_CLIP ; mov r9d, STAT_X+STAT_W-6 ; call ui_text_ex
+.ifndef PLUG
     mov r14d, P_MUTED ; cmp DWORD PTR [rip + perf_rec_on], 0 ; je .Ld_rc ; mov r14d, P_HOT
 .Ld_rc:
     mov edi, REC_X+14 ; mov esi, 21 ; mov edx, 6 ; mov ecx, 6 ; lea r8d, [r14 + BX_CH] ; call .Lbox
@@ -879,6 +898,7 @@ ui_text_ex:
     mov eax, [rip + perf_wav + 40] ; xor edx, edx ; mov ecx, SAMPLE_RATE*4*60 ; div ecx ; mov [rsp], rax
     mov eax, edx ; xor edx, edx ; mov ecx, SAMPLE_RATE*4 ; div ecx ; mov [rsp+8], rax ; mov edi, S_RECT
 .Ld_rl: mov rsi, rsp ; call .Lfmt ; mov esi, REC_X+28 ; mov edx, 29 ; mov ecx, (P_IDIM<<8)|F_UI ; call .Ltxt_t
+.endif
 
     /* 3. Hero + play label + telemetry */
     mov edi, [r12 + UI_CATEGORY] ; call preset_category_name ; mov [rsp], rax
@@ -1017,7 +1037,9 @@ ui_text_ex:
     lea edi, [rax+2] ; mov esi, FIND_Y+7 ; mov edx, 2 ; mov ecx, 16 ; mov r8d, P_ACC ; call .Lbox ; jmp .Ld_f2
 .Ld_f1: cmp DWORD PTR [rip + ui_qlen], 0 ; jne .Ld_f2
     mov edi, S_FIND ; mov esi, FIND_X+12 ; mov edx, FIND_Y+20 ; mov ecx, (P_FAINT<<8)|F_UI ; call .Ltxt_s
+.ifndef PLUG
     movzx eax, BYTE PTR [rip + ui_kcap + 61] ; mov [rip + ui_tmp], ax ; mov esi, FIND_X+FIND_W-18 ; mov edx, FIND_Y+20 ; mov ecx, (P_FAINT<<8)|F_UI ; call .Ltxt_t
+.endif
 .Ld_f2:
     mov ebx, 2
 .Ld_vb: /* favourites and similar buttons, lit while their list is shown */
@@ -1067,8 +1089,10 @@ ui_text_ex:
 .Ld_ns:
 
     /* 8. MIDI state, octave, voicing buttons, 2-octave keyboard with computer-key letters */
+.ifndef PLUG
     mov edi, S_NOMIDI ; mov ecx, (P_FAINT<<8)|F_LBL ; cmp DWORD PTR [rip + perf_midi_fd1], 0 ; je .Ld_mi ; mov edi, S_MIDI ; mov ecx, (P_OK<<8)|F_LBL
 .Ld_mi: mov esi, 424 ; mov edx, 685 ; call .Ltxt_s
+.endif
     mov r8d, B_BTN ; mov r14d, (P_IDIM<<8)|F_UI|T_CTR ; cmp DWORD PTR [rip + perf_drums], 0 ; je .Ld_dr ; mov r8d, BX_CH|P_ACC ; mov r14d, (P_DARK<<8)|F_UI|T_CTR
 .Ld_dr: mov edi, DRUM_X ; mov esi, OCT_Y ; mov edx, DRUM_W ; mov ecx, OCT_S ; call .Lbox
     mov edi, S_DRUMS ; mov esi, DRUM_X+DRUM_W/2 ; mov edx, OCT_Y+20 ; mov ecx, r14d ; call .Ltxt_s
@@ -1092,6 +1116,9 @@ ui_text_ex:
     mov r8d, BX_CH|(P_BDR<<5)|P_IVORY ; test eax, eax ; jz .Ld_wd ; mov r8d, BX_CH|(P_BDR<<5)|P_ACC
 .Ld_wd:
     mov edi, r15d ; mov esi, KEY_Y0 ; mov edx, KEY_W-2 ; mov ecx, KEY_H ; call .Lbox
+.ifdef PLUG
+    jmp .Ld_wc
+.endif
     cmp ebx, 8 ; jae .Ld_wc
     lea r8, [rip + .Lkeycap_w] ; movzx eax, BYTE PTR [r8 + rbx] ; lea r8, [rip + ui_kcap] ; movzx eax, BYTE PTR [r8 + rax] ; mov [rip + ui_tmp], ax
     lea esi, [r15+KEY_W/2-1] ; mov edx, KEY_Y0+KEY_H-10 ; mov ecx, (P_DARK<<8)|F_LBL|T_CTR ; call .Ltxt_t
@@ -1112,7 +1139,11 @@ ui_text_ex:
 .Ld_bd: mov edi, r15d ; mov esi, KEY_Y0 ; mov edx, BLACK_W ; mov ecx, BLACK_H ; call .Lbox
     mov edi, [rsp+24] ; call .Ldrum_nm ; jc .Ld_bo
     lea esi, [r15+BLACK_W/2] ; mov edx, KEY_Y0+BLACK_H-27 ; mov ecx, [rsp] ; call ui_text_ex
-.Ld_bo: cmp ebx, 5 ; jae .Ld_bn
+.Ld_bo:
+.ifdef PLUG
+    jmp .Ld_bn
+.endif
+    cmp ebx, 5 ; jae .Ld_bn
     lea r8, [rip + .Lkeycap_b] ; movzx eax, BYTE PTR [r8 + rbx] ; lea r8, [rip + ui_kcap] ; movzx eax, BYTE PTR [r8 + rax] ; mov [rip + ui_tmp], ax
     lea esi, [r15+BLACK_W/2] ; mov edx, KEY_Y0+BLACK_H-9 ; mov ecx, [rsp] ; call .Ltxt_t
 .Ld_bn: inc ebx ; cmp ebx, 10 ; jb .Ld_bk
@@ -1403,7 +1434,7 @@ ui_render_band:
 .Lkw: mov eax, r9d ; mov ecx, KEY_W ; call .Ldiv_u ; mov ecx, 7 ; call .Ldiv_u
     lea r8, [rip + .Ls_white_semi] ; movzx esi, BYTE PTR [r8 + rdx] ; call .Lkey_midi
 .Lkn_set: xor edi, edi                                  /* mouse = key id 0 */
-.Lkn_go: mov esi, eax ; mov edx, 108 ; call perf_press ; jmp .La_y
+.Lkn_go: mov esi, eax ; mov edx, 108 ; call MOUSE_DOWN ; jmp .La_y
 .La12: call .Lpos ; lea eax, [rax + rsi*8] ; jmp .Lgo
 .La13: mov eax, esi ; shl eax, 12 ; jmp .Lgo
 .La14: call io_clock_us ; mov ecx, [rip + ui_count] ; test ecx, ecx ; jz .La_n ; xor edx, edx ; div rcx ; mov eax, edx ; jmp .Lgo

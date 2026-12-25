@@ -9,6 +9,7 @@
 .equ X11_AUDIO_FRAMES,  384
 .equ X11_CW_EVENT_MASK, 0x0022806F
 
+.equ SOCK_CLOEXEC, 0x80000
 .equ NR_sendto,  44
 .equ NR_unlink,  87
 .equ NR_setpriority, 141
@@ -30,6 +31,11 @@
 .equ XS_BTN,      46
 .equ XS_FULL,     47              /* window contents lost: send every row */
 
+.ifdef PLUG
+.set MOUSE_UP, plug_release
+.else
+.set MOUSE_UP, perf_release
+.endif
 .equ FIT_MAX_W,   2560            /* 2x: a larger frame would outlast the 40 ms audio buffer */
 
 .section .rodata.str,"a",@progbits
@@ -85,6 +91,9 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
     cmp BYTE PTR [rbp + XS_AUDOK], 0 ; je .Lxs_w ; cmp BYTE PTR [rbp + XS_ENGON], 0 ; je .Lxs_w
     call .Laud_block ; test eax, eax ; jnz .Lxs_l        /* paced by the player; a dead one falls through */
 .Lxs_w:
+.ifdef PLUG
+    cmp DWORD PTR [rip + cg_quit], 0 ; jne .Lxs_f
+.endif
     push 0 ; mov eax, [rbp + XS_FD] ; mov [rsp], eax ; mov BYTE PTR [rsp + 4], 4       /* POLLOUT */
     mov eax, NR_poll ; mov rdi, rsp ; mov esi, 1 ; mov edx, 100 ; syscall ; pop rax ; jmp .Lxs_l
 .Lxs_f: mov eax, -1
@@ -193,7 +202,7 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
 .Lcx_dd: test ecx, ecx ; jz .Lcx_e ; mov [rsp + 120], rax
     mov WORD PTR [rsp], AF_UNIX ; lea rdi, [rsp + 2] ; lea rsi, [rip + s_x_path] ; lea rdx, [rsp + 120] ; call io_fmt
     lea r13d, [rax + 3]
-    mov eax, NR_socket ; mov edi, AF_UNIX ; mov esi, SOCK_STREAM ; xor edx, edx ; syscall ; test rax, rax ; js .Lcx_e
+    mov eax, NR_socket ; mov edi, AF_UNIX ; mov esi, SOCK_STREAM | SOCK_CLOEXEC ; xor edx, edx ; syscall ; test rax, rax ; js .Lcx_e
     mov [rbp + XS_FD], eax ; mov edi, eax ; mov eax, NR_connect ; mov rsi, rsp ; mov edx, r13d ; syscall ; test rax, rax ; js .Lcx_e
     mov QWORD PTR [rsp], 0x0000000B006C ; mov DWORD PTR [rsp + 8], 0 ; mov rsi, rsp ; mov edx, 12 ; call .Lxw ; test eax, eax ; js .Lcx_e
     lea rbx, [rip + x11_io_buf] ; mov rsi, rbx ; mov edx, 8 ; call .Lxr ; test eax, eax ; js .Lcx_e
@@ -205,6 +214,9 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
     movzx ecx, BYTE PTR [rbx + 29] ; shl ecx, 3 ; add eax, ecx ; lea rcx, [rbx + rax + 40]
     mov eax, [rcx] ; mov [rbp + XS_ROOT], eax ; mov eax, [rcx + 12] ; mov [rbp + XS_BLACK], eax
     cmp BYTE PTR [rcx + 38], 24 ; jne .Lcx_e ; mov eax, [rcx + 20] ; mov [rbp + XS_SCREEN], eax
+.ifdef PLUG
+    mov eax, [rcx + 4] ; mov [rip + cg_cmap], eax ; mov eax, [rcx + 32] ; mov [rip + cg_visual], eax
+.endif
     mov r8d, [rbx + 12] ; mov r9d, [rbx + 16]
     mov eax, r9d ; and eax, 1 ; or eax, r8d ; mov [rbp + XS_WID], eax
     and r9d, 2 ; or r9d, r8d ; mov [rbp + XS_GC], r9d
@@ -213,6 +225,11 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
     mov rsi, rbx ; call .Lxr ; test eax, eax ; js .Lcx_e ; sub r13d, r14d ; jmp .Lcx_dr
 .Lcx_cw:
     call .Lread_keymap ; test eax, eax ; js .Lcx_e
+.ifdef PLUG                            /* clap_ui.s creates the window; here only its first size, with room for the host's own frame */
+    mov edi, UI_WIDTH ; mov esi, UI_HEIGHT ; movzx eax, WORD PTR [rbp + XS_SCREEN + 2] ; cmp eax, UI_HEIGHT + 160 ; jae .Lcx_ps
+    lea esi, [rax - 160] ; lea eax, [rsi*8] ; mov ecx, 5 ; xor edx, edx ; div ecx ; mov edi, eax
+.Lcx_ps: shl esi, 16 ; or esi, edi ; mov [rip + cg_want], esi ; jmp .Lcx_ok
+.endif
     mov rdi, rsp ; lea rsi, [rip + .Lcw_tpl] ; mov ecx, 56 ; rep movsb
     /* start smaller on a screen that cannot hold 1280x800, leaving room for panels */
     mov edi, UI_WIDTH ; mov esi, UI_HEIGHT ; movzx eax, WORD PTR [rbp + XS_SCREEN] ; movzx ecx, WORD PTR [rbp + XS_SCREEN + 2]
@@ -306,11 +323,17 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
 .Lp_sz: movzx edi, WORD PTR [r13 + 20] ; movzx esi, WORD PTR [r13 + 22] ; call .Lfit
 .Lp_ex: mov BYTE PTR [rbp + XS_FULL], 1
 .Lp_d: mov BYTE PTR [rbp + XS_DIRTY], 1 ; jmp .Lp_nx
+.ifdef PLUG
+.Lp_k: cmp BYTE PTR [rip + ui_smode], 0 ; je .Lp_nx ; movzx esi, BYTE PTR [r13 + 1] ; mov rdi, r12 ; call ui_key ; jmp .Lp_ck
+.Lp_ku: jmp .Lp_nx
+.Lp_fo: call .Lfocus_out ; jmp .Lp_d
+.else
 .Lp_k:
     movzx esi, BYTE PTR [r13 + 1] ; mov edx, [r13 + 4] ; call perf_key_down ; test eax, eax ; jns .Lp_ck
     movzx esi, BYTE PTR [r13 + 1] ; mov rdi, r12 ; call ui_key ; cmp eax, 2 ; je .Lp_q ; jmp .Lp_ck
 .Lp_ku: movzx esi, BYTE PTR [r13 + 1] ; mov edx, [r13 + 4] ; call perf_key_up ; jmp .Lp_nx
 .Lp_fo: call perf_focus_out ; jmp .Lp_d
+.endif
 .Lp_b:
     call .Lp_xy ; movzx ecx, BYTE PTR [r13 + 1] ; cmp ecx, 1 ; je .Lp_b1 ; cmp ecx, 3 ; je .Lp_b3
     lea ecx, [rcx*2 - 9] ; lea eax, [rcx + 1] ; test eax, -3 ; jnz .Lp_nx     /* 4 = wheel up, 5 = down */
@@ -318,7 +341,7 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
 .Lp_b3: call ui_rclick ; jmp .Lp_ck
 .Lp_b1: mov BYTE PTR [rbp + XS_BTN], 1 ; call ui_click
 .Lp_ck: test eax, eax ; jz .Lp_nx ; mov WORD PTR [rbp + XS_DIRTY], 0x0101 ; jmp .Lp_nx
-.Lp_rl: cmp BYTE PTR [r13 + 1], 1 ; jne .Lp_nx ; mov BYTE PTR [rbp + XS_BTN], 0 ; mov rdi, r12 ; call ui_release ; xor edi, edi ; call perf_release ; jmp .Lp_d
+.Lp_rl: cmp BYTE PTR [r13 + 1], 1 ; jne .Lp_nx ; mov BYTE PTR [rbp + XS_BTN], 0 ; mov rdi, r12 ; call ui_release ; xor edi, edi ; call MOUSE_UP ; jmp .Lp_d
 .Lp_mt: call .Lp_xy ; cmp BYTE PTR [rbp + XS_BTN], 0 ; je .Lp_hv
     call ui_drag ; jmp .Lp_mr
 .Lp_hv: call ui_hover
