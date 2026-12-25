@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The plugin's own window: embedded in a host window, both directions, many opens. Needs Xvfb, xdotool and libX11."""
-import ctypes as C, os, shutil, subprocess, sys, time
+import ctypes as C, os, shutil, struct, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DISP = os.environ.get("XVFB_DISPLAY", ":87")
@@ -8,12 +8,16 @@ W, H = 1300, 960
 if "DISPLAY" not in os.environ or os.environ["DISPLAY"] != DISP:      # the window reads /proc/self/environ, so DISPLAY must be there from the start
     if not shutil.which("Xvfb") or not shutil.which("xdotool"):
         sys.exit("SKIP  needs Xvfb and xdotool")
-    xv = subprocess.Popen(["Xvfb", DISP, "-screen", "0", f"{W}x{H}x24", "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
+    home = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"clapgui{os.getpid()}")
+    os.makedirs(home)
+    auth = os.path.join(home, ".Xauthority")                             # a server that asks for a password, as many desktops do
+    with open(auth, "wb") as f:
+        f.write(struct.pack(">H", 256) + b"".join(struct.pack(">H", len(x)) + x for x in (
+            os.uname().nodename.encode(), DISP[1:].encode(), b"MIT-MAGIC-COOKIE-1", os.urandom(16))))
+    xv = subprocess.Popen(["Xvfb", DISP, "-auth", auth, "-screen", "0", f"{W}x{H}x24", "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
     time.sleep(1)
     try:
-        home = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"clapgui{os.getpid()}")
-        os.makedirs(home)
-        rc = subprocess.run([sys.executable, *sys.argv], env={**os.environ, "DISPLAY": DISP, "HOME": home}).returncode
+        rc = subprocess.run([sys.executable, *sys.argv], env={**os.environ, "DISPLAY": DISP, "HOME": home, "XAUTHORITY": auth}).returncode
         shutil.rmtree(home)
     finally:
         xv.terminate()

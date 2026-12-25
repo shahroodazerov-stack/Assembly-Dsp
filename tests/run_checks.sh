@@ -154,6 +154,14 @@ else
     fail "level meter"; tail -n 3 "$OUT/ui_meter.txt" | sed 's/^/      /'
 fi
 
+if [ "$DO_X11" -ne 1 ] || ! command -v Xvfb >/dev/null; then
+    printf 'SKIP  desktop password file (needs Xvfb; disabled with --no-x11 / SKIP_X11=1)\n'
+elif python3 tests/x11_auth_test.py >"$OUT/x11_auth.txt" 2>&1; then
+    pass "window opens with the desktop's password file and explains a failure"
+else
+    fail "desktop password file"; grep -v '^ok' "$OUT/x11_auth.txt" | sed 's/^/      /'
+fi
+
 # ---------------------------------------------------------------------------
 section "benchmark"
 if run_capture "--bench --preset 173 --seconds 2" "$OUT/bench.txt" 0 "$BIN" --bench --preset 173 --seconds 2; then

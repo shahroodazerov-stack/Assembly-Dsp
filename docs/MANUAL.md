@@ -44,11 +44,14 @@ scales up to 2560×1600.
 - The client connects directly to `/tmp/.X11-unix/X<N>` for display `:N`. Formats
   accepted: `:0`, `:99`, `:0.0`, `unix:99`.
 - 24-bit TrueColor is required (the default on Xorg/Xvfb 24-bit screens).
-- If startup prints a connect or display error:
-  - Verify `DISPLAY` is set and the X server is running.
-  - If your desktop uses Xauthority cookies, the raw client cannot send them.
-    Run inside Xvfb/Xephyr instead, or allow local-user access with `xhost`
-    (for example `xhost +SI:localuser:$USER`).
+- If your desktop asks programs for a password (an Xauthority cookie), the synth
+  and the plugin read it from the file in `XAUTHORITY`, or else `~/.Xauthority`.
+- If the window cannot open, the synth prints the reason:
+  - `no display`: `DISPLAY` is empty or is not a local screen.
+  - `cannot reach the X server`: no X server runs on that display.
+  - `the X server refused the connection`: the password file is missing or old.
+    Start the synth from the same user and login as the desktop.
+  - `the screen must use 24-bit color`: change the color depth of the screen.
   - Launching on a headless machine: `Xvfb :99 -screen 0 1280x800x24 &` then
     `DISPLAY=:99 ./build/celluloid86 --ui`.
 - TCP/remote displays are not supported.
@@ -456,6 +459,7 @@ and tail decay.
 | Variable | Used by | Purpose |
 |---|---|---|
 | `DISPLAY` | `x11.s` | Local X display (`:N`, `:N.S`, `unix:N`) |
+| `XAUTHORITY` | `x11.s` | Password file of the desktop (default `~/.Xauthority`) |
 | `CELLULOID_APLAY` | `audio.s` | Override path to live audio player |
 | `CELLULOID_MIDI` | `perform.s` | Raw MIDI port to read instead of the first one found |
 | `HOME` | `perform.s` | Folder of the sound slot file `.celluloid86` and the favourites file `.celluloid86.fav` |
