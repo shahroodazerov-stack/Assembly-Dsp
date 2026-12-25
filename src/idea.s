@@ -11,7 +11,7 @@
 
 .equ LOG_MAX,    16384             /* a full log keeps its beginning */
 .equ LOG_SAFE,   LOG_MAX - 16
-.equ TICK,       25                /* frames per tick: 960 per beat at 120 bpm */
+.equ TICK,       25                /* frames per tick: 960 per beat at 120 bpm, or at the metronome's tempo */
 .equ DRUM_LEN,   2880              /* a drum has no end of its own: write 60 ms */
 .equ O_NEW,      193               /* O_WRONLY | O_CREAT | O_EXCL */
 .equ NR_pwrite64, 18
@@ -24,6 +24,7 @@
 .equ WF_DT,      12
 .equ WF_BAD,     16
 .equ WF_SIZE,    20                /* bytes in the track */
+.equ WF_BPM,     24
 .equ WF_TEX,     32                /* u8[16]: sound + 1 announced on each channel */
 .equ WF_HELD,    48                /* bit per note, channels 1 and 2 */
 .equ WF_DRUM,    80                /* u8[32] */
@@ -80,6 +81,7 @@ log_time: add [rip + log_now], esi ; ret
 log_first:
     cmp QWORD PTR [rip + log_up], 0 ; jne .Llf_r
     push rdi ; push rsi ; push rdx ; call loop_mark ; cmp DWORD PTR [rip + log_take], 0 ; jne 1f ; call dsp_is_active ; test eax, eax ; jnz 1f ; call lay_busy ; test eax, eax ; jnz 1f ; call log_start
+    cmp DWORD PTR [rip + click_on], 0 ; je 1f ; call click_since ; sub [rip + log_t0], eax                                    /* begin on the bar line */
 1:  pop rdx ; pop rsi ; pop rdi
 .Llf_r: ret
 
@@ -95,7 +97,7 @@ log_start:
 .Lout:
     push rcx ; push rax ; push rdx
     lea rax, [rbp + WF_BUF + WF_BUFN] ; cmp r12, rax ; jb 1f ; push rcx ; call .Lflush ; pop rcx
-1:  mov eax, ecx ; xor edx, edx ; mov ecx, TICK ; div ecx ; mov ecx, eax ; sub eax, [rbp + WF_LAST] ; jbe 2f ; mov [rbp + WF_LAST], ecx ; jmp 3f
+1:  mov eax, ecx ; mul DWORD PTR [rbp + WF_BPM] ; mov ecx, TICK*120 ; div ecx ; mov ecx, eax ; sub eax, [rbp + WF_LAST] ; jbe 2f ; mov [rbp + WF_LAST], ecx ; jmp 3f
 2:  xor eax, eax
 3:  mov ecx, 21
 4:  mov edx, eax ; shr edx, cl ; jz 5f ; or edx, 0x80 ; mov [r12], dl ; inc r12                              /* variable length, highest 7 bits first */
@@ -126,6 +128,8 @@ log_start:
     push rbx ; push rbp ; push r12 ; push r13 ; push r14 ; sub rsp, WF_TOTAL ; mov ebx, edi ; mov r13, r12
     mov rdi, rsp ; mov rbp, rsp ; xor eax, eax ; mov ecx, WF_BUF/8 ; rep stosq ; mov [rbp + WF_FD], ebx
     lea rdi, [rbp + WF_BUF] ; lea rsi, [rip + .Lmf_hdr] ; mov ecx, HDR_LEN ; rep movsb
+    mov ecx, 120 ; cmp DWORD PTR [rip + click_on], 0 ; cmovne ecx, [rip + click_bpm] ; mov [rbp + WF_BPM], ecx ; mov eax, 60000000 ; xor edx, edx ; div ecx
+    bswap eax ; shr eax, 8 ; mov [rbp + WF_BUF + 26], ax ; shr eax, 16 ; mov [rbp + WF_BUF + 28], al
     push rdi ; mov eax, [r13 + UI_CUR_PRESET] ; push rax ; lea rsi, [rip + .Lfmt_name] ; mov rdx, rsp ; call io_fmt ; pop rax ; pop r12 ; add r12, 21
     xor r13d, r13d
 .Lsv_l:

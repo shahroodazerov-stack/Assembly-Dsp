@@ -25,6 +25,7 @@ src/drums.s        General MIDI drum kit: modal skins, plates and bars + noise +
 src/layer.s        Second sound, layered or split: a private copy of the running image (Chunk 1, lazy)
 src/idea.s         What was played, as a MIDI file: takes and the last phrase (Chunk 1, lazy)
 src/loop.s         Looper: a repeating phrase with up to eight layers (Chunk 1, lazy)
+src/metronome.s    Metronome, heard but never recorded; the looper closes on its bars (Chunk 1, lazy)
 src/x11.s          raw X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
 include/celluloid.inc  the single shared ABI contract
