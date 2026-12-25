@@ -148,6 +148,12 @@ else
     fail "preset parity"; tail -n 3 "$OUT/parity.txt" | sed 's/^/      /'
 fi
 
+if python3 tests/ui_meter_test.py >"$OUT/ui_meter.txt" 2>&1; then
+    pass "level meter follows, holds and drops peaks"
+else
+    fail "level meter"; tail -n 3 "$OUT/ui_meter.txt" | sed 's/^/      /'
+fi
+
 # ---------------------------------------------------------------------------
 section "benchmark"
 if run_capture "--bench --preset 173 --seconds 2" "$OUT/bench.txt" 0 "$BIN" --bench --preset 173 --seconds 2; then

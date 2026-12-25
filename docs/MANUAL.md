@@ -68,6 +68,7 @@ scales up to 2560×1600.
 | <kbd>N</kbd> | Random cue from the visible list |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); a running audition moves with it |
+| <kbd>Tab</kbd> or `Drums` | Switch the computer keys, the on-screen piano and MIDI between the cue and the drum kit. The piano keys then show the drum names |
 | <kbd>V</kbd> | Cycle chord voicing (`Note`, `5th`, `Triad`, `Open`) |
 | <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a slider, then lower / raise / reset it |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
@@ -96,6 +97,11 @@ until cleared with <kbd>R</kbd>, double-click, or the `Reset all` button.
 The keyboard's C labels reflect the selected octave (for example C4/C5 at
 octave 4, C5/C6 at octave 5). Note numbers are MIDI: `note = (octave+1)*12 +
 semitone`, so octave 4 starts at MIDI 60 (C4).
+
+The level meter beside the scope measures exactly what is sent to your sound card,
+drums included. The white line and the number hold the highest peak for 1.5 seconds.
+Lines mark -12, -24 and -36 dB. Red means louder than about -1 dB, `Clip` means full scale, and
+`Silent` means a note is on but nothing comes out.
 
 The top-right status field shows `Live audio` while PCM is flowing, `Ready` when
 idle, `No audio player - export works` when no backend could start, and the
