@@ -93,7 +93,8 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
 /* Render one block to the player and the running take -> eax = 0 when the player is gone */
 .Laud_block:
     push rbx ; lea rbx, [rip + x11_audio_buf] ; mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call dsp_render_block
-    mov rdi, rbx ; mov esi, eax ; call audio_live_write ; test eax, eax ; jz .Lab_r
+    push rax ; mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call drum_mix ; pop rsi
+    mov rdi, rbx ; call audio_live_write ; test eax, eax ; jz .Lab_r
     mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call perf_rec_write ; inc DWORD PTR [r12 + UI_TICK] ; mov eax, 1
 .Lab_r: pop rbx ; ret
 
@@ -393,7 +394,7 @@ x11_run:
     cmp BYTE PTR [rbp + XS_AUDOK], 0 ; je .Las_an
     cmp BYTE PTR [rbp + XS_ENGON], 0 ; je .Las_dn
     cmp BYTE PTR [rbp + XS_GATE], 0 ; jne .Las_rn ; cmp DWORD PTR [rip + perf_rec_on], 0 ; jne .Las_rn
-    call dsp_is_active ; test eax, eax ; jnz .Las_rn ; call .Lstop_aud ; jmp .Las_d2
+    call dsp_is_active ; test eax, eax ; jnz .Las_rn ; call drum_busy ; test eax, eax ; jnz .Las_rn ; call .Lstop_aud ; jmp .Las_d2
 .Las_rn:
     call .Laud_block ; test eax, eax ; jz .Las_bk ; test DWORD PTR [r12 + UI_TICK], 7 ; jnz .Las_dn ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; jmp .Las_dn
 .Las_bk: call .Lstop_aud ; mov BYTE PTR [rbp + XS_AUDFAIL], 1 ; mov DWORD PTR [r12 + UI_STATUS], 1

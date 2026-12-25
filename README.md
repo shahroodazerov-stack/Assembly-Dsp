@@ -299,7 +299,7 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
-| MIDI keyboard | Plugged-in USB/ALSA keyboards work with velocity, sustain pedal and mod wheel (see the manual) |
+| MIDI keyboard | Plugged-in USB/ALSA keyboards work with velocity, sustain pedal and mod wheel, and pads on channel 10 play a drum kit (see the manual) |
 | <kbd>O</kbd> or `MIDI song` | Turn a MIDI song into a WAV with one cue, one sound per instrument, or your own sounds |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Play C · C♯ · D · D♯ · E · F · F♯ · G · G♯ · A · A♯ · B · C from the current octave |
@@ -366,7 +366,7 @@ src/audio.s        live PCM pipe backend (aplay) with CLOEXEC handshake (Chunk 0
 src/ui.s           1280×800 studio console renderer + input dispatcher (Chunk 1, lazy)
 src/font.s         compact vector stroke typography (59 glyphs, 408 B) (Chunk 1, lazy)
 src/perform.s      live notes, sustain, MIDI input, WAV takes, sound slots (Chunk 1, lazy)
-src/drums.s        General MIDI drum kit for song renders (Chunk 1, lazy)
+src/drums.s        General MIDI drum kit for song renders and live play (Chunk 1, lazy)
 src/x11.s          X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
 include/celluloid.inc  the single shared ABI contract
