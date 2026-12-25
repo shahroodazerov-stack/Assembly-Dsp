@@ -211,9 +211,11 @@ denormal stalls.
   Chords and pedalled notes keep full attacks.
   **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over half a second or more
   (`V_FILL`, up to 6 dB lower at velocity 30 at the start). Not on pizzicato, slurred notes or cues that swell slowly.
+  From F♯3 up they start as loud as before but swell to a higher level (`st_swell`), up to 3 dB more at velocity 30 from F♯4 up.
+  **Trumpet bloom:** the same fill, over about 0.3 s: held notes end 2 dB above their start, 1.3 dB when loud. Short notes keep their level.
   **Held notes:** below C4 a string section's level wanders more, by about 1.9 dB at C3 and below as in recorded
   sections, growing over the first second so short notes stay even. Brass vibrato follows the square of the
-  depth: about 1 cent at preset depths, as in recordings, and unchanged at full depth.
+  depth: about 1 cent at preset depths, as in recordings, and unchanged at full depth. Horns use about twice that rule, up to the same maximum.
   **Touch range:** velocity 20 to 127 spans about 30 dB on piano and 3 dB on organ, 20 dB
   or more elsewhere. Low brass keeps its overtones when soft, so C2 spans about 15 dB.
   Soft trumpet and flute keep theirs too: breath pressure alone thins them, as in recordings.

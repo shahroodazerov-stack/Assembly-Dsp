@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..19 = the check that failed. */
+ * Exit 0 = pass, 1..20 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -181,9 +181,9 @@ static long slow_swing(void) {
     }
     return hi / (lo + 1);
 }
-/* How much a dry bowed note grows from its first 0.1..0.3 s to 0.7..1 s, energy ratio x100, summed over 8 notes. */
-static long fill(int vel) {
-    unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 1);
+/* How much a dry note grows from its first 0.1..0.3 s to 0.7..1 s, energy ratio x100, summed over 8 notes. */
+static long fill(int preset, int vel) {
+    unsigned char p[40], *q = preset_get(preset);
     long early_e = 0, late_e = 0;
     for (int i = 0; i < 40; i++) p[i] = q[i];
     p[24] = p[25] = p[26] = p[27] = 0;
@@ -217,10 +217,10 @@ static long heave(int note) {
     }
     return sum / 4;
 }
-/* Vibrato of a soft held brass C4 at the given depth: spread of the time that 26 periods take (about half a
+/* Vibrato of a soft held trumpet C4 at the given depth: spread of the time that 26 periods take (about half a
    vibrato cycle), in 1/100 samples, average of 6 notes. */
 static long brass_vibrato(int depth) {
-    unsigned char p[40], *q = preset_get(5);
+    unsigned char p[40], *q = preset_get(6 * 256 + 5);
     static long at[600];
     long sum = 0;
     for (int i = 0; i < 40; i++) p[i] = q[i];
@@ -249,9 +249,10 @@ static long brass_vibrato(int depth) {
     return sum / 6;
 }
 static int run(void) {
+    if (fill(6 * 256 + 7 * 16 + 5, 75) < 92) return 20;                                      /* a trumpet speaks at once, then blooms */
     if (heave(36) < 400) return 18;                                                          /* a held low string section moves in level */
-    if (brass_vibrato(60) > 1400 || brass_vibrato(255) < 5000) return 19;                     /* brass: hardly any vibrato at preset depths, still wide at full depth */
-    if (fill(30) * 2 < fill(110) * 7) return 17;                                             /* a softly bowed note fills out slowly */
+    if (brass_vibrato(60) > 2400 || brass_vibrato(255) < 5000) return 19;                     /* trumpet: hardly any vibrato at preset depths, still wide at full depth */
+    if (fill(4 * 256 + 4 * 16 + 1, 30) * 2 < fill(4 * 256 + 4 * 16 + 1, 110) * 7) return 17;                                             /* a softly bowed note fills out slowly */
     if (start_spread() < 150) return 15;                                                     /* no two starts are alike */
     if (slow_swing() > 8) return 16;                                                         /* ... but short notes on slow cues stay even */
     if (pluck_tail() > 100) return 14;                                                       /* a plucked string fades slowly at the end */
