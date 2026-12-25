@@ -1712,14 +1712,24 @@ _TRUMPET = dict(wave1=(3, 3), wave2=(2, 2), detune=(2, 2), drive=(50, 65), cutof
 _MUTED_TRUMPET = dict(wave1=(3, 3), wave2=(7, 7), detune=(2, 2), drive=(115, 130), attack=(40, 48))
 _WIDE = dict(detune=(0, 255))  # a wide section keeps its spread
 CUE_VOICES = {
-    # Felt piano
-    (1, 0): dict(detune=(64, 96), cutoff=(172, 185)),  # detuned, damp
-    # Below cutoff ~185 the hammer loses the partials a recorded piano keeps; only damp and muted go there
-    **{(c, 0): dict(cutoff=(190, 220)) for c in (2, 4, 7, 10)},
-    (3, 0): dict(cutoff=(185, 205), reverb=(40, 80)),  # intimate wood
-    (9, 0): dict(cutoff=(150, 162)),  # muted
-    (11, 0): dict(cutoff=(224, 236), reverb=(20, 70)),  # hammered
-    (12, 0): dict(reverb=(210, 220)),  # out of focus; 200 rings on middle C
+    # Felt piano: hammer brightness (cutoff), string tuning (detune), damping (decay) and room set the feels
+    # apart; below cutoff ~160 the hammer is duller than any recorded piano, so only damp and muted go there
+    (0, 0): dict(cutoff=(220, 232), detune=(8, 20)),  # upper harmonics rise
+    (1, 0): dict(cutoff=(150, 162), detune=(96, 124)),  # detuned, damp
+    (2, 0): dict(cutoff=(160, 172), detune=(56, 76)),  # broken
+    (3, 0): dict(cutoff=(168, 180), reverb=(20, 50), decay=(196, 214)),  # intimate wood
+    (4, 0): dict(cutoff=(164, 176), detune=(80, 104)),  # tape wobble, dust
+    (5, 0): dict(cutoff=(238, 248), detune=(0, 10)),  # open
+    (6, 0): dict(cutoff=(230, 242), noise=(90, 120)),  # bold
+    (7, 0): dict(cutoff=(170, 182), decay=(150, 168)),  # careful footsteps, soon damped
+    (8, 0): dict(cutoff=(180, 192)),  # warm, candlelit
+    (9, 0): dict(cutoff=(140, 150)),  # muted
+    (10, 0): dict(cutoff=(206, 218), detune=(0, 6)),  # bare
+    (11, 0): dict(cutoff=(250, 255), noise=(150, 190), reverb=(20, 70)),  # hammered
+    (12, 0): dict(cutoff=(172, 184), detune=(44, 60), reverb=(210, 220)),  # out of focus; reverb 200 rings on middle C
+    (13, 0): dict(cutoff=(242, 252), decay=(132, 152)),  # bouncy
+    (14, 0): dict(cutoff=(196, 208), detune=(6, 16)),  # solemn
+    (15, 0): dict(cutoff=(248, 255), detune=(12, 24)),  # bright
     # Strings (lfo_shape 3 = bow tremolo at the LFO rate)
     (1, 1): _TREMOLO, (7, 1): _TREMOLO,
     (0, 1): dict(attack=(84, 104)), (12, 1): dict(attack=(100, 124)),
@@ -1734,7 +1744,7 @@ CUE_VOICES = {
     **{(c, 3): dict(cutoff=(208, 224)) for c in (1, 2, 10)},
     (7, 3): dict(decay=(64, 90), reverb=(16, 50)),
     (9, 3): dict(cutoff=(208, 224), delay=(100, 140)),
-    (11, 3): dict(drive=(190, 230)),
+    (11, 3): dict(drive=(190, 230), mix=(235, 250)),
     # Sub pulse
     (6, 4): dict(wave1=(0, 0), decay=(84, 104), sustain=(0, 40)),  # war drum
     (1, 4): dict(wave1=(0, 0)),  # just below hearing
@@ -1744,7 +1754,8 @@ CUE_VOICES = {
     (14, 4): dict(mix=(110, 140)),  # the earth: fuller octave
     (11, 4): dict(wave1=(2, 3), decay=(100, 116), sustain=(50, 80)),  # fists on a door
     # Brass: wave1 picks the instrument (2 horn, 3 trumpet), wave2 7 = muted; only cues that say so are
-    (0, 5): {**_HORN, **_WIDE}, (3, 5): dict(_HORN, attack=(28, 38)), (5, 5): dict(_HORN, attack=(28, 38)),
+    (0, 5): dict(_HORN, detune=(18, 26)),  # a wide section
+    (3, 5): dict(_HORN, attack=(28, 38)), (5, 5): dict(_HORN, attack=(28, 38)),
     (8, 5): dict(_HORN, attack=(48, 64)), (10, 5): dict(_HORN, attack=(40, 54)),
     (1, 5): dict(_HORN, wave2=(7, 7), attack=(40, 54)), (2, 5): {**_HORN, **_WIDE, 'wave2': (7, 7), 'attack': (40, 54)},  # a stopped-horn sigh
     (12, 5): dict(_HORN, attack=(96, 120)),  # veiled
@@ -1756,10 +1767,10 @@ CUE_VOICES = {
     (7, 5): dict(_TRUMPET, attack=(30, 34), decay=(76, 96), sustain=(140, 165)),  # clipped
     (11, 5): dict(_TRUMPET, attack=(38, 46), drive=(90, 120), cutoff=(156, 172)),
     # Choir
-    (1, 6): dict(cutoff=(172, 186)), (4, 6): dict(cutoff=(124, 142)),
+    (1, 6): dict(cutoff=(172, 186), mix=(20, 40), reso=(112, 136)), (4, 6): dict(cutoff=(124, 142)),
     (2, 6): {**_HUM, **_SOLO}, (10, 6): {**_HUM, **_SOLO},
     (3, 6): dict(_HUM, reverb=(40, 90)),
-    (7, 6): dict(noise=(190, 220)),  # whispering
+    (7, 6): dict(noise=(190, 220), reso=(112, 136)),  # whispering
     (11, 6): dict(drive=(180, 230)),
     (13, 6): dict(attack=(28, 38), decay=(76, 96), sustain=(140, 165)),
     (14, 6): dict(wave2=(2, 2)), (15, 6): dict(wave2=(2, 2)),  # sung 'ah'
