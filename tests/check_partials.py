@@ -45,16 +45,18 @@ with tempfile.TemporaryDirectory() as d:
     good = late * 30 < early
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  piano C6 decays: {10 * math.log10(late / early):.1f} dB in 2.3 s")
-    # Mean partial levels over a held note: singers and pipes drift apart, so one window says little.
+    # Mean partial levels over a held note: singers and pipes drift apart, and the
+    # room colours each ear differently, so neither one window nor one channel says enough.
     def held(preset, note):
         subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note),
                         "--duration", "5", "--gate-ms", "5000"], check=True, stdout=subprocess.DEVNULL)
         with wave.open(path) as w:
-            pcm = array("h", w.readframes(w.getnframes()))[0::2]
+            pcm = array("h", w.readframes(w.getnframes()))
         f0, windows = 440 * 2 ** ((note - 69) / 12), []
         for start in range(48000, 192000, 24000):
-            x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[start:start + N])]
-            windows.append([peak_db(x, f0 * n, f0) for n in range(1, 14)])
+            for ear in (0, 1):
+                x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[2 * start + ear:2 * (start + N):2])]
+                windows.append([peak_db(x, f0 * n, f0) for n in range(1, 14)])
         return [10 * math.log10(sum(10 ** (v / 10) for v in col) / len(col)) for col in zip(*windows)]
     # Recorded C4 'ah': H4 (~1050 Hz) well above H1, then a valley near H8-H9 below the ~3 kHz singer's formant.
     h = held(3590, 60)
