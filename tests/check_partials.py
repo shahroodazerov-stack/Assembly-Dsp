@@ -188,8 +188,8 @@ with tempfile.TemporaryDirectory() as d:
     print(f"{'PASS' if good else 'FAIL'}  trumpet C4: fundamental {t[0] - max(t):.1f}, partial 9 {t[8] - max(t):.1f} dB, loudest partial {t.index(max(t)) + 1}")
     # Recorded pizzicato C4: 27 dB down after half a second, partial 4 31 dB below the fundamental.
     # Plucked bass G2: strong octave (-8 dB), nothing an octave below the string.
-    def pluck(preset, note):
-        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note), "--velocity", "120",
+    def pluck(preset, note, velocity=120):
+        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note), "--velocity", str(velocity),
                         "--gate-ms", "3000", "--duration", "3"], check=True, stdout=subprocess.DEVNULL)
         with wave.open(path) as w:
             pcm = array("h", w.readframes(w.getnframes()))[0::2]
@@ -207,6 +207,17 @@ with tempfile.TemporaryDirectory() as d:
     good = h[2.5] > -62
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  strings C5: bow noise {h[2.5]:.1f} dB")
+    # Recorded trumpets and horns are dark until they are blown hard; bowed strings hardly change.
+    soft, loud = ([pluck(p, 60, v)[1][4] for p in (1541, 5, 289)] for v in (30, 120))
+    gain = [b - a for a, b in zip(soft, loud)]
+    good = gain[0] > 10 and gain[1] > 10 and gain[2] < 8
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  soft to loud, partial 4: trumpet {gain[0]:+.1f}, horn {gain[1]:+.1f}, strings {gain[2]:+.1f} dB")
+    # A cello's C2 string hardly radiates its fundamental.
+    drop, h = pluck(289, 36)
+    good = h[2] > 8
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  strings C2: partial 2 {h[2]:+.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
