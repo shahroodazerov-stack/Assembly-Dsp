@@ -594,6 +594,8 @@ fc_steal_r1: .long 0X3F7C7812
 fc_mac_s96: .long 0X3DC2E49A
 fc_mac_s8: .long 0X3C07F74D
 fc_bend_oct: .float 2.034505e-5  /* 1 / (6 * 8192) */
+fc_head: .float 0.6, 0.8  /* held sounds, sounds that die away: those pile up less */
+.equ HEAD_DECAY, 0x309D    /* piano, mallets, bells, sub bass, harp, pulse, bass */
 fc_poly_a96: .long 0X3E1D33E5
 fc_n10: .long 0XC1200000
 fc_25: .long 0X41C80000
@@ -1501,7 +1503,6 @@ dsp_mac_cur:    .zero 32
 dsp_mac_dirty:  .zero 4
 dsp_has_rend:   .zero 4
 dsp_steal_lr:   .zero 8
-dsp_poly_g:     .zero 4
 dsp_tail:       .zero 4
 dsp_rng:        .zero 4
     .globl dsp_bend_tgt
@@ -8074,10 +8075,8 @@ dsp_render_block:
 
     lea rdi, [rip + mix_buf] ; xor eax, eax ; mov ecx, MIX_BUF_FRAMES * 2 ; rep stosd
     lea rbx, [rip + dsp_voices] ; xor eax, eax ; mov [rsp], eax ; mov DWORD PTR [rsp + 4], 16
-    vxorps xmm0, xmm0, xmm0 ; vmovss [rsp + 384], xmm0
 .Lrb_vl:
     cmp BYTE PTR [rbx], 0 ; je .Lrb_vn
-    vmovss xmm0, [rbx + 12] ; vaddss xmm0, xmm0, [rsp + 384] ; vmovss [rsp + 384], xmm0
     mov DWORD PTR [rsp], 1 ; mov DWORD PTR [rip + dsp_tail], 432000
     mov eax, [rip + vq_n] ; lea rdx, [rip + vq_ptr] ; mov [rdx + rax*8], rbx
     inc eax ; mov [rip + vq_n], eax
@@ -8106,27 +8105,13 @@ dsp_render_block:
 .Lrb_ns:
     mov QWORD PTR [rip + dsp_steal_lr], 0
 .Lrb_pg:
-    vmovss xmm0, [rsp + 384] ; vmulss xmm0, xmm0, [rip + fc_055] ; vmaxss xmm0, xmm0, [rip + v_one]
-    vrsqrtss xmm1, xmm1, xmm0 ; vmovss xmm2, [rip + v_one]
-    vmulss xmm3, xmm0, xmm1 ; vfnmadd213ss xmm3, xmm1, xmm2 ; vmulss xmm3, xmm3, [rip + v_half]
-    vfmadd213ss xmm3, xmm1, xmm1 ; vminss xmm1, xmm3, xmm2
-    vmovss xmm0, [rip + dsp_poly_g] ; vsubss xmm2, xmm1, xmm0
-    vmovss xmm3, [rip + fc_poly_a96]
-    cmp ebp, 96 ; je .Lrb_pa
-    vcvtsi2ss xmm4, xmm4, ebp ; vmulss xmm3, xmm3, xmm4 ; vmulss xmm3, xmm3, [rip + dsp_fc + DC_I32 + 128] ; vmulss xmm3, xmm3, [rip + dsp_fc + DC_1_3 + 128]
-.Lrb_pa:
-    vmulss xmm2, xmm2, xmm3
-    vaddss xmm4, xmm0, xmm2 ; vmovss [rip + dsp_poly_g], xmm4
-    vmovss xmm5, [rip + v_one] ; vsubss xmm6, xmm0, xmm5 ; vandps xmm6, xmm6, [rip + sc_abs]
-    vsubss xmm7, xmm4, xmm5 ; vandps xmm7, xmm7, [rip + sc_abs] ; vmaxss xmm6, xmm6, xmm7
-    vucomiss xmm6, [rip + dsp_fc + DC_0001 + 128] ; jbe .Lrb_fxp
-    vcvtsi2ss xmm7, xmm7, ebp ; vdivss xmm2, xmm2, xmm7 ; lea rbx, [rip + mix_buf] ; xor eax, eax ; lea ecx, [ebp*4]
+    /* Fixed headroom, so chords add up as in a room and a held note stays put when others join it */
+    mov eax, [rip + p_base + 4] ; mov edx, HEAD_DECAY ; xor ecx, ecx ; bt edx, eax ; setc cl ; lea rdx, [rip + fc_head]
+    vbroadcastss ymm0, [rdx + rcx*4] ; lea rbx, [rip + mix_buf] ; xor eax, eax ; lea ecx, [ebp*4]
 .Lrb_gl:
-    cmp eax, ecx ; jae .Lrb_fxp
-    vbroadcastss ymm1, xmm0 ; vbroadcastss ymm3, xmm2 ; vfmadd231ps ymm1, ymm3, [rip + v_ramp07]
-    vmulps ymm4, ymm1, [rbx + rax] ; vmovaps [rbx + rax], ymm4
-    vmulps ymm4, ymm1, [rbx + 384 + rax] ; vmovaps [rbx + 384 + rax], ymm4
-    vfmadd231ss xmm0, xmm2, [rip + fc_8_f] ; add eax, 32 ; jmp .Lrb_gl
+    vmulps ymm1, ymm0, [rbx + rax] ; vmovaps [rbx + rax], ymm1
+    vmulps ymm1, ymm0, [rbx + 384 + rax] ; vmovaps [rbx + 384 + rax], ymm1
+    add eax, 32 ; cmp eax, ecx ; jb .Lrb_gl
 .Lrb_fxp:
     mov rdi, r12 ; cmp r15d, ebp ; je .Lrb_fx ; lea rdi, [rsp + 8]
 .Lrb_fx:
@@ -8161,7 +8146,6 @@ dsp_init:
     lea rdi, [rip + dsp_mac_tgt] ; mov ecx, 16 ; rep stosd
     mov DWORD PTR [rip + dsp_mac_dirty], 0
     mov DWORD PTR [rip + dsp_has_rend], 0
-    mov eax, [rip + fc_1_f] ; mov [rip + dsp_poly_g], eax
     mov DWORD PTR [rip + dsp_tail], 0
     movzx eax, WORD PTR [r12 + PR_NAME_ID] ; imul eax, eax, 2654435761 ; add eax, 0x1234567 ; or eax, 1 ; mov [rip + dsp_rng], eax
     mov rdi, r12 ; call dsp_apply_params
