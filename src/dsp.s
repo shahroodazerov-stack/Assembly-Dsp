@@ -954,8 +954,8 @@ p1_br_eq_trim:  .long 0x3F266666  /* 0.65 (Brass EQ trim; preserves p1_078 for C
 p2_fc_96:       .long 0x3F75C28F  /* 0.96 (Bells gain; decoupled from fc_drn_trim!) */
 p1_ch_rt_slp:   .long 0x3CD4FDF4  /* 0.026 (Choir soprano register taper slope) */
 p1_ch_rt_lo:    .long 0x3EE147AE  /* 0.44 (Choir soprano floor -> aligns C6 dead-on w/ C5/C3!) */
-p1_str_bite_sp: .long 0x3F866666  /* 1.05 (Strings pitch-normalized 1/n bridge-force dyn^3 span) */
-p1_str_bite_b0: .long 0x3E19999A  /* 0.15 (Strings pitch-normalized 1/n bridge-force base) */
+p1_str_bite_sp: .float 0.42       /* how much brighter hard bowing is; recorded players and sections gain only 0 to 9 dB of treble from soft to loud */
+p1_str_bite_b0: .float 0.75       /* treble of the softest bowing */
 p1_str_2pi:     .long 0x40C90FDB  /* 6.2831853 (2*pi for exact 1/n Helmholtz derivative norm) */
 p1_str_wmin:    .long 0x3CB43958  /* 0.022 (bass floor on 2*pi*dt -> warm contrabass C2) */
 p2_fl_ov_min:   .float 0.44
