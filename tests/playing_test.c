@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..11 = the check that failed. */
+ * Exit 0 = pass, 1..12 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -110,7 +110,17 @@ static long flute_octave(int vel) {
     for (int i = 0; i < 2 * (N - 46); i += 2) { long s = a[i] + a[i + 92]; even += s * s; all += a[i] * (long)a[i]; }
     return even * 1000 / (all / 1000 + 1);
 }
+/* Dry middle C on the piano: prompt energy in thousandths of what is left after 3.5 s. */
+static long ringing(void) {
+    unsigned char p[40], *q = preset_get(0);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p); dsp_note_on(0, 60, 115); dsp_render_block(a, N);
+    for (int i = 0; i < 7; i++) dsp_render_block(b, N);
+    return energy(a, 4800) / (energy(b, N) + 1);
+}
 static int run(void) {
+    if (ringing() > 7000) return 12;                                                         /* the aftersound of a held piano note stays */
     static const unsigned char held_tex[] = {1, 5, 6, 8};
     for (int i = 0; i < 4; i++) if (swell(held_tex[i]) < 200) return 11;                       /* strings, brass, choir, flute swell */
     if (swell(0) > 105) return 11;                                                           /* a struck string cannot */
