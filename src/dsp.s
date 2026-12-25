@@ -705,8 +705,8 @@ p1_hp_pluck: .float 0.285, 0.18, 0.0095    /* harp: pluck point as a share of th
 p1_e4_0024: .long 0X3CC49BA6
 p1_e4_nullf: .long 0x3E99999A  /* finger-width floor of the pluck-point nulls */
 p1_rad_g:    .long 0x3C9EECC0  /* 2*pi*150/48000 */
-p1_e4_sbk:   .long 0x41555555
-p1_e4_reg:   .long 0x3F4CCCCD  /* piano hammer brightness at C4 */
+p1_e4_sbk:   .float 11.3  /* soundboard corner: 48000 / 4250 Hz */
+p1_e4_reg:   .float 1.0  /* piano hammer brightness at C4 */
 p1_e4_knock: .long 0x42340000  /* hammer/keybed knock level */
 p1_wd_f:     .float 640, 860, 1090, 1390, 1710, 2230, 2790, 3540          /* violin wood modes, Hz: peaks and dips alternate */
 p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
@@ -773,6 +773,7 @@ p2_mxt_det:        .float 0.0005, -0.0008, 0.0009, -0.0006, 0.13, 0.57, 0.31, 0.
 p2_mxt_pan:        .float 1.3, 0.7, 1.3, 0.7, 1.3     /* pipes alternate left and right: [i] left, [i+1] right */
 p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,4,6,8, 2,2,3,4    /* C2.., C3.., C4.., C5.., C6.. as harmonics of 8' */
 p2_org_hi:         .float 0.07, 0.008, 0.03, 0.66     /* H5 gain base, +per wave2, H(n+1)/H(n) per wave2, base */
+p1_e4_mid_k: .float 0.0625     /* gone 16 semitones away */
 p1_e4x_t0:   .float 0.0658, 2.40  /* strike point / 2, taper * PAMP scale */
 p1_e4x_t7:   .float 1.18  /* taper * PAMP scale of harp partials 9 and up */
 p1_e4_0095: .long 0X3DC28F5C
@@ -817,6 +818,7 @@ p1_br_a_max: .long 0X3F628F5C
 p1_br_aa_slope: .long 0XC1C80000
 p1_br_b0_k: .long 0X3E75C28F
 p1_br_lowk: .float 0.0354       /* 0.85 at C2, 0 at C4 */
+p1_br_tpt_gs:  .float 0.4
 p1_br_det_cap: .long 0X3B9374BC
 p1_br_ln2: .long 0X3F317218
 p1_br_det_ras: .long 0X3F81EB85
@@ -1031,6 +1033,7 @@ p1_e4_n_vec:     .long 0x3F800000,0x40000000,0x40400000,0x40800000,0x40A00000,0x
 p1_e4_nm1_vec:   .long 0x00000000,0x3F800000,0x40000000,0x40400000,0x40800000,0x40A00000,0x40C00000,0x40E00000 /* 0..7 */
 p1_e4_st_split:  .long 0x3D23D70A,0x3DCCCCCD,0x3E6147AE,0x3EAE147B,0x3EE147AE,0x3F051EB8,0x3F147AE1,0x3F1EB852 /* 0.04..0.62 */
 p1_e4_piano_w:   .float 1.0, 0.95, 0.88, 0.80, 0.74, 0.66, 0.46, 0.46 /* strike beta~1/7.6 + upper sheen */
+p1_e4_mid:       .float -.27, -.27, .6, .58, .4, .1, -.6, -.35     /* what the soundboard takes from partials 1-8 at middle C, level made up */
 p1_e4_harp_w:    .float 1.0, 0.75, 0.58, 0.48, 0.41, 0.36, 0.32, 0.28 /* ~n^-0.6 gut-string pluck taper */
 /* [w0, wa, wb, da, db, d_base, d_det, loss_mul] (EXACT zero-mean pitch!) */
 p1_e4_uni_t0:    .long 0x3F19999A,0x3E6147AE,0x3E3851EC,0xBEE66666,0x3F0CCCCD,0x3A03126F,0x3E0F5C29,0x3F800000
@@ -1142,7 +1145,7 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
 .equ BRI_SK, 68
 .equ BRI_SIZE, 72
 p1_br_horn:      .float 551.6, 0.5196, 0, 1.04544, 4500, 0.41, 0, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145
-p1_br_tpt:       .float 1450, .42, 0, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 60, .0145
+p1_br_tpt:       .float 1450, .42, 0, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 58, .0145
 /* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
 p1_br_near:      .float 0.89
 p1_br_far:       .float 0.15
@@ -3986,7 +3989,7 @@ dsp_rosen_dyn8_v:
     vbroadcastss ymm0, [r14 + E4S_DIR] ; vaddps ymm2, ymm2, ymm0 ; vdivps ymm1, ymm1, ymm2
     ret
 
-/* Soundboard radiation falls off above ~3.6 kHz: ymm8 *= (1 + (f1 / 3.6k)^4) / (1 + (f / 3.6k)^4).
+/* Soundboard radiation falls off above ~4.2 kHz: ymm8 *= (1 + (f1 / 4.2k)^4) / (1 + (f / 4.2k)^4).
  * Input: ymm0 = partial frequencies in cycles/sample; Clobbers: ymm0, ymm1 */
 .Lp1_e4_sb:
     vbroadcastss ymm1, [rip + p1_e4_sbk] ; vmulps ymm0, ymm0, ymm1
@@ -4162,7 +4165,7 @@ dsp_phys1_note_on:
     cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Lp1no_e4reg
     vsqrtss xmm1, xmm0, xmm0 ; vmulss xmm1, xmm1, xmm0 ; vmulss xmm1, xmm1, xmm0
     vmulss  xmm10, xmm1, [rip + p1_e4_reg]   /* ^2.5: flat wound-string spectra, near-pure treble */
-    vmovss  xmm1, [rbx + PO_CUTOFF_HZ] ; vmulss xmm1, xmm1, [rip + p1_e4_felt] ; vsqrtss xmm1, xmm1, xmm1
+    vmovss  xmm1, [rbx + PO_CUTOFF_HZ] ; vmulss xmm1, xmm1, [rip + p1_e4_felt] ; vsqrtss xmm1, xmm1, xmm1 ; vsqrtss xmm1, xmm1, xmm1
     vmaxss  xmm1, xmm1, [rbp - 96] ; vminss xmm1, xmm1, [rbp + 96]
     vmulss  xmm10, xmm10, xmm1               /* cutoff sets the hammer felt: low = muted, high = hard */
 .Lp1no_e4reg:
@@ -4194,6 +4197,9 @@ dsp_phys1_note_on:
     vmulps  ymm0, ymm0, [rip + p1_e4_nm1_vec] ; vmulps ymm0, ymm0, ymm0
     vaddps  ymm0, ymm0, [rip + v_one] ; vsqrtps ymm1, ymm0 ; vmulps ymm0, ymm0, ymm1
     vmovaps ymm1, [rip + p1_e4_piano_w] ; vdivps ymm0, ymm1, ymm0
+    lea     ecx, [r13 - 60] ; vcvtsi2ss xmm1, xmm1, ecx ; vandps xmm1, xmm1, [rip + v_abs_mask]
+    vmovss  xmm2, [rbp - 128] ; vfnmadd231ss xmm2, xmm1, [rip + p1_e4_mid_k] ; vmaxss xmm2, xmm2, [rbp - 124]
+    vbroadcastss ymm1, xmm2 ; vmovaps ymm2, [rip + v_one] ; vfnmadd132ps ymm1, ymm2, [rip + p1_e4_mid] ; vmulps ymm0, ymm0, ymm1
     lea     ecx, [r13 - 35] ; vcvtsi2ss xmm1, xmm1, ecx
     vmovss  xmm2, [rbp + 124] ; vfmadd231ss xmm2, xmm1, [rip + p1_e4_0016]
     vmaxss  xmm2, xmm2, [rbp + 124] ; vminss xmm2, xmm2, [rbp - 128]
@@ -5182,6 +5188,8 @@ dsp_phys1_osc_subblock:
     vmovss  [r14 + BRS_ESTP], xmm1
     vmovss  xmm0, [rbx + PO_OSC2_G] ; vmulss xmm1, xmm0, [rbp + 84]
     vmaxss  xmm1, xmm1, [rip + p1_br_gs_lo] ; vminss xmm1, xmm1, [rip + p1_br_gs_hi]
+    cmp     DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lbr_gs ; vmulss xmm1, xmm1, [rip + p1_br_tpt_gs]   /* a trumpet is one player: its unison beats less */
+.Lbr_gs:
     vmovss  [r14 + BRS_GSIDE], xmm1
     vmulss  xmm2, xmm1, xmm1 ; vmovss xmm3, [rbp - 128] ; vfmadd231ss xmm3, xmm2, [rip + p1_br_side_p2]
     vsqrtss xmm3, xmm3, xmm3
