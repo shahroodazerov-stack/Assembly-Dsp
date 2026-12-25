@@ -21,6 +21,7 @@
 .equ KC_SHIFT_L,    50
 .equ KC_SHIFT_R,    62
 .equ KC_RECORD,     54             /* C */
+.equ KC_IDEA,       31             /* I */
 .equ KC_F2,         68
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
@@ -143,6 +144,7 @@ perf_ui:        .space UI_SIZE         /* stand-in UI state for offline renders 
 perf_trk:       .space MF_TRACKS * TK_SIZE
 .balign 4
 perf_up_ms:     .space 4               /* X time of the last key release */
+.globl perf_pedal, perf_engine
 perf_pedal:     .space 4               /* PD_* bits currently down */
 perf_engine:    .space 4               /* preset loaded in the engine + 1 */
 .globl perf_drums
@@ -156,7 +158,7 @@ perf_swell:     .space 4               /* mod wheel, key pressure: 0..127 */
 perf_midi_d1:   .space 4               /* first data byte + 1, 0 = none */
 perf_rec_on:    .space 4               /* user wants to record */
 perf_rec_fd1:   .space 4
-perf_msg:       .space 4               /* note until the next key or click: 1 slot saved, 2 take saved, 3 take failed */
+perf_msg:       .space 4               /* note until the next key or click: 1 slot saved, 2 take saved, 3 take failed, 4 phrase saved, 5 no phrase */
 perf_take:      .space 4               /* number of the last take */
 .balign 8
 .globl perf_prog
@@ -205,13 +207,14 @@ perf_init:
 perf_press:
     lea eax, [rdi - PF_DRUMS] ; cmp eax, 128 ; jb .Lpp_dr                  /* MIDI channel 10 */
     cmp DWORD PTR [rip + perf_drums], 0 ; je .Lpp_nt ; cmp edi, PF_MIDI ; jae .Lpp_dr ; sub esi, 24   /* C4 of the computer keys = kick */
-.Lpp_dr: mov edi, esi ; mov esi, edx ; call drum_hit ; or DWORD PTR [r12 + UI_PLAYING], 2 ; mov eax, 1 ; ret
+.Lpp_dr: call log_first ; call log_drum ; mov edi, esi ; mov esi, edx ; call drum_hit ; or DWORD PTR [r12 + UI_PLAYING], 2 ; mov eax, 1 ; ret
 .Lpp_nt:
     push rbx ; push r13 ; push r14 ; push r15 ; sub rsp, 24
     mov r13d, edi ; mov r14d, esi ; mov r15d, edx
-    call perf_release
+    call log_first ; call perf_release
     mov edi, r13d ; mov esi, r14d ; mov edx, r15d ; call lay_press ; test eax, eax ; jnz .Lpp_n
     mov ebx, [r12 + UI_CUR_PRESET] ; lea eax, [rbx + 1] ; cmp eax, [rip + perf_engine] ; je .Lpp_go
+    mov edi, 0xB0 ; mov esi, 123 ; xor edx, edx ; call log_note
     mov edi, ebx ; call preset_get ; mov rdi, rax ; call dsp_init
     lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
     mov edi, ebx ; call perf_reset
@@ -225,7 +228,7 @@ perf_press:
     cmp BYTE PTR [rcx + 128 + rdi], 0 ; je .Lpp_on      /* re-strike of a pedalled pitch: damp it first */
     mov BYTE PTR [rcx + 128 + rdi], 0 ; call dsp_note_off
 .Lpp_on:
-    movzx esi, BYTE PTR [rsp + r13] ; mov edx, r15d ; call dsp_note_on
+    movzx esi, BYTE PTR [rsp + r13] ; mov edx, r15d ; mov edi, 0x90 ; call log_note ; call dsp_note_on
     inc r13d ; cmp r13d, ebx ; jb .Lpp_l
 
 .Lpp_n:
@@ -245,7 +248,7 @@ perf_release:
     movzx edi, al ; movzx esi, ah ; mov rcx, rsp ; call .Lexpand ; mov ebx, eax ; xor r13d, r13d
 .Lpl_l:
     movzx edi, BYTE PTR [rsp + r13] ; lea rcx, [rip + perf_cnt]
-    dec BYTE PTR [rcx + rdi] ; jnz .Lpl_n
+    dec BYTE PTR [rcx + rdi] ; jnz .Lpl_n ; mov esi, edi ; mov edi, 0x80 ; xor edx, edx ; call log_note ; mov edi, esi
     cmp DWORD PTR [rip + perf_pedal], 0 ; je .Lpl_off
     mov BYTE PTR [rcx + 128 + rdi], 1 ; jmp .Lpl_n
 .Lpl_off: call .Lnote_off
@@ -260,8 +263,10 @@ perf_release:
 .globl perf_pedal_set
 perf_pedal_set:
     call lay_pedal
-    mov eax, [rip + perf_pedal] ; or eax, edi ; test esi, esi ; jnz .Lpd_s ; xor eax, edi
-.Lpd_s: mov [rip + perf_pedal], eax ; test eax, eax ; jnz .Lpl_0
+    mov eax, [rip + perf_pedal] ; mov ecx, eax ; or eax, edi ; test esi, esi ; jnz .Lpd_s ; xor eax, edi
+.Lpd_s: mov [rip + perf_pedal], eax ; test eax, eax ; setnz al ; test ecx, ecx ; setnz cl ; cmp al, cl ; je 1f
+    movzx edx, al ; neg edx ; and edx, 127 ; mov esi, 64 ; mov edi, 0xB0 ; call log_note
+1:  mov eax, [rip + perf_pedal] ; test eax, eax ; jnz .Lpl_0
     push rbx ; xor ebx, ebx
 .Lpd_l:
     lea rcx, [rip + perf_sus] ; cmp BYTE PTR [rcx + rbx], 0 ; je .Lpd_n
@@ -290,7 +295,7 @@ perf_key_down:
 .Lkd_ui: mov eax, -1 ; ret
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
-    cmp esi, KC_RECORD ; je perf_rec_toggle
+    cmp esi, KC_RECORD ; je perf_rec_toggle ; cmp esi, KC_IDEA ; je perf_idea
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
 .Lkd_ped: mov edi, PD_SHIFT ; mov esi, 1 ; call perf_pedal_set
@@ -387,16 +392,19 @@ perf_midi_msg:
     cmp edx, 0x90 ; jne .Lmb_cc ; test eax, eax ; jz perf_release
     mov esi, ecx ; mov edx, eax ; jmp perf_press
 .Lmb_cc:
-    cmp edx, 0xE0 ; jne .Lmb_ct ; shl eax, 7 ; lea edi, [rax + rcx] ; jmp dsp_set_bend   /* pitch bend */
+    cmp edx, 0xE0 ; jne .Lmb_ct
+    mov esi, eax ; shl esi, 8 ; or esi, ecx ; shl esi, 8 ; or esi, 0xE0 ; xor edi, edi ; push rax ; call log_ctrl ; pop rax ; shl eax, 7 ; lea edi, [rax + rcx] ; jmp dsp_set_bend   /* pitch bend */
 .Lmb_ct:
     cmp edx, 0xA0 ; je .Lmb_at ; cmp edx, 0xB0 ; jne .Lmb_r
     cmp ecx, 64 ; jne .Lmb_c1 ; xor edi, edi ; bts edi, r8d ; xor esi, esi ; cmp eax, 64 ; setae sil ; jmp perf_pedal_set
 .Lmb_c1:
     cmp ecx, 1 ; jne .Lmb_c2                            /* mod wheel -> Motion macro 0..+100 */
+    mov esi, eax ; shl esi, 16 ; or esi, 0x01B0 ; mov edi, 1 ; push rax ; call log_ctrl ; pop rax
     mov [rip + perf_swell], al ; call .Lswell
     imul eax, eax, 100 ; xor edx, edx ; mov ecx, 127 ; div ecx
     mov [r12 + UI_MACROS + 4], al ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1 ; ret
-.Lmb_at: mov [rip + perf_swell + 1], al                 /* key pressure, channel or per key */
+.Lmb_at: mov esi, eax ; shl esi, 8 ; or esi, 0xD0 ; mov edi, 2 ; push rax ; call log_ctrl ; pop rax
+    mov [rip + perf_swell + 1], al                 /* key pressure, channel or per key */
 .Lswell:                                                /* the stronger of wheel and pressure; keeps eax */
     movzx edi, BYTE PTR [rip + perf_swell] ; movzx ecx, BYTE PTR [rip + perf_swell + 1]
     cmp edi, ecx ; cmovb edi, ecx ; jmp dsp_set_swell
@@ -421,15 +429,15 @@ perf_rec_sync:
     test edi, edi ; jnz .Lrs_r
     push rbx ; sub rsp, 48 ; xor ebx, ebx
 .Lrs_l:
-    inc ebx ; cmp ebx, 999 ; ja .Lrs_f
+    inc ebx ; cmp ebx, 999 ; ja .Lrs_f ; call log_take_free ; test eax, eax ; jz .Lrs_l
     mov [rsp], rbx ; lea rdi, [rsp + 8] ; lea rsi, [rip + .Lfmt_take] ; mov rdx, rsp ; call io_fmt
     lea rdi, [rsp + 8] ; mov esi, O_TAKE ; mov edx, 420 ; mov eax, NR_open ; syscall
     cmp eax, -17 ; je .Lrs_l ; test eax, eax ; js .Lrs_f
-    mov [rip + perf_take], ebx ; call .Lwav_begin ; jns .Lrs_d
+    mov [rip + perf_take], ebx ; call .Lwav_begin ; js .Lrs_f ; call log_start ; mov DWORD PTR [rip + log_take], 1 ; jmp .Lrs_d
 .Lrs_f: mov DWORD PTR [rip + perf_rec_on], 0 ; mov DWORD PTR [rip + perf_msg], 3
 .Lrs_d: add rsp, 48 ; pop rbx
 .Lrs_r: ret
-.Lrs_cl: test edi, edi ; jz .Lrs_r ; mov DWORD PTR [rip + perf_rec_fd1], 0 ; mov DWORD PTR [rip + perf_msg], 2 ; dec edi ; jmp io_close
+.Lrs_cl: test edi, edi ; jz .Lrs_r ; mov DWORD PTR [rip + perf_rec_fd1], 0 ; mov DWORD PTR [rip + perf_msg], 2 ; dec edi ; call io_close ; jmp log_take_save
 
 /* .Lwav_begin(eax = new file) -> SF set on write error */
 .Lwav_begin:
@@ -443,6 +451,7 @@ perf_rec_sync:
  * block, so a take stays playable even if the program is killed. */
 .globl perf_rec_write
 perf_rec_write:
+    call log_time
     mov ecx, [rip + perf_rec_fd1] ; test ecx, ecx ; jz .Lrs_r
     push rbx ; push r13 ; lea ebx, [rcx - 1] ; lea r13d, [rsi*4]
     mov rsi, rdi ; mov edx, r13d ; mov edi, ebx ; call io_write_all ; test rax, rax ; js .Lrw_f
@@ -651,7 +660,7 @@ perf_rec_write:
 perf_render_midi:
     push rbp ; push rbx ; push r12 ; push r13 ; push r14 ; push r15 ; sub rsp, SG_SIZE ; mov rbp, rsp
     mov r10, rdi ; mov r11d, ecx ; mov rdi, rbp ; xor eax, eax ; mov ecx, SG_SIZE / 8 ; rep stosq ; mov rdi, r10
-    and DWORD PTR [rip + perf_second], 0                                    /* the parts are the whole band */
+    and DWORD PTR [rip + log_take], 0 ; and DWORD PTR [rip + perf_second], 0                                    /* the parts are the whole band */
     lea r12, [rip + perf_ui] ; and r11d, 3 ; mov [r12 + UI_VOICING], r11d ; mov rax, [r8] ; mov [rbp + SG_MACROS], rax
     mov [rbp + SG_OUT], rsi ; mov [rbp + SG_CUE], edx ; mov [rbp + SG_PARTS], r9
     mov DWORD PTR [rbp + SG_MASK], 0xFDFF                                  /* channel 10 is a drum map: only an ensemble plays it */

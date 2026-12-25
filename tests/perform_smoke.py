@@ -63,6 +63,28 @@ def level(x, note):
     return 16 * math.hypot(re, im) / n
 
 
+def events(name):
+    """MIDI file -> [(seconds, status, data...)], track name"""
+    b = open(os.path.join(tmp, name), "rb").read()
+    assert b[:14] == b"MThd\0\0\0\6\0\0\0\1\3\xc0" and int.from_bytes(b[18:22], "big") == len(b) - 22, b[:22]
+    i, t, out, label = 22, 0, [], ""
+    while i < len(b):
+        d = 0
+        while True:
+            d = d << 7 | b[i] & 127; i += 1
+            if b[i - 1] < 128:
+                break
+        t += d / 1920
+        if b[i] == 0xFF:
+            if b[i + 1] == 3:
+                label = b[i + 3:i + 3 + b[i + 2]].decode()
+            out.append((t, 0xFF, b[i + 1])); i += 3 + b[i + 2]
+        else:
+            n = 2 if b[i] >> 4 in (12, 13) else 3
+            out.append((t, *b[i:i + n])); i += n
+    return out, label
+
+
 def launch():
     global wid
     app = subprocess.Popen([BIN, "--ui"], env=env, cwd=tmp)
@@ -144,12 +166,20 @@ try:
     b = level(tail(0.3), 60)
     check("unplugging MIDI leaves no stuck note", b < a / 4, f"{a:.0f} -> {b:.0f}")
 
-    xdo("key", "c"); time.sleep(0.3); xdo("key", "a"); time.sleep(1); xdo("key", "c"); time.sleep(0.5)
+    xdo("key", "c"); time.sleep(0.3); xdo("keydown", "a"); time.sleep(0.5); xdo("keyup", "a"); time.sleep(0.5); xdo("key", "c"); time.sleep(0.5)
     take = os.path.join(tmp, "celluloid86-take-001.wav")
     d = open(take, "rb").read() if os.path.exists(take) else b"\0" * 48
     n = int.from_bytes(d[40:44], "little")
     check("take is a valid WAV", d[:4] == b"RIFF" and n == len(d) - 44 and n > 192000 * 0.8
           and int.from_bytes(d[4:8], "little") == n + 36 and any(d[44:]), f"{n} bytes")
+
+    ev, label = events("celluloid86-take-001.mid")
+    play = [e for e in ev if e[1] in (0x90, 0x80)]
+    w = array.array("h", d[44:])[::2]
+    power = lambda t: sum(v * v for v in w[max(0, int(t * 48000)):int((t + .03) * 48000)])
+    at = play[0][0] if play else 0
+    check("a take has a MIDI file in step with it", [e[1:3] for e in play] == [(0x90, 60), (0x80, 60)] and power(at + .1) > 9 * power(at - .03) > power(at)
+          and abs(ev[-1][0] - n / 192000) < 0.001 and ev[-1][1:] == (0xFF, 0x2F) and label == "Celluloid 86 cue 0001", f"{play} {power(at - .03)} {power(at)} {power(at + .1)} {label}")
 
     xdo("key", "v"); xdo("key", "shift+F3"); time.sleep(0.3)
     saved = title()[0]
@@ -199,6 +229,21 @@ try:
     send(0xE0, 0, 64, 0x80, 50, 0); time.sleep(3)
     xdo("key", "F3"); xdo("key", "space"); time.sleep(3); a = rms(tail(0.3)); xdo("key", "space"); time.sleep(3.2); b = rms(tail(0.2))
     check("Play plays both and stops both", a > 2 * single[1] and b < a / 4, f"{a:.0f} {b:.0f}")
+    # Nothing was recording: the last phrase is still there, second sound, kit, pedal and bend included.
+    time.sleep(11); xdo("key", "F2"); time.sleep(0.3); size = os.path.getsize(pcm)
+    send(0xB0, 64, 127, 0x90, 50, 100, 72, 90); time.sleep(0.5); send(0x99, 38, 100, 0xE0, 0, 96); time.sleep(0.5)
+    send(0x80, 50, 0, 72, 0, 0xB0, 64, 0, 0xE0, 0, 64); time.sleep(1); xdo("key", "i"); time.sleep(0.4)
+    ev, _ = events("celluloid86-idea-001.mid")
+    seen = [e[1:] for e in ev if e[1] != 0xFF]
+    want = [(0xC0, 0), (0xC1, 48), (0x90, 72, 90), (0x91, 50, 100), (0x99, 38, 100), (0x89, 38, 0), (0xE0, 0, 96), (0x80, 72, 0), (0x81, 50, 0), (0xB0, 64, 0), (0xB1, 64, 0)]
+    hit = {e[1:3]: e[0] for e in ev}
+    check("the last phrase is saved without recording", all(e in seen for e in want) and sum(e[0] >> 4 == 9 for e in seen) == 3
+          and seen.index((0xB0, 64, 127)) < seen.index((0x90, 72, 90)), seen)
+    check("its timing is what was played", hit[(0x90, 72)] < 0.02 and 0.4 < hit[(0x99, 38)] < 0.65 and 0.9 < hit[(0x80, 72)] < 1.25 and 0.05 < hit[(0x89, 38)] - hit[(0x99, 38)] < 0.07, hit)
+    p = os.path.join(tmp, "again.wav")
+    r = subprocess.run([BIN, "--render", p, "--midi", os.path.join(tmp, "celluloid86-idea-001.mid"), "--preset", "0", "--parts", "auto"], capture_output=True, text=True)
+    check("and plays back with the same sounds", r.returncode == 0 and "Channel 1: 0000" in r.stdout and "Channel 2: 0001" in r.stdout and "drum" in r.stdout, r.stdout)
+    xdo("key", "F3"); time.sleep(0.2)
     # Export with the pedal down: exactly the two cues, the strings at their trimmed level (peaks above 27,000 are bent).
     send(0xB0, 64, 127); xdo("key", "p"); out = os.path.join(tmp, "celluloid86-0000.wav")
     pcm16 = lambda p: array.array("h", open(p, "rb").read()[44:])
