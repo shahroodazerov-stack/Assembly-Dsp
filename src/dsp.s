@@ -594,7 +594,7 @@ fc_steal_r1: .long 0X3F7C7812
 fc_mac_s96: .long 0X3DC2E49A
 fc_mac_s8: .long 0X3C07F74D
 fc_bend_oct: .float 2.034505e-5  /* 1 / (6 * 8192) */
-fc_head: .float 0.67, 0.9  /* held sounds, sounds that die away: those pile up less */
+fc_head: .float 0.64, 0.86  /* held sounds, sounds that die away: those pile up less */
 .equ HEAD_DECAY, 0x309D    /* piano, mallets, bells, sub bass, harp, pulse, bass */
 fc_poly_a96: .long 0X3E1D33E5
 fc_n10: .long 0XC1200000
