@@ -1738,6 +1738,10 @@ CUE_VOICES = {
     (13, 1): dict(attack=(3, 4), decay=(110, 126), mix=(220, 240), sustain=(0, 0), chorus=(0, 20)),  # pizzicato
     # Glass / FM bells
     (4, 2): dict(decay=(140, 176)),  # worn music box
+    (3, 2): dict(decay=(176, 200), reverb=(100, 130)),  # tiny, in an afternoon room
+    (13, 2): dict(decay=(128, 150), reverb=(70, 110)),  # giggles
+    (1, 2): dict(cutoff=(118, 128)), (9, 2): dict(cutoff=(112, 122)),  # struck slowly; clues in the dark
+    (8, 2): dict(chorus=(100, 140)), (12, 2): dict(chorus=(130, 170)),  # champagne; light through water
     (11, 2): dict(drive=(130, 170), decay=(110, 150), reverb=(190, 215)),
     (3, 3): dict(decay=(140, 176)),  # music box
     (4, 3): dict(cutoff=(186, 200)),  # car radio: the dullest bells, but still struck metal
@@ -1785,8 +1789,15 @@ CUE_VOICES = {
     (12, 7): dict(cutoff=(100, 126), attack=(16, 24)),  # feathers: soft finger pads
     (13, 7): dict(decay=(144, 168)),  # quick runs, damped
     # Flute
-    (2, 8): dict(lfo_depth=(10, 40)), (14, 8): dict(lfo_depth=(10, 40)),  # straight tone
-    (11, 8): dict(drive=(120, 170)),  # overblown
+    # Flute: resonance and breath (noise) push it towards overblowing, a low cutoff makes it hollow
+    (2, 8): dict(lfo_depth=(10, 40), cutoff=(118, 130)), (14, 8): dict(lfo_depth=(10, 40), cutoff=(138, 152)),  # straight tone
+    (11, 8): dict(drive=(120, 170), reso=(132, 148), noise=(160, 190)),  # overblown shriek
+    (9, 8): dict(cutoff=(136, 150), noise=(150, 180)),  # smoky
+    (0, 8): dict(noise=(90, 110)), (1, 8): dict(cutoff=(128, 142), noise=(150, 180)),  # breathy; into cold air
+    (10, 8): dict(noise=(110, 130)), (4, 8): dict(noise=(100, 120)),
+    (7, 8): dict(noise=(150, 180), reso=(90, 120), sub=(0, 0)),  # thin
+    (3, 8): dict(cutoff=(146, 160)),  # airy, caring
+    (13, 8): dict(reso=(80, 110)), (15, 8): dict(reso=(90, 120)), (6, 8): dict(reso=(90, 120)),  # perky, soaring, bold
     # Organ (mix = upperwork, sub = 16' stop, lfo_shape 3 = tremulant): only large organs draw the 16'
     **{(c, 9): dict(sub=(28, 60)) for c in (0, 1, 5, 6, 7, 9)},
     (2, 9): dict(sub=(0, 0), mix=(40, 80), reverb=(80, 130)), (10, 9): dict(sub=(0, 0), mix=(40, 80), reverb=(80, 130)),
@@ -1819,9 +1830,14 @@ CUE_VOICES = {
     (14, 11): _weather(2, (138, 148), reso=(60, 72), **_GUSTS),  # wind through high windows
     (12, 11): _weather(1, (136, 148), **_GUSTS),  # surf
     # Arp pulse (lfo_rate = step tempo)
-    (2, 12): dict(lfo_rate=(6, 20)), (10, 12): dict(lfo_rate=(6, 20)), (9, 12): dict(lfo_rate=(40, 60)),
+    (2, 12): dict(lfo_rate=(6, 20), cutoff=(134, 146)), (10, 12): dict(lfo_rate=(6, 20), wave1=(1, 1)),
+    (9, 12): dict(lfo_rate=(40, 60), cutoff=(124, 136), reso=(80, 110)),  # prowling
+    (1, 12): dict(cutoff=(120, 132)), (3, 12): dict(wave1=(6, 6), cutoff=(150, 166)), (8, 12): dict(wave1=(6, 6)),  # approaching; tender
+    (4, 12): dict(wave1=(3, 3), cutoff=(144, 158), reso=(100, 130)),  # between two radio stations
+    (15, 12): dict(reso=(100, 130)), (0, 12): dict(reso=(80, 104)),  # bright waves; rippling
     (14, 12): dict(lfo_rate=(60, 80)), (6, 12): dict(lfo_rate=(212, 228)),
-    (7, 12): dict(lfo_rate=(232, 250)), (11, 12): dict(lfo_rate=(240, 255)),
+    (7, 12): dict(lfo_rate=(232, 250)),
+    (11, 12): dict(lfo_rate=(240, 255), wave1=(3, 4), reso=(124, 148), noise=(110, 150)),  # slamming
     # Warm bass: walking lines are fingered, not held
     (5, 13): _PLUCKED_BASS, (9, 13): _PLUCKED_BASS, (13, 13): _PLUCKED_BASS,
     (7, 13): dict(decay=(88, 104), sustain=(0, 0)),  # ticking

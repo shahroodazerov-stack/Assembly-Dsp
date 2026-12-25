@@ -85,6 +85,7 @@ Rain, wind and surf cues drop their second oscillator and sub so mostly noise is
 left, and the arp tempo follows the phrase, from slow mourning to racing fury.
 Sub Pulse and Warm Bass draw on sine, triangle, square and saw oscillators, as analog
 monosynths do, and speak at once. Harp harmonics are nearly pure tones.
+Flutes differ in breath and overblowing, arps in wave and filter peak, small glass bells in how fast they fade.
 Drones carry saw, square or pulse overtones shaped by the filter; the softest feels stay nearly pure.
 Felt pianos differ by feel in hammer brightness, string tuning, damping and room.
 Scenes swing twice as far on these three textures, which have few audible controls.
