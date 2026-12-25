@@ -1698,7 +1698,7 @@ GUARDS = [
 _HUM = dict(cutoff=(108, 122))
 _SOLO = dict(detune=(0, 24), chorus=(0, 0))
 _PLUCKED_BASS = dict(attack=(6, 12), decay=(110, 140), sustain=(0, 0))  # fingered string dies away
-_TREMOLO = dict(lfo_shape=(3, 3), lfo_rate=(216, 233), lfo_depth=(80, 100))  # 8-12 Hz bow strokes
+_TREMOLO = dict(reso=(0, 12), lfo_shape=(3, 3), lfo_rate=(216, 233), lfo_depth=(80, 100))  # 8-12 Hz bow strokes
 def _weather(ftype, cutoff, **kw):
     """Weather has no pitch: drop the second oscillator and sub, keep the noise bed full."""
     return {**dict(ftype=(ftype, ftype), cutoff=cutoff, mix=(0, 16), sub=(0, 0), noise=(225, 255)), **kw}
@@ -1734,7 +1734,7 @@ CUE_VOICES = {
     (1, 1): _TREMOLO, (7, 1): _TREMOLO,
     (0, 1): dict(attack=(84, 104)), (12, 1): dict(attack=(100, 124)),
     (2, 1): _SOLO, (10, 1): _SOLO,
-    (4, 1): dict(cutoff=(165, 172)), (9, 1): dict(cutoff=(165, 176)),
+    (4, 1): dict(cutoff=(165, 172)), (9, 1): dict(cutoff=(165, 176), reso=(0, 12)),
     (13, 1): dict(attack=(3, 4), decay=(110, 126), mix=(220, 240), sustain=(0, 0), chorus=(0, 20)),  # pizzicato
     # Glass / FM bells
     (4, 2): dict(decay=(140, 176)),  # worn music box
