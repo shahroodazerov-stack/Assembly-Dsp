@@ -717,6 +717,7 @@ p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
 p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
+p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#6 */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
 p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
@@ -814,8 +815,9 @@ p1_str_beta_hi: .long 0X3E178D50
 p1_str_bd_lo: .long 0X3D851EB8
 p1_str_bd_hi: .long 0X3E28F5C3
 p1_str_cb_tap: .long 0X41180000
-p1_str_ros_hp0: .long 0X3D8E434C
-p1_str_ros_hpsp: .long 0X3DD3CB35
+p1_str_ros_hpa: .float 0.03         /* bow noise starts near 230 Hz: below that the bodies do not carry it */
+.Lp1_i32: .float 0.03125
+p1_str_ros_nz: .float 0.8          /* bow noise about 45 dB below the tone in every 2/3 octave, as measured on recorded violins, violas and cellos */
 p1_str_ros_lp0: .long 0X3E801D38
 p1_str_ros_lpsp: .long 0X3E6B98A3
 p1_str_ros_attk: .long 0X3D1BA5E3
@@ -1145,6 +1147,8 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
    the trumpet then moved toward a second, brighter player */
 .equ BRI_F0, 0
 .equ BRI_K0, 4
+.equ BRI_AMAX, 8                 /* steepest the wave gets at the steepness note, and less per semitone: keeps loud notes from turning harsh */
+.equ BRI_ACK, 24
 .equ BRI_M0, 12
 .equ BRI_LP, 32
 .equ BRI_HP, 36
@@ -1157,8 +1161,8 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
 .equ BRI_SN0, 64
 .equ BRI_SK, 68
 .equ BRI_SIZE, 72
-p1_br_horn:      .float 551.6, 0.5196, 0, 1.04544, 4500, 0.41, 0, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145
-p1_br_tpt:       .float 1450, .42, 0, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 58, .0145
+p1_br_horn:      .float 551.6, 0.5196, 0.84, 1.04544, 4500, 0.41, 0.002, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145
+p1_br_tpt:       .float 1450, .42, 1, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 58, .0145
 /* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
 p1_br_near:      .float 0.89
 p1_br_far:       .float 0.15
@@ -4877,7 +4881,7 @@ dsp_phys1_osc_subblock:
     /* t_reg = clamp((note - 30) / 37, 0, 1) */
     lea     ecx, [rax - 30] ; vcvtsi2ss xmm0, xmm0, ecx ; vmulss xmm0, xmm0, [rip + p1_inv37]
     vmaxss  xmm0, xmm0, xmm9 ; vminss xmm0, xmm0, xmm10 /* xmm0 = t_reg */
-    vmovss  xmm1, [rip + p1_str_ros_hp0] ; vfmadd231ss xmm1, xmm0, [rip + p1_str_ros_hpsp] ; vmovss [r14 + STS_ROS_HPA], xmm1
+    vmovss  xmm1, [rip + p1_str_ros_hpa] ; vmovss [r14 + STS_ROS_HPA], xmm1
     vmovss  xmm1, [rip + p1_str_ros_lp0] ; vfmadd231ss xmm1, xmm0, [rip + p1_str_ros_lpsp] ; vmovss [r14 + STS_ROS_LPA], xmm1
 
     /* w_spread = clamp(0.50 + 0.86*max(0, (note-44)/18), 0.50, 1.0) -> xmm11 */
@@ -4897,8 +4901,8 @@ dsp_phys1_osc_subblock:
     vmaxss  xmm1, xmm1, xmm9 ; vminss xmm1, xmm1, xmm10
     vmulss  xmm1, xmm1, [rbx + PO_SUB_G] ; vmovss [r14 + STS_SUB_EFF], xmm1
 
-    /* ros_hi_fade = clamp((104 - note)/20, 0.006, 1.0) -> xmm13 */
-    mov     ecx, 104 ; sub ecx, eax ; vcvtsi2ss xmm13, xmm13, ecx ; vmulss xmm13, xmm13, [rbp - 60]
+    /* ros_hi_fade = clamp((104 - note)/32, 0.006, 1.0) -> xmm13 */
+    mov     ecx, 104 ; sub ecx, eax ; vcvtsi2ss xmm13, xmm13, ecx ; vmulss xmm13, xmm13, [rip + .Lp1_i32]
     vmaxss  xmm13, xmm13, [rip + p1_str_ros_hifl] ; vminss xmm13, xmm13, xmm10
 
     /* Dynamic bow pressure dyn = clamp(0.68*vel + 0.32*env1, 0, 1) -> xmm14 */
@@ -4955,8 +4959,7 @@ dsp_phys1_osc_subblock:
     vmulss  xmm0, xmm0, [rip + p1_str_ros_attk] /* ros_att */
     vmovss  xmm1, [rbp - 116] ; vfmadd231ss xmm1, xmm4, [rbp - 72]
     vmovss  xmm2, [rbp - 112] ; vmovss xmm3, [rdx + P1C_ENV1] ; vfmadd231ss xmm2, xmm3, [rbp - 100]
-    vmulss  xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rip + p1_012]
-    vaddss  xmm1, xmm1, xmm1
+    vmulss  xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rip + p1_str_ros_nz]
     vaddss  xmm0, xmm0, xmm1 ; vmulss xmm0, xmm0, xmm13 ; vmovss [r14 + STS_ROS_G], xmm0
 
     vmovss  xmm1, [r15 + V_LFO_PH]
@@ -5216,7 +5219,8 @@ dsp_phys1_osc_subblock:
 .Lbr_hn:
     vsubss  xmm2, xmm2, [r8 + BRI_SN0] ; vmovss xmm3, [rbp - 128] ; vfnmadd231ss xmm3, xmm2, [r8 + BRI_SK]
     vmaxss  xmm3, xmm3, [rbp - 108] ; vminss xmm3, xmm3, [rbp - 128]
-    vminss  xmm1, xmm1, [rip + p1_br_a_max] ; vmulss xmm1, xmm1, xmm3 ; vmaxss xmm1, xmm1, [rbp - 12]
+    vmovss  xmm0, [r8 + BRI_AMAX] ; vfnmadd231ss xmm0, xmm2, [r8 + BRI_ACK] ; vminss xmm0, xmm0, [rip + p1_br_a_max]
+    vminss  xmm1, xmm1, xmm0 ; vmulss xmm1, xmm1, xmm3 ; vmaxss xmm1, xmm1, [rbp - 12]
     vmovss  xmm0, [r15 + V_STIFF_B] ; vmovss [r14 + BRS_ACUR], xmm0
     vmovss  [r15 + V_STIFF_B], xmm1
     vsubss  xmm2, xmm1, xmm0 ; vdivss xmm2, xmm2, xmm10 ; vmovss [r14 + BRS_ASTP], xmm2
@@ -5783,6 +5787,11 @@ dsp_phys1_post_body:
     cmp eax, 1 ; jne .Lpb_nlp
     movzx r10d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; sub r10d, 36 ; vcvtsi2ss xmm6, xmm6, r10d
     vmovss xmm7, [rip + p1_str_lpk] ; vfmadd213ss xmm6, xmm7, [rip + p1_str_lpb]
+    cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpb_nhi
+    mov r11d, 49 ; cmp r10d, r11d ; cmovg r10d, r11d ; sub r10d, 41 ; jle .Lpb_nhi   /* bowed above F5: recorded violins get darker again */
+    vcvtsi2ss xmm7, xmm7, r10d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lph]
+    vfmadd132ss xmm7, xmm8, [rip + p1_str_lph] ; vbroadcastss xmm7, xmm7 ; vmulps xmm4, xmm4, xmm7      /* as loud as before */
+.Lpb_nhi:
     vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8 ; vbroadcastss xmm8, xmm6
     cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lpb_nlp   /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
     vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm] ; vminss xmm6, xmm6, [rip + v_one] ; vbroadcastss xmm8, xmm6
