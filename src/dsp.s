@@ -757,6 +757,7 @@ p2_org_rk_f:       .float 0.15, 0, 1.2, 0.05, 0.81, 0, 0, 0
 p2_org_rk_c:       .float 0, 0, 0.1, 0.3, 0.1, 0, 0, 0
 p2_org_h_s:        .float 0.1, 0.55, 0.1, 0.5, 0.12
 p2_org_h_f:        .float 0.7, -0.43, 0.5, 0.1, -0.07
+p2_org_16:         .float 0.1, 40       /* PO_SUB_G at PR_SUB 0, 1 / its rise to a full 16' */
 p2_org_out:        .float 2.04, 1.5      /* output gain, extra for a big registration */
 /* Organ mixture: stop threshold, slope, gain per pipe, pipe harmonics H2 and H3 */
 p2_mxt_k:          .float 0.47, 2.5, 0.16, 0.40, 0.18
@@ -1097,6 +1098,9 @@ choir_vowels_5f:
     /* v5 closed-lip hum: 320 Hz and a faint nasal murmur near 1.4 kHz; fitted to recorded hums at C3, G3 and C4 */
     .long 0x3CAB92A6,0x3E99999A,0x3E8A3D71, 0x3D2E40F1,0x3E8F5C29,0x3B83126F, 0x3DC25C20,0x3EB33333,0x3D851EB8
     .long 0x3E20D97C,0x3DF5C28F,0xBCA3D70A, 0x3E6A927F,0x3DF5C28F,0x3B449BA6
+    /* v6 the same hum in chest voice: a stronger murmur at 1, 1.9, 2.6 and 3 kHz; fitted to men humming near C3 and G3 */
+    .long 0x3CAB92A6,0x3E99999A,0x3E8A3D71, 0x3D860A92,0x3E0F5C29,0x3DFBE76D, 0x3DFEADAF,0x3F19999A,0xBEB33333
+    .long 0x3E2EEC83,0x3E0F5C29,0xBEB33333, 0x3E490FDB,0x3E0F5C29,0xBEB33333
 
 /* --- 4-Byte Aligned Tables & Deduplicated Scalars --- */
 .balign 4
@@ -5556,6 +5560,14 @@ dsp_phys1_pre_filter:
     vmovaps xmm15, xmm10 ; vfmadd231ss xmm15, xmm0, xmm1 /* t1 */
     vmovss  [r14 + VC_VOW_T], xmm15
 
+    /* A hum holds one blend for the whole note: chest voice (v6) up to G3, head voice (v5) from C4 */
+    lea     rcx, [rip + choir_vowels_5f + 5*60] ; cmp r8, rcx ; jne .Lpf_nohum
+    lea     r9, [r8 + 60]
+    movzx   eax, BYTE PTR [r15 + V_NOTE] ; mov ecx, 60 ; sub ecx, eax
+    vcvtsi2ss xmm10, xmm10, ecx ; vmulss xmm10, xmm10, [rip + p1_020]
+    vxorps  xmm1, xmm1, xmm1 ; vmaxss xmm10, xmm10, xmm1 ; vminss xmm10, xmm10, [rip + v_one]
+    vmovaps xmm15, xmm10
+.Lpf_nohum:
     vmovss  xmm11, [r14 + VC_FSCALE]
     vmovss  xmm12, [r14 + VC_F1_FLR]
     vmovss  xmm13, [rbx + P1C_CH_EFF]
@@ -6848,6 +6860,8 @@ dsp_phys2_osc_subblock:
     vmovss xmm1, [rbp - 128] ; vfnmadd231ss xmm1, xmm0, [rbp - 28]
     vmaxss xmm1, xmm1, [rbp - 112] ; vminss xmm1, xmm1, [rbp - 128]
     vmovss xmm0, [rip + p2_tbl_org_base] ; vfmadd231ss xmm0, xmm8, [rip + p2_tbl_org_slope]
+    vmovss xmm2, [rbx + PO_SUB_G] ; vsubss xmm2, xmm2, [rip + p2_org_16] ; vmulss xmm2, xmm2, [rip + p2_org_16 + 4]   /* PR_SUB draws the 16' stop: 0 off, 21 up full */
+    vmaxss xmm2, xmm2, [rbp - 124] ; vminss xmm2, xmm2, [rbp - 128] ; vmulss xmm0, xmm0, xmm2
     vmulss xmm0, xmm0, xmm7 ; vmulss xmm0, xmm0, xmm1
     vmovss xmm2, [rsp + 64] ; call .Lp2_nyq45
     vmulss xmm0, xmm0, xmm2 ; vmovss [rsp + 96], xmm0 ; vmovss [rsp + 128], xmm0

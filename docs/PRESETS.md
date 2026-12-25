@@ -65,7 +65,7 @@ Every cue has two layers of language:
 | 6 | Choir Pad | Choir/Pad, Rosenberg differentiated glottal pulse (`OQ=0.62`), pre-SVF 3-formant (`+F1 − F2 + F3`) vowel morph, aspiration BP |
 | 7 | Plucked Harp | Pluck/Keys, triangle + warm 2nd/3rd harmonics with stiffness `B`, quick brightness decay, medium room |
 | 8 | Breathy Flute | Analog Poly, hollow/sine, 50 ms BP breath-jet chiff, delayed 5–6 Hz vibrato |
-| 9 | Cathedral Organ | Organ/Drone, 16' rank + balanced drawbar partials (Nyquist-muted), pipe drift, full sustain, FDN reverb |
+| 9 | Cathedral Organ | Organ/Drone, 16' rank (drawn by the sub level, 0 is off) + balanced drawbar partials (Nyquist-muted), pipe drift, full sustain, FDN reverb |
 | 10 | Supersaw | String Ensemble, stereo 7-saw supersaw (`2.25×` level norm, centered detune), wide chorus |
 | 11 | Noise Texture | Hybrid Texture, 3-pole pink noise filter, resonant BP/Notch/soft-HP (`Q` capped safe) |
 | 12 | Arp Pulse | Pluck/Keys, 25% pulse/square, chord-safe synced amp/filter gate + alternating +1 octave sine ping, tempo-synced delay |
