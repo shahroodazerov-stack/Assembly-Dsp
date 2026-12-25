@@ -227,16 +227,18 @@ with tempfile.TemporaryDirectory() as d:
     good = drop < -14 and h[4] < -22
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  pizzicato C4: {drop:.1f} dB after 0.5 s, partial 4 {h[4]:.1f} dB")
-    # The finger's snap: treble (seen in how sharply the samples bend) in the first 30 ms, soft and loud.
-    snap = []
-    for velocity in (30, 120):
-        pluck(3345, 60, velocity)
-        with wave.open(path) as w:
-            pcm = array("h", w.readframes(1440))[0::2]
-        snap.append(10 * math.log10(sum((a - 2 * b + c) ** 2 for a, b, c in zip(pcm, pcm[1:], pcm[2:])) / sum(v * v for v in pcm)))
-    good = min(snap) > -37
-    ok &= good
-    print(f"{'PASS' if good else 'FAIL'}  pizzicato C4 snap: {snap[0]:.1f} dB soft, {snap[1]:.1f} dB loud")
+    # The finger's snap: treble (seen in how sharply the samples bend) in the first 30 ms, softer and louder.
+    for name, preset, key, velocities, floor in (("pizzicato C4", 3345, 60, (30, 120), -37), ("pizzicato C3", 3345, 48, (30, 120), -31),
+                                             ("plucked bass C2", 3357, 36, (75, 100), -53)):
+        snap = []
+        for velocity in velocities:
+            pluck(preset, key, velocity)
+            with wave.open(path) as w:
+                pcm = array("h", w.readframes(1440))[0::2]
+            snap.append(10 * math.log10(sum((a - 2 * b + c) ** 2 for a, b, c in zip(pcm, pcm[1:], pcm[2:])) / sum(v * v for v in pcm)))
+        good = min(snap) > floor
+        ok &= good
+        print(f"{'PASS' if good else 'FAIL'}  {name} snap: {snap[0]:.1f} dB soft, {snap[1]:.1f} dB louder")
     # Recorded C3 pizzicati (two cellos, a viola) are brighter and ring longer than C4.
     drop, h = pluck(3345, 48)
     good = -20 < drop < -8 and h[4] > -27

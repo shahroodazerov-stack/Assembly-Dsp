@@ -731,7 +731,8 @@ p2_bs_th_f:   .float .0015625     /* plucked bass body thump: 75 Hz in phase ste
 p2_bs_th_g:   .float 3.2          /* that thump's level against the string's */
 p2_bs_th_dt:  .float 0.00204167    /* 98 Hz in phase steps: it fades above G2 */
 p2_bs_att:    .float 0.012        /* plucked bass shortest attack, s */
-p2_bs_dec:    .float 2.6         /* plucked bass's first decay rate against the cue's */
+p2_bs_nz:     .float 0.55, 0.15, 0.0011    /* plucked bass finger noise: level against the string's, low-pass coefficient, per sample: half gone after 19 ms */
+p2_bs_dec:    .float 2.6, 0.12, -.5  /* plucked bass's first decay rate against the cue's at C2, and its share more per semitone, from at least */
 p1_pz_g:      .float 4.74876
 p1_pz_sn:     .float -0.28        /* level of the snap; negative, in phase with what two poles leave of the treble */
 p1_pz_snt:    .float 0.0021     /* per sample: half gone after 10 ms */
@@ -2102,9 +2103,11 @@ dsp_fe_note_on:
     vmulss xmm1, xmm1, [rdi - 96]           /* organ: same small share of touch as its level */
 .Lno_vo_dn:
     cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; je .Lno_vo_fl
+    cmp DWORD PTR [rbx + PO_TEXTURE], 13 ; jne .Lno_vo_st ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lno_vo_fl ; jmp .Lno_vo_nfl
+.Lno_vo_st:
     cmp DWORD PTR [rbx + PO_TEXTURE], 1 ; jne .Lno_vo_nfl ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lno_vo_nfl
 .Lno_vo_fl:
-    vmulss xmm2, xmm1, [rdi - 116] ; vmaxss xmm1, xmm1, xmm2     /* flute, bowed strings: when soft, breath or bow sets the tone, not the filter */
+    vmulss xmm2, xmm1, [rdi - 116] ; vmaxss xmm1, xmm1, xmm2     /* flute, bowed strings, plucked bass: when soft, breath, bow or finger sets the tone, not the filter */
 .Lno_vo_nfl:
     vmovss [r15 + V_VEL_OCT], xmm1
 
@@ -2287,7 +2290,8 @@ dsp_fe_note_on:
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_dkp
     cmp DWORD PTR [rbx + PO_TEXTURE], 13 ; jne .Lno_dkpz
     vmovss xmm0, [rip + fe_u8_dec] ; vdivss xmm0, xmm0, [rsp + 16]   /* plucked bass: the hand damps every key alike */
-    vmovss xmm1, [rip + p2_bs_dec] ; jmp .Lno_dkm
+    lea eax, [r12 - 36] ; vcvtsi2ss xmm1, xmm1, eax ; vmulss xmm1, xmm1, [rip + p2_bs_dec + 4] ; vmaxss xmm1, xmm1, [rip + p2_bs_dec + 8]
+    vaddss xmm1, xmm1, [rdi - 128] ; vmulss xmm1, xmm1, [rip + p2_bs_dec] ; jmp .Lno_dkm
 .Lno_dkpz:
     cmp DWORD PTR [rbx + PO_TEXTURE], 1 ; jne .Lno_dkp
     vmovaps xmm4, xmm0                      /* pizzicato: the finger damps the string, short ones most */
@@ -5880,8 +5884,8 @@ dsp_phys1_post_body:
     vminss xmm6, xmm6, xmm8
     /* The finger lets the string go with a snap: treble past the fingertip, gone within a tenth of a second; none above G5 */
     vcvtsi2ss xmm9, xmm9, DWORD PTR [rdi + V_BIAS + V_AGE] ; vmulss xmm9, xmm9, [rip + p1_pz_snt] ; vfmadd213ss xmm9, xmm9, xmm8
-    mov r11d, 43 ; sub r11d, r10d ; vcvtsi2ss xmm10, xmm10, r11d ; vmulss xmm10, xmm10, [rip + p1_inv18] ; vminss xmm10, xmm10, xmm8
-    vxorps xmm11, xmm11, xmm11 ; vmaxss xmm10, xmm10, xmm11 ; vmulss xmm10, xmm10, [rip + p1_pz_sn] ; vdivss xmm9, xmm10, xmm9
+    mov r11d, 43 ; sub r11d, r10d ; vcvtsi2ss xmm10, xmm10, r11d ; vmulss xmm10, xmm10, [rip + p1_inv18]
+    vxorps xmm11, xmm11, xmm11 ; vmaxss xmm10, xmm10, xmm11 ; vmaxss xmm11, xmm10, xmm8 ; vmulss xmm10, xmm10, xmm11 ; vminss xmm10, xmm10, [rip + fe_3] ; vmulss xmm10, xmm10, [rip + p1_pz_sn] ; vdivss xmm9, xmm10, xmm9
     vmovss xmm11, [rip + fc_1_8] ; vsubss xmm11, xmm11, [rdi + V_BIAS + V_VEL] ; vmulss xmm9, xmm9, xmm11 ; vbroadcastss xmm9, xmm9      /* a soft pluck snaps too */
     vmovq xmm10, QWORD PTR [rdi + VE4X_WD] ; vbroadcastss xmm11, [rip + p1_020]             /* its state sits in the wood modes, which a pluck does not use */
     vbroadcastss xmm8, xmm6 ; vbroadcastss xmm6, [rip + p1_pz_g] ; vmulps xmm4, xmm4, xmm6
@@ -7457,6 +7461,18 @@ dsp_phys2_osc_subblock:
     vfmadd231ps ymm0, ymm2, [rip + v_ramp07] ; vfmadd231ss xmm1, xmm2, [rip + fc_8_f] ; vmovss [r15 + V_NZ_S], xmm1
     call dsp_sin8 ; vfmadd231ps ymm14, ymm0, ymm4
     vbroadcastss ymm0, [rip + p2_bs_pkg] ; vmulps ymm14, ymm14, ymm0
+    /* The finger rubs the string as it lets go: noise that joins after the filter, so soft notes keep it */
+    call .Lwhite8 ; vmovups [rsp], ymm0
+    mov eax, [r15 + V_AGE] ; add eax, r13d ; vcvtsi2ss xmm4, xmm4, eax ; vmulss xmm4, xmm4, [rip + p2_bs_nz + 8] ; vfmadd213ss xmm4, xmm4, [rbp - 128]
+    vmovss xmm5, [rip + p2_bs_nz] ; vmulss xmm5, xmm5, [rbx + PO_OSC1_G] ; vdivss xmm5, xmm5, xmm4
+    vmovss xmm2, [r15 + V_NZ_S + 4] ; vmovss xmm3, [r15 + V_NZ_S + 8] ; vmovss xmm4, [rip + p2_bs_nz + 4]
+    mov rax, [rsp + 240] ; lea rax, [rax + r13*4] ; xor ecx, ecx
+.Lbs_fn:
+    vmovss xmm0, [rsp + rcx*4] ; vsubss xmm0, xmm0, xmm2 ; vfmadd231ss xmm2, xmm0, xmm4
+    vsubss xmm0, xmm2, xmm3 ; vfmadd231ss xmm3, xmm0, xmm4
+    vmulss xmm0, xmm3, xmm5 ; vmovss [rax + rcx*4], xmm0
+    inc ecx ; cmp ecx, 8 ; jb .Lbs_fn
+    vmovss [r15 + V_NZ_S + 4], xmm2 ; vmovss [r15 + V_NZ_S + 8], xmm3
 .Lbs_stg:
     vmovups [r14 + VR_PREL + r13*4], ymm14
     vmovups [r14 + VR_PRER + r13*4], ymm14 /* EXACT L==R mono! */
@@ -7860,7 +7876,8 @@ dsp_phys2_pre_filter:
 dsp_phys2_post_filter:
     test r9d, r9d ; jle .Lpo_noop
     mov eax, [rsi + 4]
-    cmp eax, 8 ; je .Lpo_add ; cmp eax, 11 ; jne .Lpo_eq
+    cmp eax, 8 ; je .Lpo_add ; cmp eax, 11 ; je .Lpo_add
+    cmp eax, 13 ; jne .Lpo_eq ; cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lpo_eq
 .Lpo_add:
     test r8, r8 ; jz .Lpo_eq
     xor r10d, r10d ; lea r11d, [r9*4]
