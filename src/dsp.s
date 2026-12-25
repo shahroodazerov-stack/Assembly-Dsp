@@ -867,7 +867,7 @@ p1_ch_rt_hi: .long 0X3FAE147B
 p1_ch_sub_hi: .long 0X3C8DB8BB
 p1_ch_sub_is: .long 0X42A81136
 p1_ch_n0025: .long 0XBCCCCCCD
-p1_ch_oo_g:  .float 0.5, 0.0417      /* level of a held 'oo', rise per semitone above G#4 */
+p1_ch_oo_u:  .float 0.015625
 p1_ch_dry_b: .long 0x3DEB851F  /* 0.115 unfiltered source mixed past the formants */
 p1_ch_037: .long 0X3EBD70A4
 p2_fc_hit_sa_r8: .long 0X3F7FDDE0
@@ -1182,6 +1182,9 @@ p1_str_ph_slot:  .long V_PH1, V_PH2, V_PH3, V_PH4, V_ARP_PH
 /* Choir category -> (va | vb<<4), 0=u 1=o 2=a 3=e 4=i: each note glides from va to vb.
    Matches the cue texts: hummed cues stay closed, 'ah' cues sing 'ah'. */
 p1_cat_vowel_ab: .byte 0x21,0x00,0x55,0x55,0x31,0x23,0x32,0x00,0x21,0x40,0x55,0x22,0x43,0x34,0x22,0x21
+/* gain of a held 'oo' in 1/64, A2 (and below) to G5; above that it opens to 'ah' */
+p1_ch_oo_g:  .byte 37, 41, 31, 45, 38, 45, 48, 51, 48, 43, 42, 43, 31, 33, 23, 27, 23, 23
+             .byte 25, 29, 29, 40, 46, 55, 52, 40, 27, 32, 34, 36, 41, 53, 52, 87, 101
 
 
 /* --- phys2 tables --- */
@@ -5664,11 +5667,11 @@ dsp_phys1_pre_filter:
     vmulss  xmm1, xmm0, [rip + p1_ch_dry_w]   /* closed lips let no unfiltered source past */
 .Lpf_open:
     vmovss  xmm2, [r14 + VC_REG_TRIM]
-    /* A held 'oo' puts its fundamental on F1: 6 dB down keeps it under an 'ah'; eased out from G#4 to where it opens */
+    /* A held 'oo' swells wherever a partial meets its narrow F1: the table evens the notes out, 1.5 dB below an 'ah' */
     lea     rcx, [rip + choir_vowels_5f] ; cmp r8, rcx ; jne .Lpf_nooo ; cmp r9, rcx ; jne .Lpf_nooo
-    movzx   eax, BYTE PTR [r15 + V_NOTE] ; sub eax, 68 ; xor ecx, ecx ; test eax, eax ; cmovs eax, ecx
-    vcvtsi2ss xmm3, xmm3, eax ; vmovss xmm4, [rip + p1_ch_oo_g] ; vfmadd231ss xmm4, xmm3, [rip + p1_ch_oo_g + 4]
-    vmulss  xmm2, xmm2, xmm4
+    movzx   eax, BYTE PTR [r15 + V_NOTE] ; sub eax, 45 ; xor ecx, ecx ; test eax, eax ; cmovs eax, ecx
+    lea     rcx, [rip + p1_ch_oo_g] ; movzx eax, BYTE PTR [rcx + rax]
+    vcvtsi2ss xmm3, xmm3, eax ; vmulss xmm3, xmm3, [rip + p1_ch_oo_u] ; vmulss xmm2, xmm2, xmm3
 .Lpf_nooo:
     vmovss  [rsp + 320], xmm1 ; vmovss [rsp + 324], xmm1
     vmovss  [rsp + 328], xmm2 ; vmovss [rsp + 332], xmm2
