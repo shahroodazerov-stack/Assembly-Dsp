@@ -1751,12 +1751,19 @@ CUE_VOICES = {
     (11, 3): dict(drive=(190, 230), mix=(235, 250)),
     # Sub pulse
     (6, 4): dict(wave1=(0, 0), noise=(75, 100), cutoff=(190, 210), decay=(84, 104), sustain=(0, 40)),  # war drum
-    (1, 4): dict(wave1=(0, 0)),  # just below hearing
-    (2, 4): dict(wave1=(0, 1), decay=(128, 164), sustain=(60, 90)),  # heartbeat
-    (3, 4): dict(wave1=(0, 1), decay=(118, 134), sustain=(60, 90)),
+    (0, 4): dict(attack=(80, 100)),  # breathing
+    (1, 4): dict(wave1=(0, 0), wave2=(5, 5), mix=(110, 150)),  # just below hearing: an octave under
+    (2, 4): dict(wave1=(0, 1), decay=(128, 164), sustain=(20, 50)),  # heartbeat
+    (3, 4): dict(wave1=(1, 1), wave2=(4, 4), decay=(118, 134), sustain=(60, 90)),  # warm
+    (4, 4): dict(wave1=(2, 2), wave2=(3, 3), noise=(70, 100), cutoff=(136, 150)),  # vinyl bassline
+    (5, 4): dict(attack=(50, 66), wave2=(4, 4)),  # rising
+    (7, 4): dict(wave1=(4, 4), decay=(70, 100), sustain=(0, 40)),  # quick, never resting
+    (8, 4): dict(wave2=(4, 4), mix=(110, 150), detune=(110, 140)),  # two hearts, slightly apart
+    (9, 4): dict(wave1=(7, 7), cutoff=(100, 124)),  # under floorboards
+    (12, 4): dict(attack=(60, 80), wave2=(6, 6), mix=(120, 160)),  # rocking
     (13, 4): dict(wave1=(3, 4), cutoff=(182, 200)), (15, 4): dict(wave1=(3, 3), cutoff=(180, 196)),  # bopping; huge
     (10, 4): dict(wave1=(0, 0)),  # a settling room: bare sine
-    (14, 4): dict(mix=(110, 140)),  # the earth: fuller octave
+    (14, 4): dict(mix=(110, 140), attack=(100, 116)),  # the earth: fuller octave
     (11, 4): dict(wave1=(3, 4), cutoff=(236, 255), reso=(80, 110), decay=(100, 116), sustain=(50, 80)),  # fists on a door
     # Brass: wave1 picks the instrument (2 horn, 3 trumpet), wave2 7 = muted; only cues that say so are
     (0, 5): dict(_HORN, detune=(18, 26)),  # a wide section
@@ -1770,7 +1777,7 @@ CUE_VOICES = {
     (4, 5): dict(_MUTED_TRUMPET, reverb=(205, 235)),  # marching, two streets away
     (9, 5): _MUTED_TRUMPET,  # sly, tongued
     (7, 5): dict(_TRUMPET, attack=(30, 34), decay=(76, 96), sustain=(140, 165)),  # clipped
-    (11, 5): dict(_TRUMPET, attack=(38, 46), drive=(90, 120), cutoff=(156, 172)),
+    (11, 5): dict(_TRUMPET, attack=(38, 46), drive=(70, 84), cutoff=(152, 162)),
     # Choir
     (1, 6): dict(cutoff=(172, 186), mix=(20, 40), reso=(112, 136)), (4, 6): dict(cutoff=(124, 142)),
     (2, 6): {**_HUM, **_SOLO}, (10, 6): {**_HUM, **_SOLO},
@@ -1839,7 +1846,7 @@ CUE_VOICES = {
     (7, 12): dict(lfo_rate=(232, 250)),
     (11, 12): dict(lfo_rate=(240, 255), wave1=(3, 4), reso=(124, 148), noise=(110, 150)),  # slamming
     # Warm bass: walking lines are fingered, not held
-    (5, 13): _PLUCKED_BASS, (9, 13): _PLUCKED_BASS, (13, 13): _PLUCKED_BASS,
+    (5, 13): _PLUCKED_BASS, (9, 13): _PLUCKED_BASS, (13, 13): dict(_PLUCKED_BASS, decay=(76, 140)),  # on tiptoe: some scenes damp the string sooner
     (7, 13): dict(decay=(88, 104), sustain=(0, 0)),  # ticking
     (11, 13): dict(drive=(170, 215)),
     # Drone: sine, triangle and hollow waves (0, 1, 6) are nearly pure tones; saw, square, pulse and the
