@@ -785,8 +785,8 @@ p1_rad_kt:   .long 0x3CA3D70A  /* deeper roll-off per semitone below C4 */
 p1_rad_kts:  .float 0.08        /* bowed: the lowest string of a cello hardly radiates its fundamental */
 p1_rad_mks:  .float 1.94        /* its makeup */
 p1_rad_mk:   .long 0x3D4CCCCD  /* makeup per semitone below C4 */
-p1_e4_after: .float 0.45, 0.85, 0.0917   /* aftersound decay against the preset's: up to C5, from F5 up, step per semitone */
-p1_e4_aft_r: .float 0.30    /* aftersound against prompt sound at C4 */
+p1_e4_after: .float 0.45, 0.85, 0.0917, .005   /* aftersound decay against the preset's: at C5, from F5 up, step per semitone between, and below C5 */
+p1_e4_aft_r: .float 0.42    /* aftersound against prompt sound at C4 */
 p1_e4_dir_k: .long 0xC0D00000  /* piano prompt sound: 2^(-6.5 t) = 0.22 s at C4 */
 p1_e4_dir_r: .long 0x3A44A5B7  /* its loss per 8 samples */
 p1_e4_loss1: .long 0x3B1D4952  /* string loss per 8 samples: 0.30/s per kHz ... */
@@ -1071,7 +1071,7 @@ p1_e4_piano_w:   .float 1.0, 0.95, 0.88, 0.80, 0.74, 0.66, 0.46, 0.46 /* strike 
 p1_e4_mid:       .float -.27, -.27, .6, .58, .4, .1, -.6, -.35     /* what the soundboard takes from partials 1-8 at middle C, level made up */
 p1_e4_harp_w:    .float 1.0, 0.75, 0.58, 0.48, 0.41, 0.36, 0.32, 0.28 /* ~n^-0.6 gut-string pluck taper */
 /* [w0, wa, wb, da, db, d_base, d_det, loss_mul] (EXACT zero-mean pitch!) */
-p1_e4_uni_t0:    .long 0x3F19999A,0x3E6147AE,0x3E3851EC,0xBEE66666,0x3F0CCCCD,0x3A03126F,0x3E0F5C29,0x3F800000
+p1_e4_uni_t0:    .long 0x3F19999A,0x3E6147AE,0x3E3851EC,0xBEE66666,0x3F0CCCCD,0x3A03126F,0x3E0F5C29,0x3F19999A
 p1_e4_uni_t7:    .long 0x3F2E147B,0x3E3851EC,0x3E0F5C29,0xBED70A3D,0x3F0A3D71,0x3966AFCD,0x3D99999A,0x40A00000
 /* Choir (tex 6) 8-wide F1..F4 stereo detune & Singer's Formant vectors */
 p1_ch_det14:     .long 0x3F79DB23,0x3F83126F, 0x3F85A1CB,0x3F74BC6A, 0x3F75C28F,0x3F851EB8, 0x3F845A1D,0x3F774BC7
@@ -2296,8 +2296,9 @@ dsp_fe_note_on:
     vmovss xmm1, [rsp + 28]
     cmp DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Lno_dkt
     vminss xmm1, xmm1, [rip + fc_1_5]       /* piano treble rings longer than plain key tracking gives */
-    lea eax, [r12 - 72] ; vcvtsi2ss xmm0, xmm0, eax ; vmulss xmm0, xmm0, [rip + p1_e4_after + 8]
+    lea eax, [r12 - 72] ; vcvtsi2ss xmm0, xmm0, eax ; vminss xmm4, xmm0, [rdi - 124] ; vmulss xmm0, xmm0, [rip + p1_e4_after + 8]
     vaddss xmm0, xmm0, [rip + p1_e4_after] ; vmaxss xmm0, xmm0, [rip + p1_e4_after] ; vminss xmm0, xmm0, [rip + p1_e4_after + 4]
+    vfmadd231ss xmm0, xmm4, [rip + p1_e4_after + 12]
     vmulss xmm1, xmm1, xmm0                 /* its aftersound fades more slowly than the preset's decay, least so in the treble */
 .Lno_dkt:
     cmp DWORD PTR [rbx + PO_TEXTURE], 3 ; jne .Lno_dkb
@@ -4657,8 +4658,8 @@ dsp_phys1_osc_subblock:
     cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Le4_nodir
     vmovss  xmm4, [r15 + V_ARP_PH]
     vmulss  xmm0, xmm4, [rdx + P1C_AGE_S] ; vmulss xmm0, xmm0, [rip + p1_e4_dir_k] ; call dsp_exp2
-    vmaxss  xmm1, xmm4, [rbp - 128]
-    vmulss  xmm1, xmm1, [rip + p1_e4_aft_r]  /* treble: the aftersound takes over sooner */
+    vmovss  xmm1, [rbp - 128] ; vdivss xmm1, xmm1, xmm4 ; vmaxss xmm1, xmm4, xmm1
+    vmulss  xmm1, xmm1, [rip + p1_e4_aft_r]  /* bass and treble: the aftersound takes over sooner */
     vaddss  xmm1, xmm0, xmm1 ; vdivss xmm0, xmm0, xmm1
     vmulss  xmm0, xmm0, xmm4 ; vmulss xmm0, xmm0, [rip + p1_e4_dir_r] ; vmovss [r14 + E4S_DIR], xmm0
 .Le4_nodir:
