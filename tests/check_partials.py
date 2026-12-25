@@ -82,8 +82,9 @@ with tempfile.TemporaryDirectory() as d:
     print(f"{'PASS' if good else 'FAIL'}  choir 'oo' C4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
     # Harp strings are plucked nearer the middle than a guitar's: recorded H4 at C4 is 22 dB below H1.
     # The long bass strings are plucked nearer the end: at C3 H4 is 12 dB below the loudest partial.
+    # The short ones are plucked near the middle, which mutes the octave: recorded H2 at C6 is 21 dB below H1.
     h4 = {}
-    for note in (48, 60):
+    for note in (48, 60, 84):
         subprocess.run([BIN, "--render", path, "--preset", "7", "--note", str(note), "--duration", "1"],
                        check=True, stdout=subprocess.DEVNULL)
         with wave.open(path) as w:
@@ -91,10 +92,10 @@ with tempfile.TemporaryDirectory() as d:
         x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
         f = 440 * 2 ** ((note - 69) / 12)
         h = [peak_db(x, f * n, f) for n in range(1, 5)]
-        h4[note] = h[3] - max(h)
-    good = h4[48] > -16 and h4[60] < -15
+        h4[note] = h[1 if note == 84 else 3] - max(h)
+    good = h4[48] > -16 and h4[60] < -15 and h4[84] < -6
     ok &= good
-    print(f"{'PASS' if good else 'FAIL'}  harp: H4 at C3 {h4[48]:.1f}, at C4 {h4[60]:.1f} dB from the loudest partial")
+    print(f"{'PASS' if good else 'FAIL'}  harp: H4 at C3 {h4[48]:.1f}, at C4 {h4[60]:.1f}, H2 at C6 {h4[84]:.1f} dB from the loudest partial")
     # Organ: a soft flute's even partials lie far below its fundamental; in a full chorus the octaves
     # (H2, H4) stand level with it and the odd partials stay well under.
     # Only a big registration draws the mixture, which gives a low C2 its pipes at H12 and H16.
