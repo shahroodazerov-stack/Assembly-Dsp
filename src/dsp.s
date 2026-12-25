@@ -1142,6 +1142,8 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
    the trumpet then moved toward a second, brighter player */
 .equ BRI_F0, 0
 .equ BRI_K0, 4
+.equ BRI_AMAX, 8                 /* steepest the wave gets at the steepness note, and less per semitone: keeps loud notes from turning harsh */
+.equ BRI_ACK, 24
 .equ BRI_M0, 12
 .equ BRI_LP, 32
 .equ BRI_HP, 36
@@ -1154,8 +1156,8 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
 .equ BRI_SN0, 64
 .equ BRI_SK, 68
 .equ BRI_SIZE, 72
-p1_br_horn:      .float 551.6, 0.5196, 0, 1.04544, 4500, 0.41, 0, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145
-p1_br_tpt:       .float 1450, .42, 0, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 58, .0145
+p1_br_horn:      .float 551.6, 0.5196, 0.84, 1.04544, 4500, 0.41, 0.002, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145
+p1_br_tpt:       .float 1450, .42, 1, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 58, .0145
 /* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
 p1_br_near:      .float 0.89
 p1_br_far:       .float 0.15
@@ -5205,7 +5207,8 @@ dsp_phys1_osc_subblock:
 .Lbr_hn:
     vsubss  xmm2, xmm2, [r8 + BRI_SN0] ; vmovss xmm3, [rbp - 128] ; vfnmadd231ss xmm3, xmm2, [r8 + BRI_SK]
     vmaxss  xmm3, xmm3, [rbp - 108] ; vminss xmm3, xmm3, [rbp - 128]
-    vminss  xmm1, xmm1, [rip + p1_br_a_max] ; vmulss xmm1, xmm1, xmm3 ; vmaxss xmm1, xmm1, [rbp - 12]
+    vmovss  xmm0, [r8 + BRI_AMAX] ; vfnmadd231ss xmm0, xmm2, [r8 + BRI_ACK] ; vminss xmm0, xmm0, [rip + p1_br_a_max]
+    vminss  xmm1, xmm1, xmm0 ; vmulss xmm1, xmm1, xmm3 ; vmaxss xmm1, xmm1, [rbp - 12]
     vmovss  xmm0, [r15 + V_STIFF_B] ; vmovss [r14 + BRS_ACUR], xmm0
     vmovss  [r15 + V_STIFF_B], xmm1
     vsubss  xmm2, xmm1, xmm0 ; vdivss xmm2, xmm2, xmm10 ; vmovss [r14 + BRS_ASTP], xmm2
