@@ -740,9 +740,13 @@ fe_spk_org: .long 0x40000000  /* organ speech time at C4 relative to the preset 
 p2_bl_reg:   .float 0.0055       /* C4: above it the ringing upper modes shrink as 1/f^2 */
 p2_bl_dkt:   .float 0.75
 p2_bl_hi:    .float 5.0
-p2_bl_top:   .float .021        /* VR_BM_REG just below G#6 */
-p2_bl_c7:    .float 5.48
-p2_bl_c7g:   .float .3
+p2_bl_top:   .float .056        /* VR_BM_REG just below D6 */
+p2_bl_ckr:   .float .15         /* VR_BM_REG just below G5 */
+p2_bl_ckg:   .float 5           /* click strength */
+p2_bl_pure:  .float 6           /* 1 / VR_BM_REG at F5, where upper partials start to fade */
+p2_bl_ckf:   .float .235        /* 11.3 kHz in phase steps */
+p2_bl_c7:    .float 5.48, 5.9
+p2_bl_c7g:   .float .24
 p2_bl_lift:  .long 0x3FACCCCD
 p2_bl_hold:  .long 0x3EB851EC  /* bell prime left after the strike energy has gone */
 fl_spk_hi:    .float 24.0       /* low flute speaks at most ~2.3x slower than the cue's attack */
@@ -6313,6 +6317,8 @@ dsp_phys2_block_prep:
     vmaxss xmm2, xmm2, [rbp - 124] ; vsqrtss xmm2, xmm2, xmm2 ; vmovss [r14 + VR_BM_C0], xmm2
     vmovss xmm1, [rip + p2_fc_055] ; vsubss xmm1, xmm1, xmm0 ; vmulss xmm1, xmm1, [rip + p2_fc_40_f]
     vmaxss xmm1, xmm1, [rbp - 124] ; vminss xmm1, xmm1, [rbp - 128]
+    vmovss xmm2, [r14 + VR_BM_REG] ; vmulss xmm2, xmm2, [rip + p2_bl_pure] ; vminss xmm2, xmm2, [rbp - 128]
+    vmulss xmm2, xmm2, xmm2 ; vmulss xmm1, xmm1, xmm2        /* and small metal bells have no hum an octave down */
     vmovss [r14 + VR_BM_SUBSC], xmm1
     jmp .Lbp_ret
 
@@ -6606,8 +6612,12 @@ dsp_phys2_osc_subblock:
     vmovss xmm0, [r15 + V_BM_EHI] ; vucomiss xmm0, [rbp + 40] ; jbe .Lbm_fm
     mov ecx, 3
 .Lbm_m45:
-    vmovss xmm5, [rbp - 128] ; vmovss xmm4, [rdx + rcx*4] ; vmovss xmm0, [r14 + VR_BM_REG] ; vucomiss xmm0, [rip + p2_bl_top] ; ja .Lbm_nt
-    vmovss xmm5, [rip + p2_bl_c7g] ; vmaxss xmm4, xmm4, [rip + p2_bl_c7]          /* top octave: every bar clicks near 5.5x */
+    vmovss xmm5, [rbp - 128] ; vmovss xmm4, [rdx + rcx*4] ; vmovss xmm0, [r14 + VR_BM_REG] ; vucomiss xmm0, [rip + p2_bl_top] ; jbe .Lbm_top
+    cmp ecx, 4 ; jne .Lbm_nt ; vucomiss xmm0, [rip + p2_bl_ckr] ; ja .Lbm_nt    /* from G5 up, the mallet's click stays near 11 kHz */
+    vmovss xmm5, [rip + p2_bl_c7g] ; vmovss xmm0, [rip + p2_bl_ckf] ; vdivss xmm0, xmm0, [r14 + VR_DT1] ; vmaxss xmm4, xmm4, xmm0 ; jmp .Lbm_nt
+.Lbm_top:
+    lea rax, [rip + p2_bl_c7 - 12]           /* from D6 up, every bar clicks near 5.5x and 5.9x */
+    vmovss xmm5, [rip + p2_bl_c7g] ; vmaxss xmm4, xmm4, [rax + rcx*4]
 .Lbm_nt:
     vmulss xmm0, xmm4, [r14 + VR_DT1]            /* xmm0 stays the phase step for dsp_sin_ramp8 */
     vmovss xmm1, [rbp + 60] ; vsubss xmm1, xmm1, xmm0 ; vmulss xmm1, xmm1, [rbp - 44]
@@ -6622,6 +6632,9 @@ dsp_phys2_osc_subblock:
     vmulps ymm8, ymm8, ymm11
     cmp ecx, 3 ; je .Lbm_p4
     vmulps ymm8, ymm8, ymm11
+    vmovss xmm4, [r14 + VR_BM_REG] ; vucomiss xmm4, [rip + p2_bl_ckr] ; ja .Lbm_nck    /* the click is loud and over in a moment */
+    vmulps ymm4, ymm11, ymm11 ; vmulps ymm4, ymm4, ymm4 ; vmulps ymm4, ymm4, ymm4 ; vmulps ymm8, ymm8, ymm4 ; vbroadcastss ymm4, [rip + p2_bl_ckg] ; vmulps ymm8, ymm8, ymm4
+.Lbm_nck:
     vbroadcastss ymm4, [rbp + 88] ; vbroadcastss ymm5, [rbp + 80] ; jmp .Lbm_p45
 .Lbm_p4:
     vbroadcastss ymm4, [rbp + 80] ; vbroadcastss ymm5, [rbp + 88]
@@ -6638,7 +6651,8 @@ dsp_phys2_osc_subblock:
 
     vmovss xmm0, [r14 + VR_DT1] ; vmovss xmm1, [rbx + PO_OSC2_RAT] ; call .Lp2_bm_carson
     vmovss xmm1, [r15 + V_BM_EHI] ; vmulss xmm1, xmm1, [r14 + VR_BM_HHI] ; vmulss xmm1, xmm1, [rbp - 112]
-    vaddss xmm1, xmm1, [r15 + V_BM_EMD] ; vmulss xmm1, xmm1, [r14 + VR_BM_HMD] ; vmulss xmm1, xmm1, [rbx + PO_FM_IDX]
+    vaddss xmm1, xmm1, [r15 + V_BM_EMD] ; vmulss xmm1, xmm1, [r14 + VR_BM_HMD]
+    vmovss xmm2, [r14 + VR_BM_REG] ; vmulss xmm2, xmm2, [rip + p2_bl_pure] ; vminss xmm2, xmm2, [rbp - 128] ; vmulss xmm2, xmm2, xmm2 ; vmulss xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rbx + PO_FM_IDX]   /* bells above F5 ring ever purer */
     vminss xmm1, xmm1, xmm0
     vmovss xmm2, [r15 + V_BM_IDXP] ; vmovss [r15 + V_BM_IDXP], xmm1
     vmaxss xmm3, xmm1, xmm2 ; vucomiss xmm3, [rbp + 40] ; jbe .Lbm_out
