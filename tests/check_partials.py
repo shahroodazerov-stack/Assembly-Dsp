@@ -232,6 +232,14 @@ with tempfile.TemporaryDirectory() as d:
     good = ring[0] > -13 and ring[1] > -33 and h[2] > 0
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  low strings ring: partial 6 {ring[0]:.1f} dB on piano C2, {ring[1]:.1f} dB on harp C3; bass G1 partial 2 {h[2]:+.1f} dB")
+    # Breath noise gets weaker with frequency (three recorded flutes): little of it is left above 10 kHz.
+    pluck(8, 84, 30)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][24000:72000]
+    air = 10 * math.log10(sum((x - 2 * y + z) ** 2 for x, y, z in zip(pcm, pcm[1:], pcm[2:])) / sum(v * v for v in pcm))
+    good = air < -27
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  soft flute C6: breath hiss {air:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
