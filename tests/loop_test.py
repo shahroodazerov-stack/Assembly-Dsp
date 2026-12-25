@@ -94,8 +94,8 @@ try:
     check("undoing everything empties the loop", os.path.getsize(pcm) == size and app.poll() is None)
 
     # Metronome: tempo by tapping, first beat stressed.
-    def beats(at, end=None, floor=2000):
-        """Frame and strength of every click from frame `at` on"""
+    def beats(at, end=None, floor=3500):
+        """Frame and strength of every click from frame `at` on; the notes below reach 2,000, a click 5,000"""
         x = np.abs(np.fromfile(pcm, "<i2").astype(int)[2 * at:end and 2 * end:2]); out = []; i = 0
         while (hit := np.flatnonzero(x[i:i + 200000] > floor)).size:
             i += int(hit[0]); out.append((at + i, int(x[i:i + 200].max()))); i += 4000
@@ -131,7 +131,12 @@ try:
     ev, _ = events("celluloid86-idea-001.mid"); raw = open(os.path.join(tmp, "celluloid86-idea-001.mid"), "rb").read()
     on, off = ([e[0] * 2 for e in ev if e[1] == s][0] for s in (0x90, 0x80)); us = int.from_bytes(raw[26:29], "big")
     check("a saved idea keeps tempo and beats", abs(us - 60e6 / bpm) < 2 and abs(on - round(on)) < 0.12 and abs(off - on - 1) < 0.12, f"{us} {on:.3f} {off:.3f}")
-    xdo("key", "apostrophe"); size = 0
+    # The same controls with the mouse: wheel +5, arrow -1, one more beat per bar, then off.
+    press = lambda x, b=1: (xdo("mousemove", "--window", wid, x, 402, "click", b), time.sleep(0.2))
+    press(690, 4); press(634); press(857); time.sleep(9); at = now(); time.sleep(5); b = beats(at); gap = np.diff([p for p, _ in b]).mean()
+    loud = [k for k, (_, v) in enumerate(b) if v > 7000]
+    check("tempo and beats follow the window's controls", round(2880000 / gap) == bpm + 4 and set(np.diff(loud)) == {5}, f"{2880000 / gap:.1f} {loud}")
+    press(564); size = 0
     for _ in range(60):
         if now() == size:
             break

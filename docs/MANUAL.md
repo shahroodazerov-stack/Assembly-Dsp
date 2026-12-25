@@ -89,7 +89,7 @@ scales up to 2560×1600.
 | <kbd>.</kbd> | Stop the loop, or start it again from the top; with an empty loop, open the last saved one |
 | <kbd>;</kbd> or `Save` | Save the loop, one WAV per layer |
 | <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
-| <kbd>'</kbd> | Metronome on / off. You hear it, but takes and loops do not hold it |
+| <kbd>'</kbd> or `Metronome` | Metronome on / off. You hear it, but takes and loops do not hold it |
 | <kbd>\</kbd> | Tap the tempo: press in time, twice or more |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |

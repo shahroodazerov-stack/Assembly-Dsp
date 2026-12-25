@@ -117,6 +117,16 @@
 .equ LSTOP_X,       656
 .equ LUNDO_X,       724
 .equ LSAVE_X,       792
+.equ MET_X,         514               /* metronome, below the scope */
+.equ MET_Y,         389
+.equ MET_W,         100
+.equ MET_H,         26
+.equ TEMPO_X,       622
+.equ TEMPO_W,       76
+.equ TAP_X,         758
+.equ TAP_W,         48
+.equ BEATS_X,       814
+.equ BEATS_W,       86
 .equ LBTN_W,        62
 .equ LTXT_X,        388
 .equ LTXT_W,        138
@@ -324,9 +334,12 @@
     str S_xi "I" ; str S_yi "Save what you just played as MIDI"
     str S_x26 "P" ; str S_y26 "Save 6 seconds of this cue as a WAV"
     str S_x27 "O" ; str S_y27 "Turn a MIDI song into a WAV"
+    str S_xm0 "Keep time" ; str S_ym0 ""
+    str S_xm1 "Apostrophe" ; str S_ym1 "Switch the metronome on or off"
+    str S_xm2 "Backslash" ; str S_ym2 "Tap the tempo you want"
     str S_x28 "Leave" ; str S_y28 ""
     str S_x29 "Esc" ; str S_y29 "Leave a search or list, then quit"
-.equ N_HELP, 37
+.equ N_HELP, 40
     /* Hover hints. Sliders and chords have one each, in their own order */
     str SP_KHINT "Warmth: darker and fuller, with more low end" ; str S_j1 "Air: brighter, with more breath" ; str S_j2 "Grit: more drive and bite"
     str S_j3 "Width: wider and more detuned" ; str S_j4 "Motion: deeper, faster movement" ; str S_j5 "Tension: a sharper, more ringing tone"
@@ -347,6 +360,8 @@
     str S_LP0 "+ Loop" ; str S_LP1 "Cancel" ; str S_LP2 "Close loop" ; str S_LP3 "+ Layer" ; str S_LP4 "End layer" ; str S_LP5 "Play loop"
     str S_LPUNDO "Undo" ; str S_LPSAVE "Save" ; str S_LPOPEN "Open" ; str S_LPOK "Saved celluloid86-loop-%3" ; str S_LPNONE "No loop found here" ; str S_LPWAIT "Play your first note" ; str S_LPTIME "Recording %u:%2" ; str S_LPLAY "Layer %u of 8" ; str S_LPNEW "Recording a layer"
     str S_JLPS "Stop the loop, or start it again" ; str S_JLPU "Remove the last layer of the loop"
+    str S_LPDUE "Closing on the bar" ; str S_MET "Metronome" ; str S_BPM "%u BPM" ; str S_TAP "Tap" ; str S_BEATS "%u beats"
+    str S_JMET "Click a steady beat. It is heard, not recorded" ; str S_JBPM "Tempo: arrows change it by 1, the wheel by 5" ; str S_JTAP "Tap the tempo you want" ; str S_JBTS "Beats in each bar, 2 to 7"
     str S_JLPO "Open the last loop saved in this folder"
     str S_IDEAB "Save idea" ; str S_IDEA "Saved celluloid86-idea-%3.mid" ; str S_NOIDEA "Play something first"
     str S_SLOTS "My sounds" ; str S_FSLOT "F%u" ; str S_HFULL "F%u: %s / right-click replaces"
@@ -482,6 +497,12 @@ ui_accents:
     .word LSTOP_X, LOOP_Y, LBTN_W, LOOP_H, ONE, ONE, 1, 1, 39, 0
     .word LUNDO_X, LOOP_Y, LBTN_W, LOOP_H, ONE, ONE, 1, 1, 40, 0
     .word LSAVE_X, LOOP_Y, LBTN_W, LOOP_H, ONE, ONE, 1, 1, 41, 0
+    .word MET_X, MET_Y, MET_W, MET_H, ONE, ONE, 1, 1, 42, 0
+    .word TEMPO_X, MET_Y, SEC_B, MET_H, ONE, ONE, 1, 1, 43, -1
+    .word TEMPO_X+SEC_B+2, MET_Y, TEMPO_W, MET_H, ONE, ONE, 1, 1, 43, 0
+    .word TEMPO_X+SEC_B+TEMPO_W+4, MET_Y, SEC_B, MET_H, ONE, ONE, 1, 1, 43, 1
+    .word TAP_X, MET_Y, TAP_W, MET_H, ONE, ONE, 1, 1, 44, 0
+    .word BEATS_X, MET_Y, BEATS_W, MET_H, ONE, ONE, 1, 1, 45, 0
     .word IDEA_X, EXP_Y, IDEA_W, EXP_H, ONE, ONE, 1, 1, 37, 0
     .word EXP_X, EXP_Y, EXP_W, EXP_H, ONE, ONE, 1, 1, 6, 0
     .word HELP_X, HELP_Y, HELP_W, HELP_H, ONE, ONE, 1, 1, 17, 0
@@ -528,13 +549,13 @@ ui_accents:
     .word .La12-.La0, .La13-.La0, .La14-.La0, .La15-.La0, .La16-.La0, .La17-.La0
     .word .La18-.La0, .La19-.La0, .La20-.La0, .La21-.La0, .La22-.La0, .La23-.La0
     .word .La24-.La0, .La25-.La0, .La26-.La0, .La27-.La0, .La28-.La0, .La29-.La0
-    .word .La30-.La0, .La31-.La0, .La32-.La0, .La33-.La0, .La34-.La0, .La35-.La0, .La36-.La0, .La37-.La0, .La38-.La0, .La39-.La0, .La40-.La0, .La41-.La0
+    .word .La30-.La0, .La31-.La0, .La32-.La0, .La33-.La0, .La34-.La0, .La35-.La0, .La36-.La0, .La37-.La0, .La38-.La0, .La39-.La0, .La40-.La0, .La41-.La0, .La42-.La0, .La43-.La0, .La44-.La0, .La45-.La0
 
 .Ldrum_t: /* GM notes 35 to 81, 7 bytes each: black keys have room for 4 letters */
     .irp n Kick, Kick, Rim, Snare, Clap, Snare, Tom, Hat, Tom, Foot, Tom, Open, Tom, Tom, Cym, Tom, Ride, China, Bell, Tamb, Splash, Bell, Crash, Vibe, Ride, Bongo, Bong, Conga, Cong, Conga, Timbal, Timb, Agogo, Agog, Shaker, Mara, Whistl, Whistl, Guir, Guiro, Clav, Block, Block, Cuic, Cuica, Tri, Triang
     1: .asciz "\n" ; .org 1b + 7, 0
     .endr
-.Lhints: .word S_y7, 0, S_y1, S_y3, S_JRESET, 0, S_y26, 0, 0, 0, 0, 0, 0, 0, S_y11, S_y13, S_y12, S_JHELP, 0, 0, 0, S_y25, 0, S_y14, S_y14, S_JFAVS, S_y15, S_y27, 0, 0, 0, 0, S_JDRUMS, S_JSEC, S_JSPL, S_JSPL, S_JLEV, S_yi, S_yl1, S_JLPS, S_JLPU, S_yl4     /* action -> hover hint, 0 = the feel's subtitle */
+.Lhints: .word S_y7, 0, S_y1, S_y3, S_JRESET, 0, S_y26, 0, 0, 0, 0, 0, 0, 0, S_y11, S_y13, S_y12, S_JHELP, 0, 0, 0, S_y25, 0, S_y14, S_y14, S_JFAVS, S_y15, S_y27, 0, 0, 0, 0, S_JDRUMS, S_JSEC, S_JSPL, S_JSPL, S_JLEV, S_yi, S_yl1, S_JLPS, S_JLPU, S_yl4, S_JMET, S_JBPM, S_JTAP, S_JBTS     /* action -> hover hint, 0 = the feel's subtitle */
 .equ N_HINT, (. - .Lhints) / 2
 
 .Lmini_x:    .word 286, 308, 330, 352, 412, 456
@@ -547,13 +568,13 @@ ui_accents:
 .macro kc act, dir
     .byte 0x80 | (\act<<1) | \dir
 .endm
-.equ N_KC, 46
+.equ N_KC, 48
 .Lkc_k: .byte 38,25,39,26,40,41,28,42,29,43,30,44,45
         .byte 113,114,111,116,65,36,52,53,27,55,33
-        .byte 112,117,110,115,57,34,35,61,67,20,21,19,56,58,32,23,46,31,59,60,22,47
+        .byte 112,117,110,115,57,34,35,61,67,20,21,19,56,58,32,23,46,31,59,60,22,47,48,51
 .Lkc_v: .byte 0,1,2,3,4,5,6,7,8,9,10,11,12
         kc 0,0 ; kc 0,1 ; kc 1,0 ; kc 1,1 ; kc 2,0 ; kc 2,0 ; kc 3,0 ; kc 3,1 ; kc 4,0 ; kc 5,0 ; kc 6,0
-        kc 12,0 ; kc 12,1 ; kc 13,0 ; kc 13,1 ; kc 14,0 ; kc 15,0 ; kc 15,1 ; kc 16,0 ; kc 17,0 ; kc 18,0 ; kc 18,1 ; kc 19,0 ; kc 24,0 ; kc 26,0 ; kc 27,0 ; kc 32,0 ; kc 33,1 ; kc 37,0 ; kc 38,0 ; kc 39,0 ; kc 40,0 ; kc 41,0
+        kc 12,0 ; kc 12,1 ; kc 13,0 ; kc 13,1 ; kc 14,0 ; kc 15,0 ; kc 15,1 ; kc 16,0 ; kc 17,0 ; kc 18,0 ; kc 18,1 ; kc 19,0 ; kc 24,0 ; kc 26,0 ; kc 27,0 ; kc 32,0 ; kc 33,1 ; kc 37,0 ; kc 38,0 ; kc 39,0 ; kc 40,0 ; kc 41,0 ; kc 42,0 ; kc 44,0
 
 .section .bss
 .balign 16
@@ -985,7 +1006,7 @@ ui_text_ex:
     lpbtn LUNDO_X, S_LPUNDO
     cmp ebx, 2 ; je 1f ; lpbtn LSAVE_X, S_LPSAVE
 1:  cmp ebx, 5 ; je .Llp_n ; lpbtn LSTOP_X, S_STOP
-    mov r14d, P_HOT ; mov edi, S_LPNEW ; cmp ebx, 4 ; je .Llp_b ; cmp ebx, 2 ; jne .Llp_n
+    mov r14d, P_HOT ; mov edi, S_LPNEW ; cmp ebx, 4 ; je .Llp_b ; cmp ebx, 2 ; jne .Llp_n ; mov edi, S_LPDUE ; cmp DWORD PTR [rip + loop_due], 0 ; jne .Llp_t
     mov eax, [rip + loop_pos] ; xor edx, edx ; mov ecx, SAMPLE_RATE ; div ecx ; xor edx, edx ; mov ecx, 60 ; div ecx ; mov [rsp], rax ; mov [rsp+8], rdx
     mov edi, S_LPTIME ; mov rsi, rsp ; call .Lfmt ; jmp .Llp_f
 .Llp_n: mov r14d, P_ACC ; mov eax, [rip + loop_layers] ; mov [rsp], rax ; mov edi, S_LPLAY ; mov rsi, rsp ; call .Lfmt ; xor edi, edi
@@ -1000,6 +1021,28 @@ ui_text_ex:
 .Llp_r:
 .endif
 
+.ifndef PLUG
+    /* Metronome: a segment per beat, the one that sounded last is lit */
+    mov r8d, B_BTN ; mov r14d, (P_IDIM<<8)|F_LBL|T_CTR ; cmp DWORD PTR [rip + click_on], 0 ; je 1f ; mov r8d, BX_CH|P_ACC ; mov r14d, (P_DARK<<8)|F_LBL|T_CTR
+1:  mov edi, MET_X ; mov esi, MET_Y ; mov edx, MET_W ; mov ecx, MET_H ; call .Lbox
+    mov edi, S_MET ; mov esi, MET_X+MET_W/2 ; mov edx, MET_Y+17 ; mov ecx, r14d ; call .Ltxt_s
+    mov edi, TEMPO_X ; mov esi, MET_Y ; mov edx, SEC_B ; mov ecx, MET_H ; mov r8d, B_BTN ; call .Lbox
+    mov edi, TEMPO_X+SEC_B+2 ; mov esi, MET_Y ; mov edx, TEMPO_W ; mov ecx, MET_H ; mov r8d, B_WELL ; call .Lbox
+    mov edi, TEMPO_X+SEC_B+TEMPO_W+4 ; mov esi, MET_Y ; mov edx, SEC_B ; mov ecx, MET_H ; mov r8d, B_BTN ; call .Lbox
+    mov edi, TAP_X ; mov esi, MET_Y ; mov edx, TAP_W ; mov ecx, MET_H ; mov r8d, B_BTN ; call .Lbox
+    mov edi, BEATS_X ; mov esi, MET_Y ; mov edx, BEATS_W ; mov ecx, MET_H ; mov r8d, B_BTN ; call .Lbox
+    mov r14d, (P_IDIM<<8)|F_LBL|T_CTR ; mov ebx, (P_IVORY<<8)|F_LBL|T_CTR ; cmp DWORD PTR [rip + loop_grid], 0 ; je 1f
+    mov r14d, (P_FAINT<<8)|F_LBL|T_CTR ; mov ebx, (P_MUTED<<8)|F_LBL|T_CTR                  /* the loop holds the tempo */
+1:  mov edi, S_LT ; mov esi, TEMPO_X+SEC_B/2 ; mov edx, MET_Y+17 ; mov ecx, r14d ; call .Ltxt_s
+    mov edi, S_GT ; mov esi, TEMPO_X+SEC_B+TEMPO_W+4+SEC_B/2 ; mov edx, MET_Y+17 ; mov ecx, r14d ; call .Ltxt_s
+    mov edi, S_TAP ; mov esi, TAP_X+TAP_W/2 ; mov edx, MET_Y+17 ; mov ecx, r14d ; call .Ltxt_s
+    mov eax, [rip + click_bar] ; mov [rsp], rax ; mov edi, S_BEATS ; mov rsi, rsp ; call .Lfmt ; mov esi, BEATS_X+BEATS_W/2 ; mov edx, MET_Y+17 ; mov ecx, r14d ; call .Ltxt_t
+    mov eax, [rip + click_bpm] ; mov [rsp], rax ; mov edi, S_BPM ; mov rsi, rsp ; call .Lfmt ; mov esi, TEMPO_X+SEC_B+2+TEMPO_W/2 ; mov edx, MET_Y+17 ; mov ecx, ebx ; call .Ltxt_t
+    xor ebx, ebx ; mov eax, BEATS_X+BEATS_W-MET_X+4 ; xor edx, edx ; div DWORD PTR [rip + click_bar] ; mov r14d, eax
+1:  mov r8d, P_BDR ; cmp DWORD PTR [rip + click_on], 0 ; je 2f ; cmp ebx, [rip + click_beat] ; jne 2f ; mov r8d, P_ACC ; test ebx, ebx ; jnz 2f ; mov r8d, P_IVORY
+2:  mov edi, ebx ; imul edi, r14d ; add edi, MET_X ; mov esi, MET_Y+MET_H+7 ; lea edx, [r14 - 4] ; mov ecx, 4 ; call .Lbox
+    inc ebx ; cmp ebx, [rip + click_bar] ; jb 1b
+.else
     movzx esi, BYTE PTR [rbp + US_CURPR + PR_ENGINE] ; and esi, 7 ; add esi, SP_ENG ; call .Lui_str ; mov [rsp], rax
     movzx esi, BYTE PTR [rbp + US_CURPR + PR_FTYPE] ; cmp esi, 4 ; jbe .Lt_f ; xor esi, esi
 .Lt_f: add esi, SP_FLT ; call .Lui_str ; mov [rsp+8], rax
@@ -1007,6 +1050,7 @@ ui_text_ex:
 .Ltl_2: mov eax, r14d ; and eax, 255 ; mov al, [rbp + US_CURPR + rax] ; mov ecx, 100 ; call .Lscl8 ; mov [rsp+16+rbx*8], rax
     shr r14d, 8 ; inc ebx ; cmp ebx, 3 ; jb .Ltl_2
     mov edi, S_FTEL ; mov rsi, rsp ; call .Lfmt ; mov esi, 514 ; mov edx, 416 ; mov ecx, (P_IDIM<<8)|F_LBL|T_CLIP ; mov r9d, 908 ; call .Ltxt_t
+.endif
 
     /* Effective macros + voicing notes */
     xor ebx, ebx
@@ -1480,6 +1524,7 @@ ui_meter:
 .globl ui_init
 ui_init:
     xor eax, eax ; mov ecx, UI_SIZE/8 ; push rdi ; rep stosq ; pop rdi
+    mov DWORD PTR [rip + click_bpm], 100 ; mov DWORD PTR [rip + click_bar], 4      /* here, because --shot draws them too */
     mov DWORD PTR [rdi + UI_NOTE], 60 ; mov DWORD PTR [rdi + UI_OCTAVE], 4
     dec eax ; mov [rdi + UI_DRAG_KNOB], eax ; mov [rdi + UI_TEX_FILTER], eax ; mov [rdi + UI_LAST_KNOB], eax
     push rbx ; xor ebx, ebx                        /* US QWERTY until x11.s reads the real layout */
@@ -1600,6 +1645,10 @@ ui_render_band:
 .La39: and QWORD PTR [rip + ui_hov], 0 ; jmp loop_stop                  /* the button under the pointer may go */
 .La40: and QWORD PTR [rip + ui_hov], 0 ; jmp loop_undo
 .La41: jmp loop_save
+.La42: jmp click_toggle
+.La43: jmp click_tempo
+.La44: jmp click_tap
+.La45: jmp click_meter
 .La37: jmp perf_idea                             /* rax = 1 */
 .La32: xor DWORD PTR [rip + perf_drums], 1 ; jmp .La_y
 .La33: /* second sound: off, then the 16 sounds */
@@ -1708,9 +1757,10 @@ ui_wheel:
 .Lwh_m: call .Lhit ; mov ecx, 0 ; jc .Lwh_0 ; cmp eax, 9 ; jne .Lwh_s
     mov [r12 + UI_LAST_KNOB], r9d ; mov esi, ebx ; neg esi ; mov eax, 18 ; call .Ldo_act ; jmp .Lwh_r
 .Lwh_s: /* second sound's row: wheel up = higher, later in the list */
-    mov esi, ebx ; neg esi ; cmp eax, 36 ; je .Lwh_l ; cmp eax, 33 ; jb .Lwh_0 ; ja .Lwh_p ; mov esi, ebx ; jmp .Lwh_d
+    mov esi, ebx ; neg esi ; cmp eax, 43 ; je .Lwh_t ; cmp eax, 36 ; je .Lwh_l ; ja .Lwh_0 ; cmp eax, 33 ; jb .Lwh_0 ; ja .Lwh_p ; mov esi, ebx ; jmp .Lwh_d
 .Lwh_p: mov eax, 35
 .Lwh_d: call .Ldo_act ; jmp .Lwh_r
+.Lwh_t: lea esi, [rsi + rsi*4] ; jmp .Lwh_d
 .Lwh_l: lea eax, [rsi + rsi*4] ; add eax, [rip + perf_level] ; call .Llev_s ; jmp .Lwh_r
 .Lwh_0: xor eax, eax
 .Lwh_r: pop rbx ; pop r14 ; pop r13 ; pop r12 ; ret

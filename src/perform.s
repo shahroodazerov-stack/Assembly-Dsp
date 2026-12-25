@@ -21,8 +21,6 @@
 .equ KC_SHIFT_L,    50
 .equ KC_SHIFT_R,    62
 .equ KC_RECORD,     54             /* C */
-.equ KC_CLICK,      48             /* apostrophe */
-.equ KC_TAP,        51             /* backslash */
 .equ KC_F2,         68
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
@@ -188,7 +186,7 @@ perf_quiet:
 .globl perf_init
 perf_init:
     push rbx ; sub rsp, 16
-    call drum_init ; mov edi, -1 ; call perf_reset ; mov DWORD PTR [rip + perf_level], 70 ; mov DWORD PTR [rip + click_bpm], 100 ; mov DWORD PTR [rip + click_bar], 4
+    call drum_init ; mov edi, -1 ; call perf_reset ; mov DWORD PTR [rip + perf_level], 70
     lea rdi, [rip + .Lenv_home] ; call io_getenv ; test rax, rax ; jz .Lpi_r
     mov [rsp], rax ; mov rdi, rax ; call io_strlen ; cmp rax, 200 ; ja .Lpi_r
     lea rdi, [rip + perf_slot_path] ; lea rsi, [rip + .Lfmt_slot] ; mov rdx, rsp ; call io_fmt
@@ -301,7 +299,7 @@ perf_key_down:
 .Lkd_ui: mov eax, -1 ; ret
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
-    cmp esi, KC_RECORD ; je perf_rec_toggle ; cmp esi, KC_CLICK ; je click_toggle ; cmp esi, KC_TAP ; je click_tap
+    cmp esi, KC_RECORD ; je perf_rec_toggle
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
 .Lkd_ped: mov edi, PD_SHIFT ; mov esi, 1 ; call perf_pedal_set
