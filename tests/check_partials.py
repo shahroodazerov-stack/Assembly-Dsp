@@ -96,6 +96,16 @@ with tempfile.TemporaryDirectory() as d:
     good = h2 < -12
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  bell C6: octave partial {h2:.1f} dB")
+    # The highest bells keep a metallic click near 5.5x the strike note.
+    subprocess.run([BIN, "--render", path, "--preset", "19", "--note", "96", "--duration", "1"],
+                   check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][2400:2400 + N]
+    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
+    clk = peak_db(x, 2093 * 5.48) - peak_db(x, 2093)
+    good = clk > -30
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  bell C7: click {clk:.1f} dB")
     # Horns and trumpets at C4 still carry partial 9.
     subprocess.run([BIN, "--render", path, "--preset", "5", "--note", "60", "--velocity", "120", "--duration", "2"],
                    check=True, stdout=subprocess.DEVNULL)
