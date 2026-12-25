@@ -982,6 +982,7 @@ p1_str_2pi:     .long 0x40C90FDB  /* 6.2831853 (2*pi for exact 1/n Helmholtz der
 p1_str_wmin:    .long 0x3CB43958  /* 0.022 (bass floor on 2*pi*dt -> warm contrabass C2) */
 p2_fl_ov_min:   .float 0.44
 p2_fl_v_ov_b2:  .long 0x4029999A  /* 2.65 (Flute vel>64 H2/H3 jet overblow bloom -> 380-480 Hz) */
+p2_fl_sft:      .float 0.9, 0.42, 0.0061, 208, 0.6, 2.4   /* soft flute: velocity where it starts, octave lost, then D4 in phase steps and slope to C5, partials 3 and 4 gained */
 p2_fl_hi:       .float 1.2, 50, .9   /* flute partial n + 1 against n from 4 up: high on low notes, less with pitch (per phase step), at most */
 p2_fl_v_ov_b4:  .long 0x3F666666  /* 0.90 (Flute vel>64 H4 sparkle bloom) */
 p2_fl_v_ov_air: .long 0x3FE66666  /* 1.80 (Flute vel>64 embouchure air sheen) */
@@ -6978,6 +6979,14 @@ dsp_phys2_osc_subblock:
     vmovss xmm4, [rbp - 4] ; vsubss xmm4, xmm4, xmm0 ; vmulss xmm4, xmm4, [rbp + 104]
     vmaxss xmm4, xmm4, [rbp - 124] ; vminss xmm4, xmm4, [rbp - 128]
     vmulss xmm3, xmm3, xmm4 ; vmulss xmm3, xmm3, xmm13 ; vmovss [rsp + 168], xmm3 /* b4 */
+
+    /* Below loud, real players have less octave, and from C5 up more of partials 3 and 4 */
+    vmovss xmm0, [rip + p2_fl_sft] ; vsubss xmm0, xmm0, [r15 + V_VEL] ; vmulss xmm0, xmm0, [rip + fe_3] ; vmaxss xmm0, xmm0, [rbp - 124] ; vminss xmm0, xmm0, [rbp - 128]
+    vmulss xmm4, xmm1, [rip + p2_fl_sft + 4] ; vfnmadd231ss xmm1, xmm4, xmm0 ; vmovss [rsp + 160], xmm1
+    vsubss xmm4, xmm12, [rip + p2_fl_sft + 8] ; vmulss xmm4, xmm4, [rip + p2_fl_sft + 12] ; vmaxss xmm4, xmm4, [rbp - 124] ; vminss xmm4, xmm4, [rbp - 128]
+    vmulss xmm0, xmm0, xmm4
+    vmulss xmm4, xmm2, [rip + p2_fl_sft + 16] ; vfmadd231ss xmm2, xmm4, xmm0 ; vmovss [rsp + 164], xmm2
+    vmulss xmm4, xmm3, [rip + p2_fl_sft + 20] ; vfmadd231ss xmm3, xmm4, xmm0 ; vmovss [rsp + 168], xmm3
 
     /* norm_jet = 1 / (1 + 0.38*b2 + 0.30*b3 + 0.20*b4) */
     vmovss xmm0, [rbp - 128]
