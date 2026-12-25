@@ -738,6 +738,11 @@ p1_e4_dir_k: .long 0xC0D00000  /* piano prompt sound: 2^(-6.5 t) = 0.22 s at C4 
 p1_e4_dir_r: .long 0x3A44A5B7  /* its loss per 8 samples */
 p1_e4_loss1: .long 0x3B1D4952  /* string loss per 8 samples: 0.30/s per kHz ... */
 p1_e4_loss2: .long 0x3CBC6A7F  /* ... + 0.06/s per kHz^2 (f in cycles/sample) */
+/* Organ mixture: stop threshold, slope, gain per pipe, pipe harmonics H2 and H3 */
+p2_mxt_k:          .float 0.47, 2.5, .2, 0.40, 0.18
+p2_mxt_det:        .float 0.0005, -0.0008, 0.0009, -0.0006, 0.13, 0.57, 0.31, 0.83   /* detune (1 = 1731 cents), then start phase */
+p2_mxt_pan:        .float 1.3, 0.7, 1.3, 0.7, 1.3     /* pipes alternate left and right: [i] left, [i+1] right */
+p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,3,4,6, 2,2,3,4    /* C2.., C3.., C4.., C5.., C6.. as harmonics of 8' */
 p2_org_hi:         .float 0.07, 0.008, 0.03, 0.66     /* H5 gain base, +per wave2, H(n+1)/H(n) per wave2, base */
 p1_e4x_t0:   .float 0.0658, 2.40  /* strike point / 2, taper * PAMP scale */
 p1_e4x_t7:   .float 0.1070, 1.18  /* pluck point / 2, taper * PAMP scale */
@@ -6880,6 +6885,40 @@ dsp_phys2_osc_subblock:
     vfmadd231ps ymm14, ymm0, ymm1
     vfmadd231ps ymm15, ymm0, ymm2
     inc r12d ; cmp r12d, 5 ; jb .Lorg_rk
+
+    /* Mixture: four small principal pipes per key, drawn by the big registrations (osc2 mix above ~120).
+       The set breaks back an octave or a fifth lower every octave up, so its pitch stays near 0.4-4 kHz. */
+    vmovss xmm0, [rbx + PO_ORG_MIX] ; vsubss xmm0, xmm0, [rip + p2_mxt_k] ; vmulss xmm0, xmm0, [rip + p2_mxt_k + 4]
+    vminss xmm0, xmm0, [rbp - 128] ; vucomiss xmm0, [rbp - 124] ; jbe .Lorg_nmx
+    cmp DWORD PTR [rbx + PO_CAT], 13 ; je .Lorg_nmx          /* a calliope has no mixture */
+    vmulss xmm0, xmm0, [rip + p2_mxt_k + 8] ; vmovss [rsp + 196], xmm0
+    movzx eax, BYTE PTR [r15 + V_NOTE] ; xor ecx, ecx ; sub eax, 36 ; cmovs eax, ecx
+    mov ecx, 12 ; xor edx, edx ; div ecx ; mov ecx, 4 ; cmp eax, ecx ; cmova eax, ecx
+    lea rcx, [rip + p2_mxt_rank] ; lea rsi, [rcx + rax*4]
+    mov eax, [r15 + V_AGE] ; add eax, r13d ; vcvtsi2ss xmm0, xmm0, eax ; vbroadcastss ymm0, xmm0
+    vaddps ymm0, ymm0, [rip + v_ramp07] ; vbroadcastss ymm1, [r15 + V_INC1] ; vmulps ymm0, ymm0, ymm1
+    vmovaps [rsp], ymm0                               /* cycles of the 8' note since key-down */
+    xor r12d, r12d
+.Lorg_mx:
+    movzx eax, BYTE PTR [rsi + r12] ; vcvtsi2ss xmm8, xmm8, eax
+    lea rcx, [rip + p2_mxt_det] ; vbroadcastss ymm1, [rcx + r12*4]
+    vmovaps ymm0, [rsp] ; vmulps ymm0, ymm0, ymm1 ; vaddps ymm0, ymm0, [r14 + VR_PH1_8]   /* detuned 8' phase */
+    vbroadcastss ymm1, xmm8 ; vmulps ymm0, ymm0, ymm1 ; vbroadcastss ymm1, [rcx + r12*4 + 16] ; vaddps ymm0, ymm0, ymm1
+    call dsp_sin8
+    vmulss xmm8, xmm8, xmm12                          /* this pipe's phase increment */
+    vmovaps xmm2, xmm8 ; call .Lp2_nyq45 ; vbroadcastss ymm4, xmm2 ; vmulps ymm4, ymm4, ymm0
+    vaddps ymm9, ymm0, ymm0 ; vmulps ymm5, ymm9, ymm0 ; vsubps ymm5, ymm5, [rip + v_one]    /* T2 */
+    vaddss xmm2, xmm8, xmm8 ; call .Lp2_nyq44 ; vmulss xmm3, xmm3, [rip + p2_mxt_k + 12] ; vbroadcastss ymm3, xmm3
+    vfmadd231ps ymm4, ymm5, ymm3
+    vfmsub213ps ymm5, ymm9, ymm0                      /* T3 */
+    vmulss xmm2, xmm8, [rbp - 32] ; call .Lp2_nyq44 ; vmulss xmm3, xmm3, [rip + p2_mxt_k + 16] ; vbroadcastss ymm3, xmm3
+    vfmadd231ps ymm4, ymm5, ymm3
+    lea rcx, [rip + p2_mxt_pan]
+    vmovss xmm1, [rsp + 196] ; vmulss xmm2, xmm1, [rcx + r12*4 + 4] ; vmulss xmm1, xmm1, [rcx + r12*4]
+    vbroadcastss ymm1, xmm1 ; vbroadcastss ymm2, xmm2
+    vfmadd231ps ymm14, ymm4, ymm1 ; vfmadd231ps ymm15, ymm4, ymm2
+    inc r12d ; cmp r12d, 4 ; jb .Lorg_mx
+.Lorg_nmx:
 
     vmovss xmm0, [rbx + PO_OSC1_G] ; vmulss xmm0, xmm0, [rip + p2_fc_136] ; vbroadcastss ymm1, xmm0
     vmulps ymm14, ymm14, ymm1 ; vmulps ymm15, ymm15, ymm1
