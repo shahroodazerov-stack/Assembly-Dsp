@@ -112,7 +112,7 @@
 /* General MIDI instrument -> seat on stage (CC10 units from the centre, minus = left) and level (16 = as is).
  * The levels even out how loud the textures are in each instrument's own register. */
 .Lgm_seat:
-    seat 8, -10, 23 ; seat 8, -16, 16 ; seat 8, 0, 13               /* piano, mallets, organ */
+    seat 8, -10, 19 ; seat 8, -16, 16 ; seat 8, 0, 13               /* piano, mallets, organ */
     seat 8, 14, 16  ; seat 8, 0, 32                                 /* guitars, basses */
     seat 1, -26, 11 ; seat 1, 10, 15 ; seat 1, 22, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -8, 14  ; seat 1, -28, 16 ; seat 1, -14, 16             /* tremolo and pizzicato strings, harp, timpani */

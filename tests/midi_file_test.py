@@ -93,6 +93,18 @@ check("one-cue renders skip channel 10 drums", rc == 0 and max(map(abs, x)) < 5)
 rc, x = render(ped + b"JUNK\0\0\0\2hi", "--voicing", "2")
 check("song ends in silence", rc == 0 and max(map(abs, x[-4800:])) < 5, f"{len(x) / 48000:.1f} s")
 
+# Real notes add up: a chord must not push a held note down, and eight notes are louder than one.
+low = [(0, on(36, 70)), (3840, off(36))]
+chord = [e for n in (60, 64, 67, 71, 76) for e in ((1440, on(n, 80)), (1920, off(n)))]
+delta = lambda ev: track(*[(t - p, e) for (t, e), p in zip(ev, [0] + [t for t, _ in ev])])
+alone, joined = (render(smf(delta(sorted(ev))), "--preset", "9")[1] for ev in (low, low + chord))
+ratio = level(joined, 36, 1.7, 0.25) / level(alone, 36, 1.7, 0.25)
+check("a chord leaves a held organ note alone", 0.75 < ratio < 1.33, f"{20 * math.log10(ratio):.1f} dB")
+many, one = (render(smf(delta([(0, on(n)) for n in ns] + [(960, off(n)) for n in ns])), "--preset", "9")[1][:48000]
+             for ns in ((48, 55, 60, 64, 67, 72, 76, 79), (48,)))
+ratio = math.sqrt(sum(v * v for v in many) / sum(v * v for v in one))
+check("eight organ notes are louder than one", ratio > 2, f"{20 * math.log10(ratio):.1f} dB")
+
 # Ensemble: piano + panned strings + drums, one pass per channel.
 prog = lambda p, ch: (0, (0xC0 | ch, p))
 cc = lambda c, v, ch: (0, (0xB0 | ch, c, v))
