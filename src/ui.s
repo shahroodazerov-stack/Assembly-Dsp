@@ -322,7 +322,7 @@
 .endif
     str S_DRUMS "Drums"
     str S_SEC "+ Second sound" ; str S_ALLKEYS "All keys" ; str S_BELOW "Below %s%u"
-    str S_JSEC "Play a second sound together with this cue" ; str S_JSPL "Give the second sound all keys, or the low ones" ; str S_JLEV "How loud the second sound is"
+    str S_JSEC "Play a second sound together with this cue" ; str S_JSPL "Second sound: all keys, or the low ones" ; str S_JLEV "How loud the second sound is"
     str S_NOTE0 "C" ; str S_n1 "C#" ; str S_n2 "D" ; str S_n3 "D#" ; str S_n4 "E" ; str S_n5 "F" ; str S_n6 "F#" ; str S_n7 "G" ; str S_n8 "G#" ; str S_n9 "A" ; str S_na "A#" ; str S_nb "B"
     str S_JFAVS "Show your favourites" ; str S_JHELP "Show all keyboard shortcuts"
     str S_REC "Rec" ; str S_RECT "%u:%2" ; str S_SLOT "Sound saved" ; str S_TAKE "Saved celluloid86-take-%3.wav" ; str S_TAKEBAD "Cannot write here"
