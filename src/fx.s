@@ -243,7 +243,7 @@ fx_tex_t60_u8:  .byte 75, 85, 100, 100, 100, 95, 150, 80, 90, 180, 85, 100, 80, 
 fx_tex_oct_u8:  .byte 25, 30, 100, 100, 100, 20, 50, 35, 30, 30, 100, 100, 100, 100, 100, 100
 /* Texture 0..15 -> reverb send (%): how far back the player sits. Close piano, far organ.
  * Choir stays below 200: more hides its quick start behind the slower build of the reverb */
-fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 200, 190, 150, 170, 180, 120, 120, 100, 100, 160, 130
+fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 200, 190, 150, 170, 200, 120, 120, 100, 100, 160, 130
 fx_room_min:    .float 0.55       /* smallest room; 0.5 lets the short tails ring more */
 fx_room_ref:    .float 2.8        /* T60 (s) of the full-size hall the ER/FDN lengths describe */
 /* Feel 0..15 -> +7st fifth halo (*0.01) */
@@ -365,6 +365,8 @@ rev_fc_008:      .float 0.08
 rev_fc_060:      .float 0.60
 rev_fc_085:      .float 0.85
 rev_fc_095:      .float 0.95
+rev_air:         .float 1.28        /* 1/s: treble decay rate from air, fits 4, 8 and 12 kHz through the 6.5 kHz shelf */
+rev_air_wall:    .float 1.5
 rev_fc_9:        .float 9.0
 rev_n10:         .float -10.0
 rev_exp_1_16:    .float 0.0625
@@ -2478,6 +2480,12 @@ fx_update_fdn_coefs_f:
     vmaxss xmm0, xmm0, [rip + v_half]
     vminss xmm0, xmm0, [rip + rev_fc_9]
     vmaxss xmm1, xmm1, [rip + rev_fc_008]
+    /* Air alone takes 105 dB/km at 8 kHz, so no hall rings there past 1.7 s: hf <= 1 / (1.5 + 1.28 * T60) */
+    vmovss xmm2, [rip + rev_air]
+    vfmadd213ss xmm2, xmm0, [rip + rev_air_wall]
+    vmovss xmm3, [rip + v_one]
+    vdivss xmm2, xmm3, xmm2
+    vminss xmm1, xmm1, xmm2
     vminss xmm1, xmm1, [rip + rev_fc_095]
     vmovss xmm2, [rip + rev_fdn_k]
     vdivss xmm2, xmm2, xmm0             /* k / T60 */
