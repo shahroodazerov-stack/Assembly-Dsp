@@ -309,6 +309,7 @@ programs that support CLAP, with the same window. `make install` copies it to `~
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
+| <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | MIDI keyboard | Plugged-in USB/ALSA keyboards work with velocity, sustain pedal and mod wheel, and pads on channel 10 play a drum kit (see the manual) |
 | <kbd>O</kbd> or `MIDI song` | Turn a MIDI song into a WAV with one cue, one sound per instrument, or your own sounds |

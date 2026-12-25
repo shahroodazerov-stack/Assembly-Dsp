@@ -84,7 +84,7 @@ scales up to 2560×1600.
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
-| <kbd>I</kbd> | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
+| <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
