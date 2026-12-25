@@ -177,7 +177,7 @@ with tempfile.TemporaryDirectory() as d:
         f = 440 * 2 ** ((note - 69) / 12)
         start, later = (sum(v * v for v in pcm[a:a + 2880]) + 1 for a in (960, 24960))
         return 10 * math.log10(later / start), {k: peak_db(x, f * k) - peak_db(x, f) for k in (0.5, 2, 4)}
-    # Four recorded glockenspiels at G6 ring almost pure: no hum an octave below, partials up to 4 far down.
+    # Three recorded glockenspiels near G6 ring almost pure: no hum an octave below, partials up to 4 far down.
     drop, h = pluck(3, 91)
     good = h[0.5] < -35
     ok &= good
