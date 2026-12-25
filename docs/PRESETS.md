@@ -87,7 +87,7 @@ Sub Pulse and Warm Bass draw on sine, triangle, square and saw oscillators, as a
 monosynths do, and speak at once. Harp harmonics are nearly pure tones.
 Scenes swing twice as far on these three textures, which have few audible controls.
 Every brass feel is one instrument, horn (`wave1` 2) or trumpet (3), and only four feels
-are muted (`wave2` 7). Open trumpets hold a little under full pressure, as recorded ones do.
+are muted (`wave2` 7).
 Organ and flute notes hold their level. Small organs leave the 16' stop (`sub`) undrawn.
 
 The feel shifts each archetype across cutoff, resonance, drive, envelope,
