@@ -738,8 +738,15 @@ p1_e4_dir_k: .long 0xC0D00000  /* piano prompt sound: 2^(-6.5 t) = 0.22 s at C4 
 p1_e4_dir_r: .long 0x3A44A5B7  /* its loss per 8 samples */
 p1_e4_loss1: .long 0x3B1D4952  /* string loss per 8 samples: 0.30/s per kHz ... */
 p1_e4_loss2: .long 0x3CBC6A7F  /* ... + 0.06/s per kHz^2 (f in cycles/sample) */
+/* Organ registration: soft level, then what a big registration adds. Ranks 16', 8', 4', 2-2/3', 2', then the 8' pipe's H2, H3, H4, 4' H2, H5+ */
+p2_org_rk_s:       .float 0.75, 1, 0.05, 0.05, 0.04, 0, 0, 0
+p2_org_rk_f:       .float 0.15, 0, 0.15, 0.13, 0.16, 0, 0, 0
+p2_org_rk_c:       .float 0, 0, 0.3, 0.3, 0.3, 0, 0, 0
+p2_org_h_s:        .float 0.1, 0.55, 0.1, 0.5, 0.12
+p2_org_h_f:        .float 0.4, 0.05, 0.4, 0.5, 0.48
+p2_org_out:        .float 2.04, 1.5      /* output gain, extra for a big registration */
 /* Organ mixture: stop threshold, slope, gain per pipe, pipe harmonics H2 and H3 */
-p2_mxt_k:          .float 0.47, 2.5, .2, 0.40, 0.18
+p2_mxt_k:          .float 0.47, 2.5, 0.1, 0.40, 0.18
 p2_mxt_det:        .float 0.0005, -0.0008, 0.0009, -0.0006, 0.13, 0.57, 0.31, 0.83   /* detune (1 = 1731 cents), then start phase */
 p2_mxt_pan:        .float 1.3, 0.7, 1.3, 0.7, 1.3     /* pipes alternate left and right: [i] left, [i+1] right */
 p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,3,4,6, 2,2,3,4    /* C2.., C3.., C4.., C5.., C6.. as harmonics of 8' */
@@ -6857,12 +6864,23 @@ dsp_phys2_osc_subblock:
     vmovss xmm3, [rbx + PO_NOISE_G] ; vfmadd231ss xmm2, xmm3, [rbp - 60]
     vmulss xmm2, xmm2, xmm1 ; vmulss xmm2, xmm2, [rip + p2_fc_3125] ; vmovss [rsp + 192], xmm2 /* puff_g*kp */
 
+    /* Registration: a soft cue is one stopped 8' flute, a big one (osc2 mix above ~120) the principal chorus.
+       The upper ranks sit well below the 8' as in recorded organs, but flare up while the pipes speak. */
+    vmovss xmm0, [rbx + PO_ORG_MIX] ; vsubss xmm0, xmm0, [rip + p2_mxt_k] ; vmulss xmm0, xmm0, [rip + p2_mxt_k + 4]
+    vminss xmm0, xmm0, [rbp - 128] ; vmaxss xmm0, xmm0, [rbp - 124] ; vmovss [rsp + 196], xmm0
+    vbroadcastss ymm0, xmm0 ; vbroadcastss ymm1, xmm6
+    vmovups ymm2, [rip + p2_org_rk_s] ; vfmadd231ps ymm2, ymm0, [rip + p2_org_rk_f] ; vfmadd231ps ymm2, ymm1, [rip + p2_org_rk_c]
+    vmulps ymm3, ymm2, [rsp + 96] ; vmovaps [rsp + 96], ymm3 ; vmulps ymm3, ymm2, [rsp + 128] ; vmovaps [rsp + 128], ymm3
+    vmovups xmm2, [rip + p2_org_h_s] ; vfmadd231ps xmm2, xmm0, [rip + p2_org_h_f]
+    vmulps xmm2, xmm2, [rsp + 164] ; vmovups [rsp + 164], xmm2
+
     /* 1) Core 8' Principal Chebyshev H1..H4 */
     vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rsp + 164] ; call .Lp2_cheb4 ; vmovaps ymm4, ymm0
     /* Pipe harmonics H5..H12: wave2 sets their roll-off, reeds double them */
     vcvtsi2ss xmm7, xmm7, DWORD PTR [rbx + PO_WAVE2]
     vmovss xmm8, [rip + p2_org_hi] ; vfmadd231ss xmm8, xmm7, [rip + p2_org_hi + 4]   /* H5 gain */
     vfmadd231ss xmm8, xmm8, xmm10
+    vmovss xmm1, [rsp + 196] ; vmovss xmm2, [rip + p2_org_h_s + 16] ; vfmadd231ss xmm2, xmm1, [rip + p2_org_h_f + 16] ; vmulss xmm8, xmm8, xmm2
     vmulss xmm7, xmm7, [rip + p2_org_hi + 8] ; vaddss xmm7, xmm7, [rip + p2_org_hi + 12]
     call .Lp2_cheb_hi
     vbroadcastss ymm1, [rsp + 160] ; vmulps ymm14, ymm4, ymm1
@@ -6888,8 +6906,7 @@ dsp_phys2_osc_subblock:
 
     /* Mixture: four small principal pipes per key, drawn by the big registrations (osc2 mix above ~120).
        The set breaks back an octave or a fifth lower every octave up, so its pitch stays near 0.4-4 kHz. */
-    vmovss xmm0, [rbx + PO_ORG_MIX] ; vsubss xmm0, xmm0, [rip + p2_mxt_k] ; vmulss xmm0, xmm0, [rip + p2_mxt_k + 4]
-    vminss xmm0, xmm0, [rbp - 128] ; vucomiss xmm0, [rbp - 124] ; jbe .Lorg_nmx
+    vmovss xmm0, [rsp + 196] ; vucomiss xmm0, [rbp - 124] ; jbe .Lorg_nmx
     cmp DWORD PTR [rbx + PO_CAT], 13 ; je .Lorg_nmx          /* a calliope has no mixture */
     vmulss xmm0, xmm0, [rip + p2_mxt_k + 8] ; vmovss [rsp + 196], xmm0
     movzx eax, BYTE PTR [r15 + V_NOTE] ; xor ecx, ecx ; sub eax, 36 ; cmovs eax, ecx
@@ -6920,7 +6937,7 @@ dsp_phys2_osc_subblock:
     inc r12d ; cmp r12d, 4 ; jb .Lorg_mx
 .Lorg_nmx:
 
-    vmovss xmm0, [rbx + PO_OSC1_G] ; vmulss xmm0, xmm0, [rip + p2_fc_136] ; vbroadcastss ymm1, xmm0
+    vmovss xmm0, [rbx + PO_OSC1_G] ; vmovss xmm1, [rsp + 196] ; vmulss xmm1, xmm1, [rip + p2_org_out + 4] ; vaddss xmm1, xmm1, [rip + p2_org_out] ; vmulss xmm0, xmm0, xmm1 ; vbroadcastss ymm1, xmm0
     vmulps ymm14, ymm14, ymm1 ; vmulps ymm15, ymm15, ymm1
 
     /* 3) Narrowband wind-sheet air puff TPT-SVF */
