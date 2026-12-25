@@ -184,9 +184,13 @@ shot("small")
 a.shut()
 check("closing ends the thread and its connection", threads() == base_t and fds() == base_f, (threads(), fds(), base_f))
 
+vm = lambda: int(open("/proc/self/statm").read().split()[0])
+before = vm()
 for _ in range(20):
     a.open()
+    a.play(0.1)
     a.shut()
+check("closed windows give their memory back", vm() - before < 500, f"{vm() - before} pages")
 check("opens and closes again and again", threads() == base_t and fds() == base_f)
 a.open()
 x11.XDestroyWindow(dpy, a.win)          # a host that destroys its window first

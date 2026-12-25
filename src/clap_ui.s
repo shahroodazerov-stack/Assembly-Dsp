@@ -229,6 +229,9 @@ cg_f_show: /* a plugin that sleeps would not hear the window */
     mov DWORD PTR [rip + cg_quit], 1
 1:  mov edx, [rip + cg_tid] ; test edx, edx ; jz 2f ; lea rdi, [rip + cg_tid] ; xor esi, esi ; xor r10d, r10d ; mov eax, NR_futex ; syscall ; jmp 1b
 2:  mov edi, [rbp + XS_FD] ; call io_close
+    mov rdi, [rip + ui_st + 40] ; test rdi, rdi ; jz 5f                      /* the canvas, if one was drawn yet */
+    mov esi, UI_WIDTH*UI_HEIGHT*4 ; mov eax, NR_munmap ; syscall
+5:
     mov eax, CG_OFF ; call .Lpush ; mov eax, CG_OFF | 1 << 8 ; call .Lpush
     xor ebx, ebx                                                              /* and of any gesture */
 3:  btr DWORD PTR [rip + cg_grip], ebx ; jnc 4f ; mov eax, ebx ; shl eax, 8 ; or eax, CG_END ; call .Lpush
