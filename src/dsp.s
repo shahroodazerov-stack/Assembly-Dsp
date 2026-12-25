@@ -738,6 +738,7 @@ p2_bl_c7:    .float 5.48
 p2_bl_c7g:   .float .3
 p2_bl_lift:  .long 0x3FACCCCD
 p2_bl_hold:  .long 0x3EB851EC  /* bell prime left after the strike energy has gone */
+fl_spk_c6:    .float 24.0       /* semitones above C4; also the limit: ~2.3x the cue's attack */
 ch_spk_c3:    .float 12.0
 ch_spk_k:     .float 2.7
 ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than the cue's attack */
@@ -747,6 +748,8 @@ p1_br_spk_hi: .float 10.0       /* low brass speaks at most ~1.4x slower than th
 p1_br_spk_lo: .float -18.0      /* treble brass speaks at most ~2x faster than the cue's attack */
 p1_rad_kt:   .long 0x3CA3D70A  /* deeper roll-off per semitone below C4 */
 p1_rad_mk:   .long 0x3D4CCCCD  /* makeup per semitone below C4 */
+p1_e4_after: .float 0.45, 0.85   /* aftersound decay against the preset's: up to C5, from Ab5 up */
+p1_e4_aft_r: .float 0.30    /* aftersound against prompt sound at C4 */
 p1_e4_dir_k: .long 0xC0D00000  /* piano prompt sound: 2^(-6.5 t) = 0.22 s at C4 */
 p1_e4_dir_r: .long 0x3A44A5B7  /* its loss per 8 samples */
 p1_e4_loss1: .long 0x3B1D4952  /* string loss per 8 samples: 0.30/s per kHz ... */
@@ -2155,16 +2158,20 @@ dsp_fe_note_on:
     vmulss xmm1, xmm1, [rbx + PO_ATT_TAU]
     vmulss xmm1, xmm1, [rsp + 16]           /* * hum_env */
     mov eax, [rbx + PO_TEXTURE]
-    cmp eax, 9 ; je .Lno_spk ; cmp eax, 6 ; je .Lno_spk ; cmp eax, 5 ; jne .Lno_spk_dn
+    cmp eax, 9 ; je .Lno_spk ; cmp eax, 6 ; je .Lno_spk ; cmp eax, 8 ; je .Lno_spk ; cmp eax, 5 ; jne .Lno_spk_dn
 .Lno_spk:                                   /* organ pipes and horns: longer air columns speak more slowly */
     vmovaps xmm4, xmm1 ; mov ecx, 60 ; sub ecx, r12d ; vcvtsi2ss xmm0, xmm0, ecx
-    cmp eax, 9 ; je .Lno_spk_org ; cmp eax, 6 ; je .Lno_spk_ch
+    cmp eax, 9 ; je .Lno_spk_org ; cmp eax, 6 ; je .Lno_spk_ch ; cmp eax, 8 ; je .Lno_spk_fl
     vsubss xmm0, xmm0, [rip + fe_6] ; vmulss xmm0, xmm0, [rip + fc_1_5]      /* real horns and trumpets reach level in ~150 ms at C4 */
     vmaxss xmm0, xmm0, [rip + p1_br_spk_lo] ; vminss xmm0, xmm0, [rip + p1_br_spk_hi]
     jmp .Lno_spk_slow
 .Lno_spk_ch:                                /* real singers: ~400 ms at C3, ~170 ms at C4 */
     vsubss xmm0, xmm0, [rip + ch_spk_c3] ; vmulss xmm0, xmm0, [rip + ch_spk_k]
     vmaxss xmm0, xmm0, [rip + ch_spk_lo] ; vminss xmm0, xmm0, [rdi - 124]
+    jmp .Lno_spk_slow
+.Lno_spk_fl:                                /* a flute's air column builds slowly below C6: ~100 ms at C4, more when soft */
+    vaddss xmm0, xmm0, [rip + fl_spk_c6] ; vmulss xmm0, xmm0, [rip + fc_1_5]
+    vmaxss xmm0, xmm0, [rdi - 124] ; vminss xmm0, xmm0, [rip + fl_spk_c6]
 .Lno_spk_slow:                              /* cues with a slow attack (0.3-0.9 s and up) keep their swell, high or low */
     vmovss xmm2, [rip + fe_spk_slow] ; vsubss xmm2, xmm2, [rbx + PO_ATT_TAU]
     vmulss xmm2, xmm2, [rip + fe_spk_slow_k]
@@ -2194,6 +2201,9 @@ dsp_fe_note_on:
     vmovss xmm1, [rsp + 28]
     cmp DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Lno_dkt
     vminss xmm1, xmm1, [rip + fc_1_5]       /* piano treble rings longer than plain key tracking gives */
+    lea eax, [r12 - 72] ; vcvtsi2ss xmm0, xmm0, eax ; vmulss xmm0, xmm0, [rdi - 60] ; vmulss xmm0, xmm0, [rdi - 120]
+    vaddss xmm0, xmm0, [rip + p1_e4_after] ; vmaxss xmm0, xmm0, [rip + p1_e4_after] ; vminss xmm0, xmm0, [rip + p1_e4_after + 4]
+    vmulss xmm1, xmm1, xmm0                 /* its aftersound fades more slowly than the preset's decay, least so in the treble */
 .Lno_dkt:
     cmp DWORD PTR [rbx + PO_TEXTURE], 3 ; jne .Lno_dkb
     vminss xmm1, xmm1, [rip + p2_bl_dkt]    /* a small bell's strike note rings as long as a middle one */
@@ -4486,13 +4496,13 @@ dsp_phys1_osc_subblock:
     cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; je .Le4_t0
     lea     r8, [rip + p1_e4_uni_t7]
 .Le4_t0:
-    /* Weinreich two-stage decay: the 0.6 prompt part dies fast, the 0.4 aftersound follows the envelope */
+    /* Weinreich two-stage decay: the 0.77 prompt part dies fast, the 0.23 aftersound follows the envelope */
     mov     DWORD PTR [r14 + E4S_DIR], 0
     cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Le4_nodir
     vmovss  xmm4, [r15 + V_ARP_PH]
     vmulss  xmm0, xmm4, [rdx + P1C_AGE_S] ; vmulss xmm0, xmm0, [rip + p1_e4_dir_k] ; call dsp_exp2
     vmaxss  xmm1, xmm4, [rbp - 128] ; vmulss xmm2, xmm1, xmm1 ; vmulss xmm1, xmm1, xmm2
-    vmulss  xmm1, xmm1, [rbp - 92]           /* treble: aftersound dominates, near single-stage decay */
+    vmulss  xmm1, xmm1, [rip + p1_e4_aft_r]  /* treble: aftersound dominates, near single-stage decay */
     vaddss  xmm1, xmm0, xmm1 ; vdivss xmm0, xmm0, xmm1
     vmulss  xmm0, xmm0, xmm4 ; vmulss xmm0, xmm0, [rip + p1_e4_dir_r] ; vmovss [r14 + E4S_DIR], xmm0
 .Le4_nodir:
