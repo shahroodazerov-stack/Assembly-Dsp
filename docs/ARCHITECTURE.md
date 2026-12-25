@@ -288,6 +288,9 @@ All UI code lives in **Chunk 1** (`0x600000`, `12,777 B` raw / `5,930 B` packed,
 - **Studio console (`src/ui.s`):** static box, label and hit tables. One hit table
   serves click, hover and wheel. Colours are a 3-byte palette (chrome + 16 feel
   accents); secondary text keeps at least 4.5:1 contrast.
+- **Level and scope:** `ui_meter` reads each block just before it goes to the player,
+  after the drum kit is mixed in. It keeps a falling peak per
+  channel and one peak held for 1.5 s.
 - **Hover hints:** `ui_hover` records the action and index under the pointer; `.Lhints`
   maps each action to a line shown at the top left.
 - **Cue list:** `ui_list` holds the visible cue ids: one feel, the whole library

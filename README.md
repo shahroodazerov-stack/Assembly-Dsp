@@ -294,6 +294,7 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2–6) |
 | <kbd>B</kbd> or a cue's star | Mark / unmark a favourite (`~/.celluloid86.fav`). The star button beside the search box lists all favourites |
 | <kbd>M</kbd> or `Similar` | List the 64 cues whose sound settings are closest to the selected cue, nearest first |
+| <kbd>Tab</kbd> or `Drums` | Play the drum kit instead of the cue |
 | <kbd>V</kbd> | Cycle feel-matched chord voicing (`Note`, `5th`, `Triad`, `Open`) |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |

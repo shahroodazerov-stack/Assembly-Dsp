@@ -104,6 +104,14 @@ try:
     while title()[0] > 1:
         xdo("key", "Left"); time.sleep(0.05)
 
+    # Drums switch: the A key plays the kick (a low, short hit) instead of the cue's C4.
+    def strike():
+        xdo("keydown", "a"); time.sleep(0.35); x = tail(0.3); xdo("keyup", "a"); time.sleep(2)
+        return level(x, 60), max(level(x, n) for n in range(24, 45))
+    c4, low = strike(); xdo("key", "Tab"); kc4, klow = strike(); xdo("key", "Tab"); b4, blow = strike()
+    check("Tab turns the keys into drums and back", klow > 5 * low and klow > 5 * kc4 and b4 > 5 * blow,
+          f"C4 {c4:.0f} {kc4:.0f} {b4:.0f} low {low:.0f} {klow:.0f} {blow:.0f}")
+
     fd = os.open(midi, os.O_WRONLY)
     send = lambda *b: os.write(fd, bytes(b))
     # Running status, interleaved real-time byte, SysEx, pedal down before release.

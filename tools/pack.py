@@ -77,6 +77,7 @@ C1_VEC_ASM = """.intel_syntax noprefix
 .byte 0xE9 ; .long ui_init - . - 4
 .byte 0xE9 ; .long ui_render_band - . - 4
 .byte 0xE9 ; .long perf_render_midi - . - 4
+.byte 0xE9 ; .long ui_meter - . - 4
 .section .note.GNU-stack,"",@progbits
 """
 
@@ -198,6 +199,7 @@ def main():
         f"--defsym=ui_init={C1_BASE + 5:#x}",
         f"--defsym=ui_render_band={C1_BASE + 10:#x}",
         f"--defsym=perf_render_midi={C1_BASE + 15:#x}",
+        f"--defsym=ui_meter={C1_BASE + 20:#x}",
         f"--defsym=preset_text_base={C2_BASE:#x}",
         f"--defsym=loader_load_chunk={ldr_call:#x}",
         "-o", c0_elf, *c0_inputs,
@@ -207,7 +209,7 @@ def main():
     assert c0_syms["loader_load_chunk"][0] == ldr_call
 
     # 2. Link Chunk 1 at 0x600000
-    skip = {"x11_run", "ui_init", "ui_render_band", "perf_render_midi", "preset_text_base", "loader_load_chunk"}
+    skip = {"x11_run", "ui_init", "ui_render_band", "perf_render_midi", "ui_meter", "preset_text_base", "loader_load_chunk"}
     defsyms = [
         f"--defsym={name}={addr:#x}"
         for name, (addr, stype) in c0_syms.items()
