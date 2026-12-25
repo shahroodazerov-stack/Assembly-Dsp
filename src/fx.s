@@ -354,7 +354,6 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
-rev_mod_sp:      .float 1, 0.12      /* the tail moves this much slower for open trumpets: their nearly steady tone wavers in a moving room */
 rev_fdn_mod_a:   .float 20           /* samples (+-0.4 ms): keeps single tail modes from ringing on held tones */
 v_in_hp85:       .long 0x3C354927  /* 0.01106480371 (85 Hz 1-pole input HPF) */
 v_rev_gmc:       .long 0x3CAD385C  /* 0.02114503757 (330 Hz TPT Mid LF shelf) */
@@ -458,7 +457,6 @@ fx_rev_act:     .zero 4
 fx_rev_qcnt:    .zero 4
 .balign 32
 fx_glue_zero_end:
-rev_mod_r:      .zero 4                 /* speed of the reverb tail's movement */
 fx_send_g:      .zero 4                 /* s16 -> hall input for fx_send_ptr: the same seat whatever the cue's own send is */
 fx_hall_only:   .zero 4                 /* 1 = reverb without the dry sound (dsp_fx_add_hall) */
 .balign 8
@@ -682,17 +680,6 @@ dsp_fx_update_live:
     vmulss xmm0, xmm0, [rip + fc_10]
     movzx eax, BYTE PTR [r12 + PR_TEXTURE]
     and eax, 15
-    xor edx, edx
-    cmp eax, 5
-    jne .Lfxu_mod
-    cmp BYTE PTR [r12 + PR_WAVE1], 3    /* trumpet, */
-    jne .Lfxu_mod
-    cmp BYTE PTR [r12 + PR_WAVE2], 7    /* open */
-    setne dl
-.Lfxu_mod:
-    lea rcx, [rip + rev_mod_sp]
-    mov edx, [rcx + rdx*4]
-    mov [rip + rev_mod_r], edx
     lea rcx, [rip + fx_tex_dist_u8]
     movzx edx, BYTE PTR [rcx + rax]
     vcvtsi2ss xmm1, xmm1, edx
@@ -2729,8 +2716,7 @@ fx_render_reverb_stage2:
     /* ---- Block-Rate LFO Ramp Update (16 FDN lines + 4x2 Diffuser gains) ---- */
     vcvtsi2ss xmm5, xmm5, ebx
     vmulss xmm5, xmm5, [rip + fc_inv96]
-    vmulss xmm5, xmm5, [rip + rev_mod_r]
-    vbroadcastss ymm5, xmm5             /* scale = N / 96 * speed */
+    vbroadcastss ymm5, xmm5             /* scale = N / 96 */
     vcvtsi2ss xmm6, xmm6, ebx
     vbroadcastss ymm6, xmm6             /* (float)N */
     vbroadcastss ymm7, [rip + rev_fdn_mod_a]
