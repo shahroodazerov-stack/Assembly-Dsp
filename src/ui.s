@@ -47,24 +47,24 @@
 .equ EXP_H,         28
 .equ REC_X,         760
 .equ REC_W,         74
-.equ SONG_X,        676
-.equ SONG_W,        74
+.equ SONG_X,        648
+.equ SONG_W,        102
 .equ STAT_X,        974
 .equ STAT_Y,        10
 .equ STAT_W,        284
 .equ STAT_H,        28
 .equ HERO_X,        260
 .equ PLAY_X,        762
-.equ PLAY_Y,        66
+.equ PLAY_Y,        58
 .equ PLAY_W,        154
-.equ PLAY_H,        42
+.equ PLAY_H,        40
 .equ PREV_X,        762
-.equ NEXT_X,        802
-.equ RAND_X,        842
-.equ RAND_W,        74
-.equ CTRL_Y,        118
-.equ CTRL_W,        34
-.equ CTRL_H,        34
+.equ NEXT_X,        798
+.equ RAND_X,        834
+.equ RAND_W,        82
+.equ CTRL_Y,        106
+.equ CTRL_W,        30
+.equ CTRL_H,        30
 .equ CUE_X,         936
 .equ CUE_Y,         60
 .equ CUE_W,         322
@@ -143,6 +143,12 @@
 .equ HB_Y,          80
 .equ HB_W,          620
 .equ HB_H,          640
+.equ KS_X,          170               /* shortcut sheet */
+.equ KS_Y,          126
+.equ KS_W,          940
+.equ KS_H,          548
+.equ KS_COL,        460
+.equ KS_LEFT,       16                /* rows in the left column */
 .equ SG_X,          HB_X+32
 .equ SG_W,          HB_W-64
 .equ SG_Y,          166
@@ -229,8 +235,8 @@
 .endm
 .Lui_strs:
     str S_BRAND "Celluloid" ; str S_86 "86" ; str S_SUB "Score synth" ; str S_FEELS "Feels"
-    str S_EXPORT "Export WAV" ; str S_LR "L / R" ; str S_ADSR "ADSR" ; str S_FLT "Filter"
-    str S_MACROS "Macros" ; str S_LT "<" ; str S_GT ">" ; str S_RANDOM "Random" ; str S_RESET "Reset all"
+    str S_EXPORT "Export WAV" ; str S_LR "L / R" ; str S_ADSR "Envelope" ; str S_FLT "Filter"
+    str S_MACROS "Shape the sound" ; str S_LT "<" ; str S_GT ">" ; str S_RANDOM "Random" ; str S_RESET "Reset all"
     str S_KEYS "Keys" ; str S_OCT "Octave" ; str S_MINUS "-" ; str S_PLUS "+"
     str S_HELP "Shortcuts" ; str S_F1 "F1"
     str S_LIVE "Live audio" ; str S_IDLE "Ready" ; str S_NOAUD "No audio player - export works"
@@ -239,7 +245,7 @@
     str S_FHERO "%s / Cue %u / %s" ; str S_FTEL "%s / %s   Reverb %u  Delay %u  Air %u"
     str S_FCUE "%3 %s" ; str S_FKEY "C%u" ; str S_FCNT "%u/%u"
     str S_FIND "Search all cues" ; str S_ALLTEX "All sounds"
-    str S_STAR "`" ; str S_SIM "Similar" ; str S_NOFAV1 "No favourites yet" ; str S_NOFAV2 "Click the star on any cue"
+    str S_STAR "`" ; str S_SIM "Similar" ; str S_NOFAV1 "No favourites yet" ; str S_NOFAV2 "Click a star to keep a cue here"
     str S_NONE1 "No cues match" ; str S_NONE2 "Esc goes back"
     str SP_KNOBS "Warmth" ; str S_K1 "Air" ; str S_K2 "Grit" ; str S_K3 "Width"
     str S_K4 "Motion" ; str S_K5 "Tension" ; str S_K6 "Space" ; str S_K7 "Bloom"
@@ -250,37 +256,49 @@
     str SP_ENG "Analog" ; str S_E1 "Ensemble" ; str S_E2 "FM bell" ; str S_E3 "Formant"
     str S_E4 "Pluck" ; str S_E5 "Sub bass" ; str S_E6 "Drawbar" ; str S_E7 "Hybrid"
     str SP_FLT "LP24" ; str S_F1T "LP12" ; str S_F2 "BP" ; str S_F3 "HP" ; str S_F4 "Notch"
-    str SP_VOICE "1" ; str S_V1 "5th" ; str S_V2 "Triad" ; str S_V3 "Open"
-    str SP_HELP "Space" ; str S_h0 "Play or stop"
-    str S_h1 "Left or Right" ; str S_h2 "Previous or next cue"
-    str S_h3 "Up or Down" ; str S_h4 "Previous or next feel"
-    str S_h5 "PgUp or PgDn" ; str S_h6 "Jump 8 cues"
-    str S_h7 "Home or End" ; str S_h8 "First or last cue"
-    str S_h9 "N" ; str S_ha "Random cue"
-    str S_ib "B" ; str S_ic "Favourite this cue (or click its star)"
-    str S_id "M" ; str S_ie "Show the 64 most similar sounds"
-    str S_hb "/" ; str S_hc "Search names, scenes and sounds"
-    str S_hd "[ or ]" ; str S_he "Filter cues by sound"
-    str S_hf "A to K" ; str S_hg "Play notes (letters on the keys)"
-    str S_hh "Z or X" ; str S_hi "Octave down or up"
-    str S_hj "V" ; str S_hk "Change chord voicing"
-    str S_hl "1 to 8" ; str S_hm "Select a macro"
-    str S_hn "- or =" ; str S_ho "Lower or raise it (0 resets it)"
-    str S_hp "R" ; str S_hq "Reset all macros"
-    str S_ig "O" ; str S_ih "Turn a MIDI song into a WAV"
-    str S_hr "P" ; str S_hs "Export WAV"
-    str S_ht "Mouse wheel" ; str S_hu "Scroll cues or move a macro"
-    str S_hv "Double-click" ; str S_hw "Reset one macro"
-    str S_hx "Esc" ; str S_hy "Leave a search or list, then quit"
-    str S_hz "C" ; str S_i0 "Record what you play to a WAV"
-    str S_i1 "Shift" ; str S_i2 "Hold to sustain notes"
-    str S_i3 "F2 to F9" ; str S_i4 "Recall a saved sound (or click it)"
-    str S_i5 "Shift + F2 to F9" ; str S_i6 "Save this sound (or right-click)"
+    str SP_VOICE "Note" ; str S_V1 "5th" ; str S_V2 "Triad" ; str S_V3 "Open"
+    str SP_HELP "Play" ; str S_y0 ""
+    str S_x1 "Space" ; str S_y1 "Play or stop this cue"
+    str S_x2 "A to K" ; str S_y2 "Play notes (letters are on the keys)"
+    str S_x3 "Z or X" ; str S_y3 "Octave down or up"
+    str S_x4 "V" ; str S_y4 "One note, fifth, triad or open chord"
+    str S_x5 "Shift" ; str S_y5 "Hold to sustain notes"
+    str S_x6 "Find sounds" ; str S_y6 ""
+    str S_x7 "Left or Right" ; str S_y7 "Previous or next cue"
+    str S_x8 "Up or Down" ; str S_y8 "Previous or next feel"
+    str S_x9 "PgUp or PgDn" ; str S_y9 "Jump 8 cues"
+    str S_x10 "Home or End" ; str S_y10 "First or last cue"
+    str S_x11 "N" ; str S_y11 "Random cue"
+    str S_x12 "/" ; str S_y12 "Search names, scenes and sounds"
+    str S_x13 "[ or ]" ; str S_y13 "Show one kind of sound only"
+    str S_x14 "B" ; str S_y14 "Favourite this cue (or click its star)"
+    str S_x15 "M" ; str S_y15 "Show the 64 most similar sounds"
+    str S_x16 "Shape the sound" ; str S_y16 ""
+    str S_x17 "1 to 8" ; str S_y17 "Select a slider"
+    str S_x18 "- or =" ; str S_y18 "Lower or raise it (0 resets it)"
+    str S_x19 "Mouse wheel" ; str S_y19 "Move the slider under the pointer"
+    str S_x20 "Double-click" ; str S_y20 "Reset one slider"
+    str S_x21 "R" ; str S_y21 "Reset all sliders"
+    str S_x22 "Save it" ; str S_y22 ""
+    str S_x23 "F2 to F9" ; str S_y23 "Recall one of my sounds (or click it)"
+    str S_x24 "Shift + F2 to F9" ; str S_y24 "Save there (or right-click it)"
+    str S_x25 "C" ; str S_y25 "Record what you play to a WAV"
+    str S_x26 "P" ; str S_y26 "Save 6 seconds of this cue as a WAV"
+    str S_x27 "O" ; str S_y27 "Turn a MIDI song into a WAV"
+    str S_x28 "Leave" ; str S_y28 ""
+    str S_x29 "Esc" ; str S_y29 "Leave a search or list, then quit"
+.equ N_HELP, 30
+    /* Hover hints. Sliders and chords have one each, in their own order */
+    str SP_KHINT "Warmth: darker and fuller, with more low end" ; str S_j1 "Air: brighter, with more breath" ; str S_j2 "Grit: more drive and bite"
+    str S_j3 "Width: wider and more detuned" ; str S_j4 "Motion: deeper, faster movement" ; str S_j5 "Tension: a sharper, more ringing tone"
+    str S_j6 "Space: more reverb" ; str S_j7 "Bloom: swells in and fades out slower"
+    str SP_VHINT "Each key plays one note" ; str S_j8 "Each key plays a note and its fifth" ; str S_j9 "Each key plays a three-note chord" ; str S_ja "Each key plays a wide chord"
+    str S_JRESET "Set every slider back to this cue's own sound" ; str S_JCUE "Click to choose a cue, wheel to scroll" ; str S_JPIANO "Click a key, or use the letters on the keys"
+    str S_JFAVS "Show your favourites" ; str S_JHELP "Show all keyboard shortcuts"
     str S_REC "Rec" ; str S_RECT "%u:%2" ; str S_SLOT "Sound saved" ; str S_TAKE "Saved celluloid86-take-%3.wav" ; str S_TAKEBAD "Cannot write here"
     str S_SLOTS "My sounds" ; str S_FSLOT "F%u" ; str S_HFULL "F%u: %s / right-click to replace"
     str S_HEMPTY "F%u is empty / click to save this sound" ; str S_MIDI "MIDI on" ; str S_NOMIDI "No MIDI"
-.equ N_HELP, 25
-    str S_SONG "Song" ; str S_STITLE "Turn a MIDI song into a WAV" ; str S_SSOUND "Sounds" ; str S_SM0 "This cue" ; str S_SM1 "One per instrument" ; str S_SM2 "My sounds"
+    str S_SONG "MIDI song" ; str S_STITLE "Turn a MIDI song into a WAV" ; str S_SSOUND "Sounds" ; str S_SM0 "This cue" ; str S_SM1 "One per instrument" ; str S_SM2 "My sounds"
     str S_SD0 "Every instrument plays %s" ; str S_SD1 "Each channel gets a fitting sound from this cue's feel and scene"
     str S_SD2 "F2 plays the first channel, F3 the next. Empty slots are chosen for you"
     str S_SGO "Make WAV" ; str S_SCAN "Cancel" ; str S_SCLOSE "Close" ; str S_SPCT "Making WAV %u%%" ; str S_SOK "Saved %s" ; str S_SBAD "Cannot read or save this song" ; str S_SCXL "Cancelled"
@@ -335,7 +353,7 @@ ui_accents:
     .word REC_X, EXP_Y, REC_W, EXP_H, B_BTN
     .word EXP_X, EXP_Y, EXP_W, EXP_H, B_BTN
     .word STAT_X, STAT_Y, STAT_W, STAT_H, B_PANEL
-    .word HERO_X+2, 141, 2, 44, P_ACC
+    .word HERO_X+2, 144, 2, 42, P_ACC
     .word PLAY_X, PLAY_Y, PLAY_W, PLAY_H, BX_CH|(P_BDRHI<<5)|P_ACC
     .word PREV_X, CTRL_Y, CTRL_W, CTRL_H, B_BTN
     .word NEXT_X, CTRL_Y, CTRL_W, CTRL_H, B_BTN
@@ -374,9 +392,9 @@ ui_accents:
     .word S_FLT, 398, 402, (P_FAINT<<8)|F_LBL
     .word S_MACROS, RACK_X+16, RACK_Y+25, (P_IDIM<<8)|F_UI
     .word S_RESET, RESET_X+RESET_W/2, RESET_Y+18, (P_IDIM<<8)|F_LBL|T_CTR
-    .word S_LT, PREV_X+CTRL_W/2, CTRL_Y+22, (P_IDIM<<8)|F_CUE|T_CTR
-    .word S_GT, NEXT_X+CTRL_W/2, CTRL_Y+22, (P_IDIM<<8)|F_CUE|T_CTR
-    .word S_RANDOM, RAND_X+RAND_W/2, CTRL_Y+22, (P_IDIM<<8)|F_UI|T_CTR
+    .word S_LT, PREV_X+CTRL_W/2, CTRL_Y+20, (P_IDIM<<8)|F_CUE|T_CTR
+    .word S_GT, NEXT_X+CTRL_W/2, CTRL_Y+20, (P_IDIM<<8)|F_CUE|T_CTR
+    .word S_RANDOM, RAND_X+RAND_W/2, CTRL_Y+20, (P_IDIM<<8)|F_UI|T_CTR
     .word S_LT, FILT_L+FILT_B/2, FILT_Y+17, (P_IDIM<<8)|F_UI|T_CTR
     .word S_GT, FILT_R+FILT_B/2, FILT_Y+17, (P_IDIM<<8)|F_UI|T_CTR
     .word S_KEYS, 278, 685, (P_MUTED<<8)|F_LBL
@@ -429,6 +447,9 @@ ui_accents:
     .word .La24-.La0, .La25-.La0, .La26-.La0, .La27-.La0, .La28-.La0, .La29-.La0
     .word .La30-.La0, .La31-.La0
 
+.Lhints: .word S_y7, 0, S_y1, S_y3, S_JRESET, 0, S_y26, 0, S_JCUE, 0, 0, S_JPIANO, 0, 0, S_y11, S_y13, S_y12, S_JHELP, 0, 0, 0, S_y25, 0, S_y14, S_y14, S_JFAVS, S_y15, S_y27     /* action -> hover hint, 0 = the feel's subtitle */
+.equ N_HINT, (. - .Lhints) / 2
+
 .Lmini_x:    .word 286, 308, 330, 352, 412, 456
 .Lmini_par:  .byte PR_ATTACK, PR_DECAY, PR_SUSTAIN, PR_RELEASE, PR_CUTOFF, PR_RESO
 .Ls_white_semi: .byte 0,2,4,5,7,9,11
@@ -469,7 +490,8 @@ ui_query:       .space QUERY_MAX + 4
 ui_smode:       .space 1              /* 1 = typing in the search box */
 ui_help:        .space 1              /* 1 = shortcut sheet open, 2 = song panel */
 ui_view:        .space 1              /* cue list: 0 feel or search, 1 favourites, 2 similar sounds */
-ui_hslot:       .space 1              /* hovered sound slot + 1 */
+ui_hact:        .space 1              /* hovered control: action + 1, 0 = none */
+ui_hidx:        .space 1              /* and its index in that group */
 ui_ktxt:        .space 256            /* keycode -> search character, 0 = none */
 ui_kcap:        .space 256            /* keycode -> printed key cap */
 ui_tmp:         .space 256
@@ -481,6 +503,7 @@ ui_sout:        .space P_MAX + 256
 ui_sparts:      .space 64
 ui_stat:        .space 144
 .balign 4
+ui_home:        .space 4              /* cue + 1 to return to when a search or list is left without a pick, 0 = none */
 ui_fent:        .space F_MAX * 4      /* offsets of names in ui_fbuf; the byte before a name is 1 for folders */
 ui_fcnt:        .space 4
 ui_fsel:        .space 4
@@ -647,6 +670,7 @@ ui_fbuf:        .space F_BUF
 .Ltxt_s:  push rsi ; mov esi, edi ; call .Lui_str ; mov rdi, rax ; pop rsi ; jmp ui_text_ex
 .Ltxt_u2: push rsi ; push rdx ; push rcx ; mov esi, edi ; lea rdi, [rip + ui_tmp] ; mov edx, 2 ; call io_u64_pad ; pop rcx ; pop rdx ; pop rsi ; jmp .Ltxt_t
 .Lcue_t:  mov esi, CUE_ROW_X+14 ; mov r9d, CUE_ROW_X+CUE_ROW_W-8 ; jmp .Ltxt_t
+.Lwide_t: mov r9d, VIS_X+VIS_W ; or ecx, T_CLIP ; jmp .Ltxt_t      /* below the buttons */
 .Lhero_t: mov r9d, PLAY_X-14 ; or ecx, T_CLIP
 .Ltxt_t:  lea rdi, [rip + ui_tmp]
 /* ui_text_ex(rdi=str, esi=x, edx=baseline, ecx=attr, r9d=clip x when T_CLIP) -> eax = end x */
@@ -800,8 +824,13 @@ ui_text_ex:
     mov edi, S_BRAND ; mov esi, 16 ; mov edx, 50 ; mov ecx, (P_IVORY<<8)|F_BRND ; call .Ltxt_s ; mov ebx, eax
     lea edi, [rbx + 6] ; mov esi, 27 ; mov edx, 30 ; mov ecx, 24 ; mov r8d, BX_CH|(P_GOLD<<5)|P_86BG ; call .Lbox
     mov edi, S_86 ; lea esi, [rbx + 21] ; mov edx, 44 ; mov ecx, (P_GOLD<<8)|F_UI|T_CTR ; call .Ltxt_s
-    mov edi, [r12 + UI_CATEGORY] ; call preset_category_sub ; mov rdi, rax
-    movzx ebx, BYTE PTR [rip + ui_hslot] ; dec ebx ; js .Ld_hs       /* hovering a sound slot: say what it does */
+    /* Top line: what the control under the pointer does, else the feel's subtitle */
+    movzx eax, BYTE PTR [rip + ui_hact] ; movzx ebx, BYTE PTR [rip + ui_hidx] ; mov edi, ebx ; dec eax ; cmp eax, 7 ; je .Ld_hf
+    cmp eax, 22 ; je .Ld_hk ; lea edi, [rbx + SP_KHINT] ; cmp eax, 9 ; je .Ld_ht ; lea edi, [rbx + SP_VHINT] ; cmp eax, 10 ; je .Ld_ht
+    mov edi, [r12 + UI_CATEGORY] ; cmp eax, N_HINT ; jae .Ld_hf ; lea rcx, [rip + .Lhints] ; movzx eax, WORD PTR [rcx + rax*2] ; test eax, eax ; jz .Ld_hf ; mov edi, eax
+.Ld_ht: mov esi, edi ; call .Lui_str ; mov rdi, rax ; jmp .Ld_hs
+.Ld_hf: call preset_category_sub ; mov rdi, rax ; jmp .Ld_hs
+.Ld_hk:
     lea eax, [rbx + 2] ; mov [rsp], rax ; shl ebx, 4 ; lea rcx, [rip + perf_slots] ; mov edi, [rcx + rbx] ; mov ebx, S_HEMPTY
     dec edi ; cmp edi, PRESET_COUNT ; jae .Ld_he
     call preset_get ; mov rdi, rax ; lea rsi, [rip + ui_tmp2] ; mov [rsp+8], rsi ; call preset_build_name ; mov ebx, S_HFULL
@@ -841,13 +870,13 @@ ui_text_ex:
     lea rdi, [rbp + US_CURPR] ; lea rsi, [rip + ui_tmp] ; call preset_build_name
     mov esi, HERO_X-4 ; mov edx, 123 ; mov ecx, (P_IVORY<<8)|F_DISP ; call .Lhero_t
     lea rdi, [rbp + US_CURPR] ; lea rsi, [rip + ui_tmp] ; call preset_build_scene
-    mov esi, HERO_X+14 ; mov edx, 157 ; mov ecx, (P_IDIM<<8)|F_ITAL ; call .Lhero_t
+    mov esi, HERO_X+14 ; mov edx, 159 ; mov ecx, (P_IDIM<<8)|F_ITAL ; call .Lwide_t
     lea rdi, [rbp + US_CURPR] ; lea rsi, [rip + ui_tmp] ; call preset_build_texture
-    mov esi, HERO_X+14 ; mov edx, 181 ; mov ecx, (P_ACC<<8)|F_UI ; call .Lhero_t
+    mov esi, HERO_X+14 ; mov edx, 182 ; mov ecx, (P_ACC<<8)|F_UI ; call .Lwide_t
 
     mov edi, S_PLAY ; mov ebx, S_PREVIEW ; mov eax, [r12 + UI_PLAYING] ; test eax, eax ; jz .Ld_pl ; mov ebx, S_SCOPE
     test al, 1 ; jz .Ld_pl ; mov edi, S_STOP
-.Ld_pl: mov esi, PLAY_X+PLAY_W/2 ; mov edx, PLAY_Y+27 ; mov ecx, (P_DARK<<8)|F_CUE|T_CTR ; call .Ltxt_s
+.Ld_pl: mov esi, PLAY_X+PLAY_W/2 ; mov edx, PLAY_Y+26 ; mov ecx, (P_DARK<<8)|F_CUE|T_CTR ; call .Ltxt_s
     mov edi, ebx ; mov esi, VIS_X+16 ; mov edx, VIS_Y+23 ; mov ecx, (P_IDIM<<8)|F_UI ; call .Ltxt_s
 
     movzx esi, BYTE PTR [rbp + US_CURPR + PR_ENGINE] ; and esi, 7 ; add esi, SP_ENG ; call .Lui_str ; mov [rsp], rax
@@ -1062,15 +1091,19 @@ ui_text_ex:
 .Ld_hp:
     mov rdi, [rbp + US_FB] ; mov ecx, UI_WIDTH*UI_HEIGHT
 .Ld_dm: mov eax, [rdi] ; shr eax, 2 ; and eax, 0x3F3F3F ; stosd ; dec ecx ; jnz .Ld_dm
-    mov edi, HB_X ; mov esi, HB_Y ; mov edx, HB_W ; mov ecx, HB_H ; mov r8d, BX_CH|(P_BDRHI<<5)|P_PAN ; call .Lbox
-    cmp BYTE PTR [rip + ui_help], 2 ; jne .Ld_hs1 ; call .Ldraw_song ; jmp .Ld_ho
+    cmp BYTE PTR [rip + ui_help], 2 ; jne .Ld_hs1
+    mov edi, HB_X ; mov esi, HB_Y ; mov edx, HB_W ; mov ecx, HB_H ; mov r8d, BX_CH|(P_BDRHI<<5)|P_PAN ; call .Lbox ; call .Ldraw_song ; jmp .Ld_ho
 .Ld_hs1:
-    mov edi, S_HELP ; mov esi, HB_X+32 ; mov edx, HB_Y+46 ; mov ecx, (P_IVORY<<8)|F_ITAL ; call .Ltxt_s
-    xor ebx, ebx
+    mov edi, KS_X ; mov esi, KS_Y ; mov edx, KS_W ; mov ecx, KS_H ; mov r8d, BX_CH|(P_BDRHI<<5)|P_PAN ; call .Lbox
+    mov edi, S_HELP ; mov esi, KS_X+32 ; mov edx, KS_Y+44 ; mov ecx, (P_IVORY<<8)|F_ITAL ; call .Ltxt_s
+    xor ebx, ebx ; mov r14d, KS_X+32 ; mov r15d, KS_Y+52
 .Ld_hl:
-    imul r15d, ebx, 22 ; add r15d, HB_Y+82
-    lea esi, [rbx*2 + SP_HELP] ; call .Lkeys ; mov esi, HB_X+32 ; mov edx, r15d ; mov ecx, (P_ACC<<8)|F_UI ; call .Ltxt_t
-    lea edi, [rbx*2 + SP_HELP+1] ; mov esi, HB_X+200 ; mov edx, r15d ; mov ecx, (P_IDIM<<8)|F_UI ; call .Ltxt_s
+    cmp ebx, KS_LEFT ; jne .Ld_h1 ; add r14d, KS_COL ; mov r15d, KS_Y+52
+.Ld_h1:
+    add r15d, 26 ; lea esi, [rbx*2 + SP_HELP+1] ; call .Lui_str ; mov r13d, (P_ACC<<8)|F_UI
+    cmp BYTE PTR [rax], 0 ; jne .Ld_h2 ; add r15d, 10 ; mov r13d, (P_IVORY<<8)|F_CUE                 /* no text: a heading */
+.Ld_h2: push rax ; push rax ; lea esi, [rbx*2 + SP_HELP] ; call .Lkeys ; mov esi, r14d ; mov edx, r15d ; mov ecx, r13d ; call .Ltxt_t ; pop rdi ; pop rax
+    lea esi, [r14 + 138] ; mov edx, r15d ; mov ecx, (P_IDIM<<8)|F_UI ; call ui_text_ex
     inc ebx ; cmp ebx, N_HELP ; jb .Ld_hl
 .Ld_end: add rsp, 64 ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; ret
 
@@ -1268,11 +1301,13 @@ ui_render_band:
 .La0:
     call .Lpos ; add eax, esi ; mov ecx, [rip + ui_count] ; lea edx, [rcx-1] ; test eax, eax ; cmovs eax, edx ; cmp eax, ecx ; jl .Lgo ; xor eax, eax
 .Lgo: /* select list position eax, clamped */
+    mov DWORD PTR [rip + ui_home], 0
     mov edx, [rip + ui_count] ; dec edx ; js .La_n ; xor ecx, ecx ; call io_clamp
     lea rcx, [rip + ui_list] ; movzx eax, WORD PTR [rcx + rax*2] ; mov [r12 + UI_CUR_PRESET], eax
     shr eax, 8 ; mov [r12 + UI_CATEGORY], eax ; call .Lsync ; call .Lreveal ; jmp .La_y
 .La1: mov eax, [r12 + UI_CATEGORY] ; add eax, esi
 .Lset_cat:
+    mov DWORD PTR [rip + ui_home], 0
     and eax, 15 ; mov [r12 + UI_CATEGORY], eax ; shl eax, 8 ; mov [r12 + UI_CUR_PRESET], eax
     mov DWORD PTR [r12 + UI_LIST_SCROLL], 0
 .Lq_clear:
@@ -1310,15 +1345,21 @@ ui_render_band:
 .La14: call io_clock_us ; mov ecx, [rip + ui_count] ; test ecx, ecx ; jz .La_n ; xor edx, edx ; div rcx ; mov eax, edx ; jmp .Lgo
 .La15: /* -1 (all) .. 15, wrapping */
     mov eax, [r12 + UI_TEX_FILTER] ; lea eax, [rax + rsi + 18] ; mov ecx, 17 ; call .Ldiv_u ; dec edx ; mov [r12 + UI_TEX_FILTER], edx ; jmp .La_y
-.La16: mov BYTE PTR [rip + ui_smode], 1 ; cmp BYTE PTR [rip + ui_view], 2 ; jne .La_y ; mov BYTE PTR [rip + ui_view], 0 ; jmp .La_y
+.La16: call .Lmark ; mov BYTE PTR [rip + ui_smode], 1 ; cmp BYTE PTR [rip + ui_view], 2 ; jne .La_y ; mov BYTE PTR [rip + ui_view], 0 ; jmp .La_y
 .La23: lea eax, [r10] ; add eax, [r12 + UI_LIST_SCROLL] ; cmp eax, [rip + ui_count] ; jae .La_n
     lea rcx, [rip + ui_list] ; movzx eax, WORD PTR [rcx + rax*2] ; jmp .Lfav
 .La24: mov eax, [r12 + UI_CUR_PRESET]                  /* the favourites list keeps an unmarked cue until reopened */
 .Lfav: call perf_fav_toggle ; jmp .La_y
+.Lmark: /* remember where a search or list started */
+    cmp DWORD PTR [rip + ui_home], 0 ; jne .Lmk_r ; mov eax, [r12 + UI_CUR_PRESET] ; inc eax ; mov [rip + ui_home], eax
+.Lmk_r: ret
+.Lleave: call .Lq_clear
+.Lback: /* nothing was picked: return there */
+    xor eax, eax ; xchg eax, [rip + ui_home] ; dec eax ; js .La_y ; mov [r12 + UI_CUR_PRESET], eax ; shr eax, 8 ; mov [r12 + UI_CATEGORY], eax ; jmp .La_y
 .La25: mov ecx, 1 ; jmp .Lview
 .La26: mov edi, [r12 + UI_CUR_PRESET] ; call preset_get ; mov rsi, rax ; lea rdi, [rip + ui_anchor] ; mov ecx, PRESET_SIZE ; rep movsb ; mov ecx, 2
 .Lview: /* open list ecx, or leave it */
-    movzx edx, BYTE PTR [rip + ui_view] ; push rcx ; push rdx ; call .Lq_clear ; pop rdx ; pop rcx ; cmp ecx, edx ; je .La_y
+    movzx edx, BYTE PTR [rip + ui_view] ; push rcx ; push rdx ; call .Lmark ; call .Lq_clear ; pop rdx ; pop rcx ; cmp ecx, edx ; je .Lback
     mov [rip + ui_view], cl ; inc DWORD PTR [rip + ui_qgen] ; mov DWORD PTR [r12 + UI_LIST_SCROLL], 0 ; jmp .La_y
 .La17: xor BYTE PTR [rip + ui_help], 1 ; jmp .La_y
 .La18: /* move the selected macro by 5 * dir */
@@ -1380,6 +1421,7 @@ ui_render_band:
 /* ui_set_cue(r12, eax=cue): show any cue, dropping a search or sound filter that could hide it */
 .globl ui_set_cue
 ui_set_cue:
+    mov DWORD PTR [rip + ui_home], 0
     mov [r12 + UI_CUR_PRESET], eax ; shr eax, 8 ; mov [r12 + UI_CATEGORY], eax ; mov DWORD PTR [r12 + UI_TEX_FILTER], -1
     call .Lq_clear ; call .Lsync ; jmp .Lreveal
 
@@ -1430,11 +1472,12 @@ ui_wheel:
 .globl ui_hover
 ui_hover:
     push r13 ; push r14 ; mov r13d, esi ; mov r14d, edx
-    xor r13d, r13d ; push r13 ; mov r13d, esi ; call .Lhit ; pop r13 ; jc .Lhv_0
-    cmp eax, 22 ; jne .Lhv_1 ; lea r13d, [r9 + r10*4 + 1]
-.Lhv_1: mov [rip + ui_hslot], r13b ; cmp eax, 11 ; jne .Lhv_s       /* piano keys have no single rect */
-.Lhv_0: mov [rip + ui_hslot], r13b ; xor r8d, r8d
-.Lhv_s: xor eax, eax ; cmp r8, [rip + ui_hov] ; je .Lhv_r ; mov [rip + ui_hov], r8 ; inc eax
+    call .Lhit ; jc .Lhv_0 ; imul ecx, r10d, 4 ; cmp eax, 22 ; je .Lhv_1 ; mov ecx, r10d
+.Lhv_1: add ecx, r9d ; mov ch, cl ; lea edx, [rax + 1] ; mov cl, dl ; cmp eax, 11 ; jne .Lhv_s ; mov ch, 0       /* piano keys have no single rect */
+    xor r8d, r8d ; jmp .Lhv_s
+.Lhv_0: xor ecx, ecx ; xor r8d, r8d
+.Lhv_s: xor eax, eax ; cmp r8, [rip + ui_hov] ; jne .Lhv_c ; cmp cx, [rip + ui_hact] ; je .Lhv_r
+.Lhv_c: mov [rip + ui_hov], r8 ; mov [rip + ui_hact], cx ; inc eax
 .Lhv_r: pop r14 ; pop r13 ; ret
 
 .globl ui_drag
@@ -1472,8 +1515,8 @@ ui_key:
     cmp ecx, QUERY_MAX ; jae .Lk_0 ; mov [r8 + rcx], al ; inc ecx ; jmp .Lk_q
 .Lk_bs: dec ecx ; js .Lk_0
 .Lk_q:  mov BYTE PTR [r8 + rcx], 0 ; mov [rip + ui_qlen], ecx ; inc DWORD PTR [rip + ui_qgen] ; jmp .Lk_y
-.Lk_en: mov BYTE PTR [rip + ui_smode], 0 ; jmp .Lk_y
-.Lk_cl: call .Lq_clear
+.Lk_en: mov BYTE PTR [rip + ui_smode], 0 ; mov DWORD PTR [rip + ui_home], 0 ; jmp .Lk_y
+.Lk_cl: call .Lleave
 .Lk_y:  call .La_y ; call .Lapply ; jmp .Lkr
 .Lk_n:
     cmp esi, 24 ; je .Lk_x ; cmp esi, 9 ; jne .Lk_d ; or cl, [rip + ui_view] ; jnz .Lk_cl
