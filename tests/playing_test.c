@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..13 = the check that failed. */
+ * Exit 0 = pass, 1..14 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -139,7 +139,17 @@ static long flute_periods(int at) {
     }
     return sum / 3;
 }
+/* Energy a dry plucked bass note loses from 0.5 to 1.5 s after the pluck. */
+static long pluck_tail(void) {
+    unsigned char p[40], *q = preset_get(5 * 256 + 13);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p); dsp_note_on(0, 36, 115); dsp_render_block(a, N); dsp_render_block(a, N);
+    dsp_render_block(b, N); dsp_render_block(b, N);
+    return energy(a, 4800) / (energy(b, 4800) + 1);
+}
 static int run(void) {
+    if (pluck_tail() > 100) return 14;                                                       /* a plucked string fades slowly at the end */
     if (ringing() > 7000) return 12;                                                         /* the aftersound of a held piano note stays */
     if (flute_periods(1500) - flute_periods(14000) < 24) return 13;                          /* a blown note slides up into pitch */
     static const unsigned char held_tex[] = {1, 5, 6, 8};

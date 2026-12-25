@@ -725,13 +725,14 @@ p2_bs_th_f:   .float .0015625     /* plucked bass body thump: 75 Hz in phase ste
 p2_bs_th_g:   .float 3.2          /* that thump's level against the string's */
 p2_bs_th_dt:  .float 0.00204167    /* 98 Hz in phase steps: it fades above G2 */
 p2_bs_att:    .float 0.012        /* plucked bass shortest attack, s */
-p2_bs_dec:    .float 1.3         /* plucked bass decay rate against the cue's */
+p2_bs_dec:    .float 2.6         /* plucked bass's first decay rate against the cue's */
 p1_pz_g:      .float 4.74876
-p1_pz_dec:    .float 2.1         /* pizzicato decay rate, octaves above the cue's at C4, and more per semitone up */
-p1_pz_dkt:    .float 0.055
+p1_pz_dec:    .float 3.8         /* first pizzicato decay rate, octaves above the cue's at C4, and more per semitone up */
+pl_slow:      .float 0.3, 0.11   /* how fast a plucked string fades at the end, against its start: harp, others */
+p1_pz_dkt:    .float 0.018
 p1_pz_lp:     .float 6.91152         /* fingertip corner over the note's frequency, times 2 pi */
 p1_pz_lpm:    .float .042           /* and its lowest corner: between a cello and a viola on the C below middle C */
-p1_hp_dec:    .float 1.8
+p1_hp_dec:    .float 2.0
 p1_br_dyn1:   .float 1.9         /* brightness against loudness: x (1.9 - 0.9 x) */
 p1_br_dyn2:   .float 0.9
 p1_br_tb_n0:  .float 57.0
@@ -2801,7 +2802,17 @@ dsp_fe_block_env:
 .Lbe_st_dec:
     vmovss xmm2, [rbx + PO_SUSTAIN]
     vsubss xmm3, xmm0, xmm2
-    vfmadd231ss xmm2, xmm3, [r15 + V_DEC_R8]
+    vmovss xmm4, [r15 + V_DEC_R8]
+    vucomiss xmm2, [rdi - 124] ; ja .Lbe_dec1
+    mov eax, [rbx + PO_TEXTURE] ; mov edx, 0x2082 ; bt edx, eax ; jnc .Lbe_dec1
+    /* Pizzicato, harp, plucked bass: a string loses its first energy fast and its last slowly */
+    vmovss xmm6, [rip + pl_slow] ; cmp eax, 7 ; je .Lbe_dec2
+    vmovss xmm6, [rip + pl_slow + 4]
+.Lbe_dec2:
+    vmovaps xmm5, xmm6 ; vfnmadd213ss xmm5, xmm0, xmm0 ; vaddss xmm5, xmm5, xmm6
+    vsubss xmm4, xmm4, [rdi - 128] ; vfmadd213ss xmm4, xmm5, [rdi - 128]
+.Lbe_dec1:
+    vfmadd231ss xmm2, xmm3, xmm4
     vmovaps xmm1, xmm2
     vsubss xmm4, xmm1, [rbx + PO_SUSTAIN]
     vandps xmm4, xmm4, [rip + v_abs_mask]
