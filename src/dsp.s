@@ -449,11 +449,12 @@ tex_drf_c:   .float 1.20, 0.60, 0.80, 0.80, 1.50, 9.00, 1.20, 1.20
 
 /* Unified 16-texture acoustic pitch scoop/drop defaults (when PR_PENV == 0) */
 fe_tex_penv_c:
-             .float 4.5, -6.0, 0.0, 0.0, 220.0, -18.0, -10.0, 10.0
-             .float -12.0, -4.0, 0.0, 0.0, 6.0, 110.0, 0.0, 40.0
-fe_tex_penv_ms:
-             .float 14.0, 40.0, 20.0, 20.0, 65.0, 240.0, 65.0, 18.0
-             .float 35.0, 22.0, 20.0, 20.0, 14.0, 55.0, 20.0, 32.0
+             .float 4.5, -50.0, 0.0, 0.0, 220.0, -70.0, -30.0, 10.0
+             .float -14.0, -4.0, 0.0, 0.0, 6.0, 110.0, 0.0, 40.0
+pe_kt:       .float -0.0556      /* above C4 the slide halves every 1.5 octaves */
+fe_tex_penv_ms:                              /* five time constants */
+             .float 14.0, 360.0, 20.0, 20.0, 65.0, 240.0, 450.0, 18.0
+             .float 650.0, 22.0, 20.0, 20.0, 14.0, 55.0, 20.0, 32.0
 
 dsp_f16:
     .word 0x3400, 0x3800, 0x3C00, 0x0000, 0x4000, 0x4200, 0x4400, 0x4500
@@ -2269,9 +2270,20 @@ dsp_fe_note_on:
     lea rdx, [rip + fe_tex_penv_c]
     vmovss xmm0, [rdx + rax*4]
     vmulss xmm1, xmm0, [rip + fe_inv1200]
-    call .Lnext_rng                         /* scoop depth +-35% per note */
+    call .Lnext_rng                         /* scoop depth +-35% per note, +-100% for players */
+    mov eax, [rbx + PO_TEXTURE] ; mov edx, 0x162 ; bt edx, eax ; jc .Lpe_play
     vmulss xmm0, xmm0, [rdi - 108]
     vfmadd213ss xmm0, xmm1, xmm1
+    jmp .Lpe_st
+.Lpe_play:                                  /* strings, brass, choir, flute: players find the pitch, some notes at once */
+    vfmadd213ss xmm0, xmm1, xmm1 ; vdivss xmm0, xmm0, [r15 + V_VEL]     /* as far when soft */
+    cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lpe_kt
+    vmovss xmm0, [rdi - 124]                /* pizzicato: the string is already in tune */
+.Lpe_kt:
+    vmovss [r15 + V_PENV_AMT], xmm0
+    lea eax, [r12 - 60] ; vcvtsi2ss xmm0, xmm0, eax ; vmulss xmm0, xmm0, [rip + pe_kt] ; vminss xmm0, xmm0, [rdi - 124]
+    call dsp_exp2 ; vmulss xmm0, xmm0, [r15 + V_PENV_AMT]
+.Lpe_st:
     vmovss [r15 + V_PENV_AMT], xmm0
     mov eax, [rbx + PO_TEXTURE]             /* .Lnext_rng clobbered eax */
     lea rdx, [rip + fe_tex_penv_ms]

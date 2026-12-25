@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..12 = the check that failed. */
+ * Exit 0 = pass, 1..13 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -119,8 +119,29 @@ static long ringing(void) {
     for (int i = 0; i < 7; i++) dsp_render_block(b, N);
     return energy(a, 4800) / (energy(b, N) + 1);
 }
+/* Samples taken by 20 periods of flute C5 from frame `at` on, times 16, averaged over 48 notes. */
+static long flute_periods(int at) {
+    unsigned char p[40], *q = preset_get(8);
+    long sum = 0;
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p);
+    for (int k = 0; k < 48; k++) {
+        dsp_note_on(0, 72, 100); dsp_render_block(a, N); dsp_note_off(72);
+        dsp_render_block(b, N); dsp_render_block(b, N);
+        long prev = 0; int n = 0, first = 0;
+        for (int i = at; n <= 20 && i < N - 46; i++) {      /* a half-period sum leaves the fundamental */
+            long y = 0;
+            for (int j = 0; j < 46; j++) y += a[2 * (i + j)];
+            if (prev < 0 && y >= 0 && i > first + 46) { if (!n) first = i; if (n++ == 20) sum += i - first; }
+            prev = y;
+        }
+    }
+    return sum / 3;
+}
 static int run(void) {
     if (ringing() > 7000) return 12;                                                         /* the aftersound of a held piano note stays */
+    if (flute_periods(1500) - flute_periods(14000) < 24) return 13;                          /* a blown note slides up into pitch */
     static const unsigned char held_tex[] = {1, 5, 6, 8};
     for (int i = 0; i < 4; i++) if (swell(held_tex[i]) < 200) return 11;                       /* strings, brass, choir, flute swell */
     if (swell(0) > 105) return 11;                                                           /* a struck string cannot */
