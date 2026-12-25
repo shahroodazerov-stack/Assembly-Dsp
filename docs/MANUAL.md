@@ -357,7 +357,7 @@ overriding `--note`. `--strum-ms MS` delays each note onset by `index × MS`
 
 A confirmation line with frames and path is printed to stdout. Output passes
 through Cytomic TPT-SVF mastering EQ + M/S imaging (LR4 @ 165 Hz), transformer
-saturation, glue compression, a 32-sample Kaiser true-peak lookahead limiter
+saturation, a 32-sample Kaiser true-peak lookahead limiter
 (C2 ceiling at −1.21 dBFS), and deterministic AVX2 TPDF dither before unbiased
 round-to-nearest-even 16-bit conversion.
 

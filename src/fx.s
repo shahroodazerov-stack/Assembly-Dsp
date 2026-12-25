@@ -23,8 +23,8 @@
  *   - Stage 3 + Stage 4: Abbey Road / Sterling Mastering Console & Noise-Shaped TPDF Output
  *       (NaN/Inf +-8.0 guard, 25 Hz sub HPF, LR4 185 Hz M/S bass rescue + 2.8 kHz Side air,
  *        4-band Pultec/Sterling EQ, singularity-free ADAA1 console + Thiran 0.5-samp AP +
- *        250 Hz LF iron-core transformer + 10 Hz DC servo, 19 kHz LP, 120 Hz SC-HPF dual-stage
- *        glue compressor, exact 48-tap BS.1770-4 32-sample peak-hold lookahead limiter + C2
+ *        250 Hz LF iron-core transformer + 10 Hz DC servo, 19 kHz LP,
+ *        exact 48-tap BS.1770-4 32-sample peak-hold lookahead limiter + C2
  *        ceiling, 2nd-order psychoacoustic noise-shaped TPDF dither w/ auto-black gate,
  *        exact v3 UI telemetry ABI: fx_scope_l, fx_scope_pos, fx_peak_l, fx_peak_r)
  */
@@ -414,28 +414,12 @@ mc_sat_g2:       .long 0x3DFAE148  /* 0.35^2 = 0.1225 (ADAA1 console drive^2) */
 mc_xfmr_a:       .long 0x3D03DF2C  /* 1 - exp(-2*pi*250/48000) = 0.03219526 */
 mc_xfmr_k2:      .long 0x3CCCCCCD  /* 0.025 (LF iron-core H2 warmth) */
 mc_sat_dc:       .long 0x3AAB75EA  /* 1 - exp(-2*pi*10/48000) = 0.00130814 */
-mc_sc_g:         .long 0x3BFF5BE3  /* tan(pi*120/48000)/(1+tan) = 0.00779294 */
-mc_ms_a:         .float 0.00208116
-mc_l2_c2:        .float -0.34484843
-mc_l2_c1:        .float  2.02466578
-mc_l2_c0:        .float -1.67487759
-mc_gl_thr:       .float  4.65069933 /* -(-4.65069933) = -14 dBFS power threshold */
-mc_gl_hw:        .float  0.99657843 /* 6 dB soft knee half-width in log2 power */
-mc_gl_ksc:       .float -0.06271458 /* -0.25 / (4 * hw) */
-mc_gl_n025:      .float -0.25       /* 2:1 ratio on power (log2_ms) */
-mc_gl_fa:        .float  0.00138792 /* 15 ms fast attack (shared by limiter slow att) */
-mc_gl_fr:        .float  0.00032046 /* 65 ms fast release */
-mc_gl_sa:        .float  0.00034698 /* 60 ms slow attack */
-mc_gl_sr:        .float  0.00006510 /* 320 ms slow release */
-mc_gl_n6:        .float -6.0
-mc_e2_c1:        .float  0.69514614
-mc_e2_c2:        .float  0.22756439
-mc_e2_c3:        .float  0.07711909
-mc_gl_mkup:      .float  1.18850223 /* +1.5 dB makeup gain */
+mc_lim_atts:     .float  0.00138792 /* 15 ms slow attack */
+mc_mkup:         .float  1.18850223 /* +1.5 dB into the limiter */
 mc_lim_th:       .long 0x3F5851EC  /* 0.845 (-1.46 dBTP target ceiling) */
 mc_lim_att:      .long 0x3E800000  /* 0.25 (99.94% settled over 26 LA samples) */
 mc_lim_relf:     .long 0x39C68E6C  /* 55 ms fast release = 0.00037872 */
-mc_lim_rels:     .long 0x38AEC161  /* 250 ms slow release = 0.00008333 */
+mc_lim_rels:     .float  0.0001736 /* 120 ms slow release: longer ones hold a chord down after its attack */
 mc_c2_knee:      .long 0x3F51EB85  /* 0.820 (-1.72 dBFS safety knee) */
 mc_c2_span:      .long 0x3D851EB8  /* 0.065 (ceil = 0.885 = -1.06 dBFS) */
 mc_c2_ispan:     .long 0x41762762  /* 1/0.065 = 15.384615 */
@@ -614,10 +598,6 @@ m_sat_rprev:     .zero 8          /* initialized to [1.0, 1.0] */
 m_sat_ap:        .zero 8
 m_sat_phi:       .zero 8
 m_sat_dc:        .zero 8
-m_gl_schp:       .zero 8          /* 120 Hz TPT 1-pole SC-HPF [sL, sR] */
-m_gl_ms:         .zero 4
-m_gl_grf:        .zero 4
-m_gl_grs:        .zero 4
 m_lim_g:         .zero 4          /* fast limiter gain (initialized to 1.0) */
 m_lim_gs:        .zero 4          /* slow limiter hold gain (initialized to 1.0) */
 m_lim_w:         .zero 4
@@ -3362,71 +3342,6 @@ fx_render_master_stage34:
     /* 5. ult_lp19k (19 kHz BW2 LPF) */
     lea rdi, [rip + m_ult_lp] ; lea rsi, [rip + svf_ult_lp19k] ; call .Lsvf_blk_lr
 
-    /* ======== STAGE 3C: 120 Hz TPT 1-Pole SC-HPF + Dual-Stage Log2 Glue Compressor ======== */
-    vmovq xmm10, QWORD PTR [rip + m_gl_schp]
-    vbroadcastss xmm11, [rip + mc_sc_g]
-    vmovss xmm12, [rip + m_gl_grf]
-    vmovss xmm13, [rip + m_gl_grs]
-    vmovss xmm15, [rip + m_gl_ms]
-    vmovss xmm7,  [rip + mc_gl_hw]
-    vxorps xmm8,  xmm7, [rip + v_sign_mask]
-    xor r10d, r10d
-.Lgl_lp:
-    vmovss xmm9, [r14 + r10*4]
-    vinsertps xmm9, xmm9, [r14 + MIX_BUF_R_OFFSET + r10*4], 0x10
-
-    /* 120 Hz TPT 1-pole Sidechain HPF (audio xmm9 phase-untouched!) */
-    vsubps xmm2, xmm9, xmm10
-    vmulps xmm2, xmm2, xmm11                    /* v = G*(x - s) */
-    vaddps xmm3, xmm2, xmm10                    /* y_lp = v + s */
-    vaddps xmm10, xmm3, xmm2                    /* s_next = y_lp + v */
-    vsubps xmm1, xmm9, xmm3                     /* x_sc = x - y_lp */
-
-    vmulps xmm1, xmm1, xmm1
-    vshufps xmm2, xmm1, xmm1, 0x01 ; vaddss xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rip + v_half]
-    vsubss xmm1, xmm1, xmm15 ; vfmadd231ss xmm15, xmm1, [rip + mc_ms_a]
-    vmaxss xmm1, xmm15, [rip + fc_1e_12]
-    vmovd eax, xmm1 ; mov ecx, eax ; shr ecx, 23 ; sub ecx, 127
-    and eax, 0x007FFFFF ; or eax, 0x3F800000 ; vmovd xmm2, eax
-    vcvtsi2ss xmm3, xmm3, ecx
-    vmovss xmm4, [rip + mc_l2_c2] ; vfmadd213ss xmm4, xmm2, [rip + mc_l2_c1]
-    vfmadd213ss xmm4, xmm2, [rip + mc_l2_c0] ; vaddss xmm4, xmm4, xmm3
-    vaddss xmm4, xmm4, [rip + mc_gl_thr]
-    vxorps xmm0, xmm0, xmm0
-    vucomiss xmm4, xmm8 ; jbe .Lgl_done
-    vucomiss xmm4, xmm7 ; jae .Lgl_hi
-    vaddss xmm0, xmm4, xmm7 ; vmulss xmm0, xmm0, xmm0 ; vmulss xmm0, xmm0, [rip + mc_gl_ksc]
-    jmp .Lgl_done
-.Lgl_hi:
-    vmulss xmm0, xmm4, [rip + mc_gl_n025]
-.Lgl_done:
-    vmovss xmm2, [rip + mc_gl_fr] ; vucomiss xmm0, xmm12 ; jae .Lgl_f1 ; vmovss xmm2, [rip + mc_gl_fa]
-.Lgl_f1:
-    vsubss xmm3, xmm0, xmm12 ; vfmadd231ss xmm12, xmm3, xmm2
-    vmovss xmm2, [rip + mc_gl_sr] ; vucomiss xmm0, xmm13 ; jae .Lgl_s1 ; vmovss xmm2, [rip + mc_gl_sa]
-.Lgl_s1:
-    vsubss xmm3, xmm0, xmm13 ; vfmadd231ss xmm13, xmm3, xmm2
-    vminss xmm0, xmm12, xmm13
-    vmaxss xmm0, xmm0, [rip + mc_gl_n6]
-    vxorps xmm1, xmm1, xmm1 ; vminss xmm0, xmm0, xmm1
-    vroundss xmm1, xmm0, xmm0, 9 ; vcvttss2si eax, xmm1 ; vsubss xmm2, xmm0, xmm1
-    vmovss xmm3, [rip + mc_e2_c3] ; vfmadd213ss xmm3, xmm2, [rip + mc_e2_c2]
-    vfmadd213ss xmm3, xmm2, [rip + mc_e2_c1] ; vfmadd213ss xmm3, xmm2, [rip + v_one]
-    add eax, 127 ; shl eax, 23 ; vmovd xmm4, eax ; vmulss xmm3, xmm3, xmm4
-    vmulss xmm3, xmm3, [rip + mc_gl_mkup]
-    vbroadcastss xmm3, xmm3 ; vmulps xmm9, xmm9, xmm3
-
-    vmovss [r14 + r10*4], xmm9
-    vextractps [r14 + MIX_BUF_R_OFFSET + r10*4], xmm9, 1
-    inc r10d
-    cmp r10d, r13d
-    jb .Lgl_lp
-
-    vmovq QWORD PTR [rip + m_gl_schp], xmm10
-    vmovss [rip + m_gl_grf], xmm12
-    vmovss [rip + m_gl_grs], xmm13
-    vmovss [rip + m_gl_ms], xmm15
-
     /* ======== STAGE 3D: 48-Tap BS.1770-4 (256-bit In-Register!) + 32-Samp Peak-Hold Limiter + C2 ======== */
     mov r8d, [rip + m_lim_w]
     lea r9,  [rip + bs1770_taps]
@@ -3443,6 +3358,7 @@ fx_render_master_stage34:
 .Llim_lp:
     vmovss xmm9, [r14 + r10*4]
     vinsertps xmm9, xmm9, [r14 + MIX_BUF_R_OFFSET + r10*4], 0x10
+    vbroadcastss xmm0, [rip + mc_mkup] ; vmulps xmm9, xmm9, xmm0
 
     /* Shift 12-tap stereo BS.1770-4 history IN REGISTERS (zero memory ops, zero STLF!) */
     vpalignr ymm12, ymm12, ymm11, 12            /* [L7..10 | R7..10] */
@@ -3512,9 +3428,9 @@ fx_render_master_stage34:
     vucomiss xmm1, xmm14 ; jae .Llim_f ; vmovss xmm2, [rip + mc_lim_att]
 .Llim_f:
     vsubss xmm3, xmm1, xmm14 ; vfmadd231ss xmm14, xmm3, xmm2
-    /* Slow program-hold stage (xmm13): att=15ms (mc_gl_fa), rel=250ms */
+    /* Slow program-hold stage (xmm13): att=15ms, rel=120ms */
     vmovss xmm2, [rip + mc_lim_rels]
-    vucomiss xmm1, xmm13 ; jae .Llim_s ; vmovss xmm2, [rip + mc_gl_fa]
+    vucomiss xmm1, xmm13 ; jae .Llim_s ; vmovss xmm2, [rip + mc_lim_atts]
 .Llim_s:
     vsubss xmm3, xmm1, xmm13 ; vfmadd231ss xmm13, xmm3, xmm2
     vminss xmm7, xmm14, xmm13                   /* g_lim = min(g_fast, g_slow) */

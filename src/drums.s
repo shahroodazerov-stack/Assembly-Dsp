@@ -97,7 +97,7 @@
 .Ld_m3:   .float -3
 .Ld_9:    .float 9
 .Ld_27:   .float 27
-.Ld_full: .float 22500             /* loudest hit: leaves the band as much room as fc_head in dsp.s leaves its notes */
+.Ld_full: .float 25000             /* loudest hit: leaves the band as much room as fc_head in dsp.s leaves its notes */
 .Ld_knee: .float 27000
 .Ld_room: .float 5700              /* what is left above the knee */
 .Ld_abs:  .long 0x7FFFFFFF

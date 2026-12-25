@@ -195,8 +195,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
     sub HPF, **LR4 185 Hz M/S bass rescue** + 2.8 kHz Side air, 4-band Pultec /
     Sterling EQ (`+0.9 dB` @ 80 Hz, `-1.4 dB` @ 320 Hz, `+1.4 dB` @ 3.8 kHz,
     `+2.6 dB` @ 9.5 kHz), singularity-free ADAA1 console + Thiran 0.5-samp AP +
-    250 Hz iron-core LF transformer + 10 Hz DC servo, 19 kHz LP, **120 Hz SC-HPF**
-    dual-stage glue compressor, **exact 48-tap ITU-R BS.1770-4 32-sample peak-hold
+    250 Hz iron-core LF transformer + 10 Hz DC servo, 19 kHz LP, **exact 48-tap ITU-R BS.1770-4 32-sample peak-hold
     lookahead limiter** (`-1.46 dBTP` target) + C2 ceiling, and **2nd-order
     psychoacoustic noise-shaped TPDF dither** with `-110/-116 dBFS` hysteresis
     auto-black gate → unbiased S16LE.
