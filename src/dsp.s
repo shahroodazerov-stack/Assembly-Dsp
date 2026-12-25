@@ -8198,6 +8198,8 @@ dsp_note_on:
     vmovq xmm0, QWORD PTR [r15 + 232] ; vmovq xmm1, QWORD PTR [rip + dsp_steal_lr]
     vaddps xmm1, xmm1, xmm0 ; vmovq QWORD PTR [rip + dsp_steal_lr], xmm1
 .Lon_init:
+    test ebx, ebx ; jnz .Lon_held ; call fx_rev_sync            /* rsi only matters with a note held */
+.Lon_held:
     /* Legato: strings, brass, choir & flute, when exactly one note has been held for over 0.1 s.
        Notes struck together, and further notes of a held chord, keep their own full attack. */
     mov eax, [rip + p_base + 4] ; mov edx, 0x162 ; bt edx, eax ; jnc .Lon_nleg
