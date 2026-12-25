@@ -273,7 +273,22 @@ try:
     at(752, 476, "mousedown", 1); at(777, 476); xdo("mouseup", 1); xdo("key", "shift+F9"); time.sleep(0.3)
     got = open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120]
     check("second sound controls in the window", got == slot(2, 59, 50)[:8], list(got))
+    # A player that ends (a speaker was unplugged) stops Play, and the next Play starts a new one.
+    xdo("key", "space"); time.sleep(0.6); live = title()[4]
+    subprocess.run(["pkill", "-P", str(app.pid)]); time.sleep(0.6); stopped = title()
+    xdo("key", "space"); time.sleep(0.6); again = title(); xdo("key", "space"); time.sleep(0.2)
+    check("sound comes back after the player ends", live == 1 and (stopped[1], stopped[4]) == (0, 0) and (again[1] & 1, again[4]) == (1, 1), (live, stopped, again))
     os.close(fd); xdo("key", "Escape"); app.wait(5); check("clean exit with a second sound", app.returncode == 0)
+
+    # The program opens with the sound it was closed with. A damaged file changes nothing.
+    def reopen():
+        p = launch(); time.sleep(0.2); cue = title()[0]
+        xdo("key", "shift+F9"); time.sleep(0.3); got = open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:128]
+        return p, cue, got
+    last = os.path.join(tmp, ".celluloid86.last"); was = open(last, "rb").read(); p, cue, got = reopen()
+    check("the last sound is back after a restart", len(was) == 16 and was[5] and got == was and cue + 1 == was[0] + 256 * was[1], (list(was), list(got)))
+    p.terminate(); p.wait(); open(last, "wb").write(b"\xff" * 16); p, cue, got = reopen(); check("a damaged file opens the first cue", cue == 0 and got[8:] == bytes(8), list(got))
+    xdo("key", "Escape"); p.wait(5)
 finally:
     for p in reversed(procs):
         if p.poll() is None:

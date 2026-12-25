@@ -85,7 +85,7 @@ scales up to 2560×1600.
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
 | <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
-| <kbd>,</kbd> | Looper: wait for your first phrase, close it so that it repeats, then start and end each new layer (see below) |
+| <kbd>,</kbd> or `+ Loop` | Looper: wait for your first phrase, close it so that it repeats, then start and end each new layer (see below) |
 | <kbd>.</kbd> | Stop the loop, or start it again from the top |
 | <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
@@ -118,10 +118,17 @@ Lines mark -12, -24 and -36 dB. Red means louder than about -1 dB, `Clip` means 
 `Silent` means a note is on but nothing comes out.
 
 The top-right status field shows `Live audio` while PCM is flowing, `Ready` when
-idle, `No audio player - export works` when no backend could start, and the
+idle, `No sound: install alsa-utils` when no audio player was found (export still works),
+`Sound stopped. Press Play` when the player ended, for example because a speaker was
+unplugged, and the
 result of the last WAV export, recording or sound slot until the next action. `Rec`
 counts the running time of a take, and the keyboard panel shows whether a MIDI
 port is connected.
+
+### Your sound is kept
+
+The synth opens with the sound you closed it with: the cue, voicing, sliders and second
+sound. It is stored in `~/.celluloid86.last`; delete that file to start with the first cue.
 
 ### Turning a MIDI song into a WAV
 
@@ -220,7 +227,8 @@ music program and add "Celluloid 86" as an instrument.
 
 ### Live audio backend
 
-`--ui` needs `aplay` from `alsa-utils` for speakers:
+`--ui` needs `aplay` from `alsa-utils` for speakers. Without it, the synth uses `pacat` from
+`pulseaudio-utils`, which also works with PipeWire:
 
 ```bash
 # normal path: aplay found in /usr/bin, /bin, or /usr/local/bin
