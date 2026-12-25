@@ -68,6 +68,7 @@ scales up to 2560×1600.
 | <kbd>N</kbd> | Random cue from the visible list |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); a running audition moves with it |
+| <kbd>L</kbd> or the arrows beside `+ Second sound` | Add or change a second sound. Click `All keys` to give it only the keys below a note, which the arrows or the wheel move; a line above those keys marks them. The small slider sets its level |
 | <kbd>Tab</kbd> or `Drums` | Switch the computer keys, the on-screen piano and MIDI between the cue and the drum kit. The piano keys then show the drum names |
 | <kbd>V</kbd> | Cycle chord voicing (`Note`, `5th`, `Triad`, `Open`) |
 | <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a slider, then lower / raise / reset it |
