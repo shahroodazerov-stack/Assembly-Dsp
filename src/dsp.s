@@ -717,6 +717,7 @@ p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
 p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
+p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#6 */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
 p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
@@ -5775,6 +5776,11 @@ dsp_phys1_post_body:
     cmp eax, 1 ; jne .Lpb_nlp
     movzx r10d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; sub r10d, 36 ; vcvtsi2ss xmm6, xmm6, r10d
     vmovss xmm7, [rip + p1_str_lpk] ; vfmadd213ss xmm6, xmm7, [rip + p1_str_lpb]
+    cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpb_nhi
+    mov r11d, 49 ; cmp r10d, r11d ; cmovg r10d, r11d ; sub r10d, 41 ; jle .Lpb_nhi   /* bowed above F5: recorded violins get darker again */
+    vcvtsi2ss xmm7, xmm7, r10d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lph]
+    vfmadd132ss xmm7, xmm8, [rip + p1_str_lph] ; vbroadcastss xmm7, xmm7 ; vmulps xmm4, xmm4, xmm7      /* as loud as before */
+.Lpb_nhi:
     vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8 ; vbroadcastss xmm8, xmm6
     cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lpb_nlp   /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
     vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm] ; vminss xmm6, xmm6, [rip + v_one] ; vbroadcastss xmm8, xmm6
