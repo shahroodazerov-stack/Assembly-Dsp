@@ -85,7 +85,7 @@ scales up to 2560×1600.
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
 | <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
-| <kbd>,</kbd> | Looper: wait for your first phrase, close it so that it repeats, then start and end each new layer (see below) |
+| <kbd>,</kbd> or `+ Loop` | Looper: wait for your first phrase, close it so that it repeats, then start and end each new layer (see below) |
 | <kbd>.</kbd> | Stop the loop, or start it again from the top |
 | <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |

@@ -58,6 +58,11 @@ try:
     xdo("key", "c"); time.sleep(n / 48000 + 0.5); xdo("key", "c"); time.sleep(0.3)
     w = np.fromfile(os.path.join(tmp, "celluloid86-take-001.wav"), "<i2")[22:].astype(int)[::2]
     check("a take includes the loop", same(w[:n], first[-n:]) <= 2)
+    # The same with the mouse. In the stopped loop the Stop button is gone, and the first button plays.
+    click = lambda x: (xdo("mousemove", "--window", wid, x, 221, "click", 1), time.sleep(0.2))
+    grows = lambda: (time.sleep(1.5), os.path.getsize(pcm), time.sleep(0.5), os.path.getsize(pcm))[1::2]
+    click(755); a, b = grows(); click(755); c, d = grows(); click(660); time.sleep(n / 48000 + 1); again = same(heard(n / 48000)[-n:], first[-n:])
+    check("the window's buttons stop and start the loop", a == b == c == d and again <= 2, (a, b, c, d, again))
     # Nine loud layers stay below full scale.
     for k in range(9):
         xdo("key", "comma"); time.sleep(0.1); send(0x90, 40 + 5 * k, 127, 45 + 5 * k, 127); time.sleep(0.4); send(0x80, 40 + 5 * k, 0, 45 + 5 * k, 0); xdo("key", "comma"); time.sleep(0.1)
