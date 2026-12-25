@@ -714,15 +714,15 @@ p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
 p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
-p2_bs_pk:     .float 0.38, 0.15, 0.12   /* plucked bass partials 2-4 */
-p2_bs_pkw:    .float 0.17
+p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.03, 0.5   /* plucked bass partials 2-5, then the step from each to the next */
 p2_bs_pkg:    .float 2.2         /* level made up for the lost upper partials */
-p2_bs_dec:    .float 2.1
-p1_pz_g:      .float 2.6
-p1_pz_dec:    .float 1.5         /* pizzicato decay rate, octaves above the cue's, and more per semitone above C4 */
+p2_nyq_free:  .float .03, .12     /* phase steps whose 12th / 3rd partial stays under 0.36 fs */
+p2_bs_dec:    .float 1.8         /* plucked bass decay rate against the cue's */
+p1_pz_g:      .float 4.74876
+p1_pz_dec:    .float 2.1         /* pizzicato decay rate, octaves above the cue's, and more per semitone above C4 */
 p1_pz_dkt:    .float 0.055
-p1_pz_lp:     .float 0.063354
-p1_pz_mk:     .float 96
+p1_pz_lp:     .float 6.91152         /* fingertip corner over the note's frequency, times 2 pi */
+p1_pz_lpm:    .float 0.017
 p1_hp_dec:    .float 1.8
 p1_br_dyn1:   .float 1.9         /* brightness against loudness: x (1.9 - 0.9 x) */
 p1_br_dyn2:   .float 0.9
@@ -1127,7 +1127,7 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
 .equ BRI_SN0, 64
 .equ BRI_SK, 68
 .equ BRI_SIZE, 72
-p1_br_horn:      .float 551.6, 0.5196, 0, 1.04544, 4500, 0.41, 0, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, 0, 2, 47, 0.0145
+p1_br_horn:      .float 551.6, 0.5196, 0, 1.04544, 4500, 0.41, 0, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145
 p1_br_tpt:       .float 1450, .42, 0, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 60, .0145
 /* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
 p1_br_near:      .float 0.89
@@ -1737,6 +1737,15 @@ dsp_wave8:
     vmulps ymm5, ymm9, ymm0 ; vsubps ymm5, ymm5, [rip + v_one]    /* T2 */
     vmovaps ymm6, ymm0 ; vfmsub231ps ymm6, ymm9, ymm5             /* T3 */
     mov ecx, 3
+    vucomiss xmm12, [rip + p2_nyq_free] ; ja .Lch_hi
+.Lch_lo:                                                          /* H12 below 0.36 fs: no taper needed */
+    inc ecx
+    vmovaps ymm1, ymm6 ; vfmsub213ps ymm6, ymm9, ymm5 ; vmovaps ymm5, ymm1
+    cmp ecx, 5 ; jb .Lch_lo
+    vbroadcastss ymm3, xmm8 ; vfmadd231ps ymm4, ymm6, ymm3
+    vmulss xmm8, xmm8, xmm7
+    cmp ecx, 12 ; jb .Lch_lo
+    ret
 .Lch_hi:
     inc ecx
     vmovaps ymm1, ymm6 ; vfmsub213ps ymm6, ymm9, ymm5 ; vmovaps ymm5, ymm1   /* T(n) = 2x T(n-1) - T(n-2) */
@@ -2183,7 +2192,10 @@ dsp_fe_note_on:
     vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
     vmovss xmm1, [rip + p1_hp_dec] ; cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; je .Lno_dkm   /* gut harp strings */
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_dkp
-    vmovss xmm1, [rip + p2_bs_dec] ; cmp DWORD PTR [rbx + PO_TEXTURE], 13 ; je .Lno_dkm
+    cmp DWORD PTR [rbx + PO_TEXTURE], 13 ; jne .Lno_dkpz
+    vmovss xmm0, [rip + fe_u8_dec] ; vdivss xmm0, xmm0, [rsp + 16]   /* plucked bass: the hand damps every key alike */
+    vmovss xmm1, [rip + p2_bs_dec] ; jmp .Lno_dkm
+.Lno_dkpz:
     cmp DWORD PTR [rbx + PO_TEXTURE], 1 ; jne .Lno_dkp
     vmovaps xmm4, xmm0                      /* pizzicato: the finger damps the string, short ones most */
     lea eax, [r12 - 60] ; xor ecx, ecx ; test eax, eax ; cmovs eax, ecx ; vcvtsi2ss xmm0, xmm0, eax
@@ -2269,6 +2281,9 @@ dsp_fe_note_on:
     mov eax, 0x81 ; mov ecx, [rbx + PO_TEXTURE] ; bt eax, ecx ; jnc .Lno_kt
     vmaxss xmm0, xmm0, [rdi - 124] ; vaddss xmm0, xmm0, [rdi + 4]   /* piano, harp: the string model sets brightness, so keep the filter clear */
 .Lno_kt:
+    cmp ecx, 13 ; jne .Lno_ktb ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_kts
+    vmaxss xmm1, xmm0, [rdi - 124] ; vfmadd231ss xmm0, xmm1, [rip + fe_3] ; jmp .Lno_kts   /* plucked bass: never filter away the string itself */
+.Lno_ktb:
     cmp ecx, 1 ; jne .Lno_kts
     vmaxss xmm1, xmm0, [rdi - 124] ; vfmadd231ss xmm0, xmm1, [rip + fe_3]   /* violins: the cutoff keeps the same harmonics at every pitch above C4 */
     vaddss xmm0, xmm0, [rdi - 120]
@@ -5664,10 +5679,9 @@ dsp_phys1_post_body:
     movzx r10d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; sub r10d, 36 ; vcvtsi2ss xmm6, xmm6, r10d
     vmovss xmm7, [rip + p1_str_lpk] ; vfmadd213ss xmm6, xmm7, [rip + p1_str_lpb]
     vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8 ; vbroadcastss xmm8, xmm6
-    cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lpb_nlp   /* pizzicato: soft fingertip, two poles near 500 Hz with the fundamental's loss made up */
-    vbroadcastss xmm8, [rip + p1_pz_lp]
-    vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_mk] ; vmulss xmm6, xmm6, xmm6
-    vaddss xmm6, xmm6, [rip + v_one] ; vmulss xmm6, xmm6, [rip + p1_pz_g] ; vbroadcastss xmm6, xmm6 ; vmulps xmm4, xmm4, xmm6
+    cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lpb_nlp   /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
+    vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm] ; vminss xmm6, xmm6, [rip + v_one] ; vbroadcastss xmm8, xmm6
+    vbroadcastss xmm6, [rip + p1_pz_g] ; vmulps xmm4, xmm4, xmm6
 .Lpb_nlp:
     cmp eax, 5 ; jne .Lpb_nmute                /* brass: corner and gain set per note */
     vbroadcastss xmm4, [rdi + VE4X_BR] ; vbroadcastss xmm5, [rdi + VE4X_BR + 4]
@@ -5710,6 +5724,7 @@ dsp_phys1_post_body:
 .Lpb_str:
     test    r8d, r8d ; jle .Lpb_ret1
     /* Wood modes, left and right side by side: x += sum(m1 * bandpass) */
+    cmp     DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpbs_wk   /* a fingertip hardly drives the wood modes */
     lea     r9, [rdi + VE4X_WD] ; xor eax, eax
     vmovaps ymm12, [r9] ; vmovaps ymm13, [r9 + 32] ; vmovaps ymm14, [r9 + 64] ; vmovaps ymm15, [r9 + 96]
     vmovaps ymm8, [r9 + 128] ; vmovaps ymm9, [r9 + 160] ; vmovaps ymm10, [r9 + 192] ; vmovaps ymm11, [r9 + 224]
@@ -5730,6 +5745,7 @@ dsp_phys1_post_body:
     vmovshdup xmm5, xmm5 ; vaddss xmm2, xmm2, xmm5 ; vmovss [rcx + rax*4], xmm2
     inc     eax ; cmp eax, r8d ; jb .Lpbs_wl
     vmovaps [r9 + 128], ymm8 ; vmovaps [r9 + 160], ymm9 ; vmovaps [r9 + 192], ymm10 ; vmovaps [r9 + 224], ymm11
+.Lpbs_wk:
     vmovaps ymm8,  [rdi + 128]                /* V_AUX: ic1[8] (32-B aligned) */
     vmovups ymm9,  [rdi + 336]                /* VF_EQ_ST: ic2[8] (16-B aligned -> vmovups!) */
     vbroadcastss ymm10, [rip + p1_str_g_dry]
@@ -6909,12 +6925,14 @@ dsp_phys2_osc_subblock:
     call .Lp2_nyq44
     vmulss xmm0, xmm0, xmm3 ; vmovss [rsp + 176], xmm0
 
-    /* Puff SVF params: f_puff = clamp(950 + 2.8*f_inst, 1400, 5200) -> [rsp+180..192] */
+    /* Puff SVF params, once per block: f_puff = clamp(950 + 2.8*f_inst, 1400, 5200) -> [rsp+180..192] */
+    test r13d, r13d ; jnz .Lorg_pfk
     vmovss xmm0, [rip + p2_fc_950] ; vfmadd231ss xmm0, xmm13, [rip + p2_fc_280]
     vmaxss xmm0, xmm0, [rip + p2_fc_1400] ; vminss xmm0, xmm0, [rip + p2_fc_5200]
     vmulss xmm0, xmm0, [rbp - 76] ; call dsp_tan_x
     vmovss xmm1, [rip + p2_fc_3125]
     call .Ltpt_svf_coef ; vmovss [rsp + 180], xmm3 ; vmovss [rsp + 184], xmm4 ; vmovss [rsp + 188], xmm5
+.Lorg_pfk:
 
     vsubss xmm0, xmm12, [rip + p2_fc_012] ; vmaxss xmm0, xmm0, [rbp - 124]
     vmovss xmm1, [rbp - 128] ; vfnmadd231ss xmm1, xmm0, [rip + p2_fc_35_f]
@@ -6983,13 +7001,19 @@ dsp_phys2_osc_subblock:
     vbroadcastss ymm1, xmm8 ; vmulps ymm0, ymm0, ymm1 ; vbroadcastss ymm1, [rcx + r12*4 + 16] ; vaddps ymm0, ymm0, ymm1
     call dsp_sin8
     vmulss xmm8, xmm8, xmm12                          /* this pipe's phase increment */
-    vmovaps xmm2, xmm8 ; call .Lp2_nyq45 ; vbroadcastss ymm4, xmm2 ; vmulps ymm4, ymm4, ymm0
     vaddps ymm9, ymm0, ymm0 ; vmulps ymm5, ymm9, ymm0 ; vsubps ymm5, ymm5, [rip + v_one]    /* T2 */
+    vucomiss xmm8, [rip + p2_nyq_free + 4] ; ja .Lorg_mxn
+    vbroadcastss ymm3, [rip + p2_mxt_k + 12] ; vmovaps ymm4, ymm0 ; vfmadd231ps ymm4, ymm5, ymm3   /* third partial below 0.36 fs: no taper */
+    vfmsub213ps ymm5, ymm9, ymm0 ; vbroadcastss ymm3, [rip + p2_mxt_k + 16] ; vfmadd231ps ymm4, ymm5, ymm3
+    jmp .Lorg_mxg
+.Lorg_mxn:
+    vmovaps xmm2, xmm8 ; call .Lp2_nyq45 ; vbroadcastss ymm4, xmm2 ; vmulps ymm4, ymm4, ymm0
     vaddss xmm2, xmm8, xmm8 ; call .Lp2_nyq44 ; vmulss xmm3, xmm3, [rip + p2_mxt_k + 12] ; vbroadcastss ymm3, xmm3
     vfmadd231ps ymm4, ymm5, ymm3
     vfmsub213ps ymm5, ymm9, ymm0                      /* T3 */
     vmulss xmm2, xmm8, [rbp - 32] ; call .Lp2_nyq44 ; vmulss xmm3, xmm3, [rip + p2_mxt_k + 16] ; vbroadcastss ymm3, xmm3
     vfmadd231ps ymm4, ymm5, ymm3
+.Lorg_mxg:
     lea rcx, [rip + p2_mxt_pan]
     vmovss xmm1, [rsp + 196] ; vmulss xmm2, xmm1, [rcx + r12*4 + 4] ; vmulss xmm1, xmm1, [rcx + r12*4]
     vbroadcastss ymm1, xmm1 ; vbroadcastss ymm2, xmm2
@@ -7141,15 +7165,17 @@ dsp_phys2_osc_subblock:
 /* TEX 4 (Sub Pulse) & TEX 13 (Warm Bass) — Strictly Mono E5          */
 /* ================================================================== */
 .Los_bass:
+    cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lbs_held
+    /* Plucked string: partials 1-4 as recorded, 5-12 falling away */
+    vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rip + p2_bs_pk] ; call .Lp2_cheb4
+    vmovss xmm12, [r14 + VR_DT1] ; vmovss xmm8, [rip + p2_bs_pk + 12] ; vmovss xmm7, [rip + p2_bs_pk + 16] ; call .Lp2_cheb_hi
+    vmovaps ymm14, ymm4 ; jmp .Lbs_o1
+.Lbs_held:
     /* 1) O1 */
     vmovups ymm0, [r14 + VR_PH1_8]
     vbroadcastss ymm1, [r14 + VR_DT1] ; vbroadcastss ymm2, [r14 + VR_IDT1]
     mov eax, [rbx + PO_WAVE1] ; cmp eax, 5 ; jne .Lbs_w1 ; mov eax, 2
 .Lbs_w1: call dsp_wave8 ; vmovaps ymm14, ymm0
-    cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lbs_w1g             /* plucked string: mostly a sine, partials 2-4 below */
-    vbroadcastss ymm9, [rip + p2_bs_pkw] ; vmulps ymm14, ymm14, ymm9
-    vmovups ymm0, [r14 + VR_PH1_8] ; call dsp_sin8 ; vaddps ymm14, ymm14, ymm0
-.Lbs_w1g:
 
     /* 2) Dynamic velocity+fenv H2/H3/H4 transformer warmth (Nyquist tapered!) */
     vmovss xmm4, [r14 + VR_P2_FENV_S]
@@ -7170,15 +7196,13 @@ dsp_phys2_osc_subblock:
     cmp r12d, 2 ; je .Lbs_h4 ; vmulss xmm2, xmm2, xmm6 ; jmp .Lbs_hgo
 .Lbs_h4: vmulss xmm2, xmm2, xmm7
 .Lbs_hgo:
-    cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lbs_npk
-    lea rax, [rip + p2_bs_pk] ; vmovss xmm2, [rax + r12*4]
-.Lbs_npk:
     vbroadcastss ymm9, xmm2
     vbroadcastss ymm0, xmm0 ; vmulps ymm0, ymm0, [r14 + VR_PH1_8] ; call dsp_sin8
     vfmadd231ps ymm14, ymm0, ymm9
 .Lbs_ov_nx:
     inc r12d ; cmp r12d, 3 ; jb .Lbs_ov
 
+.Lbs_o1:
     vbroadcastss ymm1, [rbx + PO_OSC1_G] ; vmulps ymm14, ymm14, ymm1
 
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lbs_no2     /* one plucked string: no second oscillator, nothing an octave below */
