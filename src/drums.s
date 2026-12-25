@@ -410,7 +410,8 @@ drum_hit:
     fld DWORD PTR [r14 + 20] ; call .Lxt ; fstp DWORD PTR [rbx + r13*4 + DV_KD]
     fld DWORD PTR [r14 + 12] ; fmul DWORD PTR [rip + dr_gain]
     fld1 ; fld DWORD PTR [rip + dr_hard] ; fcomi st, st(1) ; fcmovnb st, st(1) ; fstp st(1)               /* a soft stroke on a skin rattles */
-    test r15d, r15d ; jnz 1f ; fmul st(1), st                                                              /* wires and stick less */
+    test r15d, r15d ; jnz 1f ; mov eax, [rip + dr_near] ; cmp eax, [rip + .Ld_1] ; jne 1f                  /* wires and stick less; */
+    fmul st(1), st                                                                                         /* bare hands do not */
 1:  fstp st(0)
     lea rax, [rip + dr_panl] ; test r13b, 1 ; jz 1f ; add rax, 4
 1:  fmul DWORD PTR [rax] ; fstp DWORD PTR [rbx + r13*4 + DV_NG]
