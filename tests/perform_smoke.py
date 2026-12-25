@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive the live performance layer under Xvfb: held polyphonic keys, auto-repeat,
 MIDI input, pedal, WAV takes and sound slots. Needs Xvfb + xdotool (else SKIP)."""
-import array, math, os, shutil, subprocess, sys, tempfile, time
+import array, math, os, shutil, struct, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build/celluloid86"))
@@ -173,6 +173,35 @@ try:
     check("typing in search neither plays nor records", title()[1] & 1 == 0 and title()[2] == 60 and not os.path.exists(take[:-5] + "2.wav"), title())
     xdo("key", "Escape")
     xdo("key", "Escape"); app.wait(5)
+
+    # Second sound, set up by the slots: felt piano (cue 0) with the strings of the same scene.
+    slot = lambda second, split, level: struct.pack("<I4B8b", 1, 0, second, split, level, *[0] * 8)
+    with open(os.path.join(tmp, ".celluloid86"), "wb") as f:
+        f.write(slot(2, 60, 100) + slot(2, 0, 100) + slot(2, 0, 0) + slot(0, 0, 0) + bytes(64))
+    app = launch()
+    fd = os.open(midi, os.O_WRONLY)
+    rms = lambda x: math.sqrt(sum(v * v for v in x) / len(x))
+
+    def held(key, note):
+        """Level early and late in a held note, with the pedal keeping it, then after it is let go."""
+        xdo("key", key); time.sleep(0.3)
+        send(0xB0, 64, 127, 0x90, note, 100); time.sleep(0.8); a = rms(tail(0.3))
+        send(0x80, note, 0); time.sleep(3); b = rms(tail(0.3))
+        send(0xB0, 64, 0); time.sleep(3.2); return a, b, rms(tail(0.2))
+    high, low, both, mute, single = held("F2", 72), held("F2", 50), held("F3", 72), held("F4", 72), held("F5", 72)
+    say = " ".join("/".join(f"{v:.0f}" for v in t) for t in (high, low, both, mute, single))
+    check("split: strings below, piano from the split up", low[1] > 0.6 * low[0] > 50 and high[1] < 0.6 * high[0], say)
+    check("layer: strings go on under the dying piano", both[1] > 3 * single[1] and both[0] > single[0])
+    check("second level 0 leaves the main sound alone", 0.6 < mute[0] / single[0] < 1.6 and mute[1] < 2 * single[1])
+    check("pedal up ends the second sound too", low[2] < low[1] / 4 and both[2] < both[1] / 4)
+    xdo("key", "F2"); time.sleep(0.2); send(0xE0, 127, 127, 0x90, 50, 100); time.sleep(1.2)
+    x = tail(0.4); check("the wheel bends the second sound", level(x, 52) > 4 * level(x, 50), f"{level(x, 50):.0f} {level(x, 52):.0f}")
+    send(0xE0, 0, 64, 0x80, 50, 0); time.sleep(3)
+    xdo("key", "F3"); xdo("key", "space"); time.sleep(3); a = rms(tail(0.3)); xdo("key", "space"); time.sleep(3.2); b = rms(tail(0.2))
+    check("Play plays both and stops both", a > 2 * single[1] and b < a / 4, f"{a:.0f} {b:.0f}")
+    xdo("key", "shift+F9"); time.sleep(0.3)
+    check("a slot keeps the second sound", open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120] == slot(2, 0, 100)[:8])
+    os.close(fd); xdo("key", "Escape"); app.wait(5); check("clean exit with a second sound", app.returncode == 0)
 finally:
     for p in reversed(procs):
         if p.poll() is None:
