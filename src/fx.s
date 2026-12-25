@@ -291,8 +291,8 @@ v_fdn_scatd_b:   .long 113, 131, 149, 167, 181, 199, 223, 241
 v_fdn_inc96_a:   .long 0x39C73ABD, 0x39F12C28, 0x3A180B24, 0x3A22877F, 0x3A41FC8F, 0x3A56F545, 0x3A61719F, 0x3A766A55
 v_fdn_inc96_b:   .long 0x3A8AEFB3, 0x3A9AAA3B, 0x3A9FE868, 0x3AAFA2F0, 0x3ABA1F4B, 0x3ABF5D79, 0x3ACF1801, 0x3AD9945B
 /* LFO phases [0, 1) each phrase starts from: of 1500 random sets, one with shallow holes for pure tones C3 to F#6 */
-v_fdn_ph0_a:     .float 0.130, 0.593, 0.565, 0.753, 0.952, 0.179, 0.957, 0.523
-v_fdn_ph0_b:     .float 0.562, 0.983, 0.976, 0.334, 0.451, 0.009, 0.588, 0.847
+v_fdn_ph0_a:     .float 0.822, 0.043, 0.828, 0.984, 0.041, 0.460, 0.134, 0.258
+v_fdn_ph0_b:     .float 0.709, 0.115, 0.863, 0.163, 0.580, 0.625, 0.094, 0.362
 /* Proportional Sub-Control + DC Blocker TPT corners: f_dc[i] = 14.5 * sqrt(eff_M[i] / mean) Hz */
 v_fdn_gcdc_a:    .long 0x3A307CA0, 0x3A381C82, 0x3A3EE3A2, 0x3A472259, 0x3A4F4CFA, 0x3A57C229, 0x3A6096FE, 0x3A696B5E
 v_fdn_gcdc_b:    .long 0x3A727612, 0x3A7CD287, 0x3A83958C, 0x3A898193, 0x3A8FDC0D, 0x3A9704DB, 0x3A9EA15B, 0x3AA62A1B
@@ -334,7 +334,7 @@ v_scat_mask:     .long 255, 255, 255, 255, 255, 255, 255, 255
 /* 4-Stage Mod-Gain Cross-Coupled Stereo Input Diffuser Tables */
 ap_inc96_8:      .long 0x3A61719F, 0x3AAFA2F0, 0x3AE94EE4, 0x3A8AEFB3, 0x3A61719F, 0x3AAFA2F0, 0x3AE94EE4, 0x3A8AEFB3
 ap_g0_8:         .long 0x3F1EB852, 0x3F147AE1, 0x3F0A3D71, 0x3F000000, 0x3F1EB852, 0x3F147AE1, 0x3F0A3D71, 0x3F000000
-ap_ph0_8:        .float 0.433, 0.169, 0.157, 0.823, 0.442, 0.905, 0.057, 0.033
+ap_ph0_8:        .float 0.826, 0.692, 0.599, 0.468, 0.639, 0.372, 0.991, 0.414
 ap_len_l:        .long 137, 223, 367, 541
 ap_len_r:        .long 163, 241, 401, 587
 ap_masks:        .long 255, 255, 511, 1023
@@ -354,7 +354,7 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
-rev_glide:       .float 0.02         /* per 96 samples: delays follow their LFOs within ~0.1 s */
+rev_glide:       .float 0.01         /* per 96 samples: delays follow their LFOs within ~0.2 s; faster bends the tail audibly */
 rev_fdn_mod_a:   .float 20           /* samples (+-0.4 ms): keeps single tail modes from ringing on held tones */
 v_in_hp85:       .long 0x3C354927  /* 0.01106480371 (85 Hz 1-pole input HPF) */
 v_rev_gmc:       .long 0x3CAD385C  /* 0.02114503757 (330 Hz TPT Mid LF shelf) */
