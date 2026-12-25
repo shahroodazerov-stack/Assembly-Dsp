@@ -111,7 +111,7 @@
 /* General MIDI instrument -> seat on stage (CC10 units from the centre, minus = left) and level (16 = as is).
  * The levels even out how loud the textures are in each instrument's own register. */
 .Lgm_seat:
-    seat 8, -10, 16 ; seat 8, -16, 16 ; seat 8, 0, 13               /* piano, mallets, organ */
+    seat 8, -10, 23 ; seat 8, -16, 16 ; seat 8, 0, 13               /* piano, mallets, organ */
     seat 8, 14, 16  ; seat 8, 0, 32                                 /* guitars, basses */
     seat 1, -26, 11 ; seat 1, 10, 15 ; seat 1, 22, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -8, 14  ; seat 1, -28, 16 ; seat 1, -14, 16             /* tremolo and pizzicato strings, harp, timpani */
@@ -152,6 +152,7 @@ perf_nheld:     .space 4               /* keys held */
 perf_midi_fd1:  .space 4               /* fd + 1, 0 = closed */
 perf_midi_try:  .space 4
 perf_midi_st:   .space 4               /* running status */
+perf_swell:     .space 4               /* mod wheel, key pressure: 0..127 */
 perf_midi_d1:   .space 4               /* first data byte + 1, 0 = none */
 perf_rec_on:    .space 4               /* user wants to record */
 perf_rec_fd1:   .space 4
@@ -174,7 +175,7 @@ perf_reset:
 /* perf_quiet(r12): drop held keys, pedals and pitch bend, so an offline render starts clean. */
 .globl perf_quiet
 perf_quiet:
-    call drum_init ; call .Lmidi_panic ; and QWORD PTR [rip + dsp_bend_tgt], 0 ; mov edi, -1 ; xor esi, esi ; jmp .Lpedal
+    call drum_init ; call .Lmidi_panic ; and QWORD PTR [rip + dsp_bend_tgt], 0 ; and QWORD PTR [rip + dsp_swell_tgt], 0 ; mov edi, -1 ; xor esi, esi ; jmp .Lpedal
 
 /* perf_init(r12): load the user slots. */
 .globl perf_init
@@ -354,11 +355,15 @@ perf_tick:
 .Lmp_r: mov eax, r14d ; pop r14 ; pop r13 ; pop rbx ; ret
 
 .Lmidi_panic:
-    mov edi, 8192 ; call dsp_set_bend
+    mov edi, 8192 ; call dsp_set_bend ; xor edi, edi ; mov [rip + perf_swell], di ; call dsp_set_swell
     mov edi, PF_MIDI ; mov esi, PF_KEYS ; call .Lrelease_range
     mov edi, PD_MIDI ; xor esi, esi ; jmp .Lpedal
 
 /* .Lmidi_byte(eax = byte): every channel plays, running status; the caller drops real-time bytes */
+/* perf_midi_msg(edi, esi, edx = status and two data bytes; r12): one whole message, for the plugin */
+.globl perf_midi_msg
+perf_midi_msg:
+    push rdx ; push rsi ; mov eax, edi ; call .Lmidi_byte ; pop rax ; call .Lmidi_byte ; pop rax
 .Lmidi_byte:
     test al, 0x80 ; jz .Lmb_d
     cmp eax, 0xF0 ; jb .Lmb_s ; xor eax, eax            /* SysEx and system common: skip their data */
@@ -366,7 +371,7 @@ perf_tick:
 .Lmb_r: ret
 .Lmb_d:
     mov edx, [rip + perf_midi_st] ; and edx, 0xF0 ; jz .Lmb_r
-    cmp edx, 0xC0 ; je .Lmb_r ; cmp edx, 0xD0 ; je .Lmb_r
+    cmp edx, 0xC0 ; je .Lmb_r ; cmp edx, 0xD0 ; je .Lmb_at
     mov ecx, [rip + perf_midi_d1] ; test ecx, ecx ; jnz .Lmb_2
     inc eax ; mov [rip + perf_midi_d1], eax ; ret
 .Lmb_2:
@@ -378,12 +383,17 @@ perf_tick:
 .Lmb_cc:
     cmp edx, 0xE0 ; jne .Lmb_ct ; shl eax, 7 ; lea edi, [rax + rcx] ; jmp dsp_set_bend   /* pitch bend */
 .Lmb_ct:
-    cmp edx, 0xB0 ; jne .Lmb_r
+    cmp edx, 0xA0 ; je .Lmb_at ; cmp edx, 0xB0 ; jne .Lmb_r
     cmp ecx, 64 ; jne .Lmb_c1 ; xor edi, edi ; bts edi, r8d ; xor esi, esi ; cmp eax, 64 ; setae sil ; jmp .Lpedal
 .Lmb_c1:
     cmp ecx, 1 ; jne .Lmb_c2                            /* mod wheel -> Motion macro 0..+100 */
+    mov [rip + perf_swell], al ; call .Lswell
     imul eax, eax, 100 ; xor edx, edx ; mov ecx, 127 ; div ecx
     mov [r12 + UI_MACROS + 4], al ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1 ; ret
+.Lmb_at: mov [rip + perf_swell + 1], al                 /* key pressure, channel or per key */
+.Lswell:                                                /* the stronger of wheel and pressure; keeps eax */
+    movzx edi, BYTE PTR [rip + perf_swell] ; movzx ecx, BYTE PTR [rip + perf_swell + 1]
+    cmp edi, ecx ; cmovb edi, ecx ; jmp dsp_set_swell
 .Lmb_c2: cmp ecx, 120 ; je .Lmb_off ; cmp ecx, 123 ; jne .Lmb_r
 .Lmb_off:                                               /* this channel's notes and pedal only */
     push r8 ; mov edi, r8d ; shl edi, 7 ; add edi, PF_MIDI ; lea esi, [rdi + 128] ; call .Lrelease_range
@@ -519,9 +529,12 @@ perf_rec_write:
 .Lse_ch:
     push r13 ; push r14 ; mov r13d, eax
     call .Lmidi_byte_st ; call .Ltk_byte ; jc .Lse_x ; and eax, 0x7F ; mov r14d, eax
-    mov ecx, r13d ; and ecx, 0xE0 ; cmp ecx, 0xC0 ; jne .Lse_two_b ; test r13b, 0x10 ; jnz .Lse_ok      /* pressure: unused */
+    mov ecx, r13d ; and ecx, 0xE0 ; cmp ecx, 0xC0 ; jne .Lse_two_b ; test r13b, 0x10 ; jnz .Lse_at
     mov ecx, r13d ; and ecx, 15 ; cmp DWORD PTR [rbp + SG_MODE], SM_SCAN ; jne .Lse_ok
     bt [rbp + SG_USED], ecx ; jc .Lse_ok ; mov [rbp + SG_PROG + rcx], r14b ; jmp .Lse_ok                 /* instrument of the first note */
+.Lse_at:                                                /* channel pressure */
+    mov ecx, r13d ; and ecx, 15 ; cmp DWORD PTR [rbp + SG_MODE], SM_SCAN ; je .Lse_ok ; bt [rbp + SG_MASK], ecx ; jnc .Lse_ok
+    call .Lmidi_byte ; jmp .Lse_ok
 .Lse_two_b:
     call .Ltk_byte ; jc .Lse_x ; and eax, 0x7F ; mov ecx, r13d ; and ecx, 15
     cmp DWORD PTR [rbp + SG_MODE], SM_SCAN ; je .Lse_scn

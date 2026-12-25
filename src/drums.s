@@ -473,13 +473,16 @@ drum_render:
     mov [rip + dr_pos], r8d ; vmovaps [rip + dr_lp], ymm10
     vzeroupper ; pop r13 ; pop r12 ; pop rbx ; ret
 
-/* drum_mix(rdi = s16 stereo, esi = frames, a multiple of 8 up to DR_BLOCK): play the kit over a live block.
+/* drum_live(rdi = s16 stereo out, esi = frames, a multiple of 8 up to DR_BLOCK): one live block of the cue with
+ * the kit played over it. The kit also rings in the cue's room.
  * Peaks bend towards full scale instead of clipping; everything up to 27,000 passes unchanged. */
-.globl drum_mix
-drum_mix:
-    cmp DWORD PTR [rip + dr_tail], 0 ; jg 1f ; ret
+.globl drum_live
+drum_live:
+    cmp DWORD PTR [rip + dr_tail], 0 ; jg 1f ; jmp dsp_render_block
 1:  push rbx ; push r12 ; push r13 ; mov rbx, rdi ; mov r12d, esi
     lea rdi, [rip + dr_out] ; call drum_render
+    lea rax, [rip + dr_out] ; mov [rip + fx_send_ptr], rax
+    mov rdi, rbx ; mov esi, r12d ; call dsp_render_block ; and QWORD PTR [rip + fx_send_ptr], 0
     lea rsi, [rip + dr_out] ; vbroadcastss ymm5, [rip + .Ld_knee] ; vbroadcastss ymm6, [rip + .Ld_room] ; vbroadcastss ymm7, [rip + .Ld_abs]
 .Ldm_l:
     vpmovsxwd ymm0, [rbx] ; vpmovsxwd ymm1, [rsi] ; vpaddd ymm0, ymm0, ymm1 ; vcvtdq2ps ymm0, ymm0

@@ -154,7 +154,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
     with velocity overblow, diaphragm AM/pitch vibrato, overblown H2 chiff, and
     2-mode SSE TPT-SVF embouchure resonators.
   - *Cathedral Pipe Organ (`tex 9`)*: 8' Principal + 5 micro-detuned Werkprinzip
-    ranks with mixture brilliance, speech chiff wind-puff, -4 c / 22 ms scoop,
+    ranks, soft flute or full chorus with a mixture stop, speech chiff wind-puff, -4 c / 22 ms scoop,
     and slow bellows windchest breathing.
   - *Glass & FM Bells (`tex 2, 3`)*: 8 profiles × 6 radially-split beating modes,
     48 kHz Carson-capped stereo FM shimmer, and resonant mallet TPT-BP.
@@ -284,6 +284,15 @@ make render       # render an 8 s preview cue to build/preview.wav
 make docs-assets  # regenerate docs screenshots + demo audio (optional)
 ```
 
+### Use it in a music program
+
+`make` also builds `build/celluloid86.clap`, a CLAP instrument plugin for Linux music
+programs that support CLAP. Copy it to `~/.clap/` and rescan plugins:
+
+```bash
+mkdir -p ~/.clap && cp build/celluloid86.clap ~/.clap/
+```
+
 ### Live UI controls
 
 | Input | Action |
@@ -294,6 +303,7 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2–6) |
 | <kbd>B</kbd> or a cue's star | Mark / unmark a favourite (`~/.celluloid86.fav`). The star button beside the search box lists all favourites |
 | <kbd>M</kbd> or `Similar` | List the 64 cues whose sound settings are closest to the selected cue, nearest first |
+| <kbd>Tab</kbd> or `Drums` | Play the drum kit instead of the cue |
 | <kbd>V</kbd> | Cycle feel-matched chord voicing (`Note`, `5th`, `Triad`, `Open`) |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
@@ -366,6 +376,7 @@ src/audio.s        live PCM pipe backend (aplay) with CLOEXEC handshake (Chunk 0
 src/ui.s           1280×800 studio console renderer + input dispatcher (Chunk 1, lazy)
 src/font.s         compact vector stroke typography (59 glyphs, 408 B) (Chunk 1, lazy)
 src/perform.s      live notes, sustain, MIDI input, WAV takes, sound slots (Chunk 1, lazy)
+src/clap.s         CLAP instrument plugin (build/celluloid86.clap only)
 src/drums.s        General MIDI drum kit for song renders and live play (Chunk 1, lazy)
 src/x11.s          X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)

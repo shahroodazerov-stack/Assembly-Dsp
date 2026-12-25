@@ -68,6 +68,7 @@ scales up to 2560×1600.
 | <kbd>N</kbd> | Random cue from the visible list |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); a running audition moves with it |
+| <kbd>Tab</kbd> or `Drums` | Switch the computer keys, the on-screen piano and MIDI between the cue and the drum kit. The piano keys then show the drum names |
 | <kbd>V</kbd> | Cycle chord voicing (`Note`, `5th`, `Triad`, `Open`) |
 | <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a slider, then lower / raise / reset it |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
@@ -96,6 +97,11 @@ until cleared with <kbd>R</kbd>, double-click, or the `Reset all` button.
 The keyboard's C labels reflect the selected octave (for example C4/C5 at
 octave 4, C5/C6 at octave 5). Note numbers are MIDI: `note = (octave+1)*12 +
 semitone`, so octave 4 starts at MIDI 60 (C4).
+
+The level meter beside the scope measures exactly what is sent to your sound card,
+drums included. The white line and the number hold the highest peak for 1.5 seconds.
+Lines mark -12, -24 and -36 dB. Red means louder than about -1 dB, `Clip` means full scale, and
+`Silent` means a note is on but nothing comes out.
 
 The top-right status field shows `Live audio` while PCM is flowing, `Ready` when
 idle, `No audio player - export works` when no backend could start, and the
@@ -136,15 +142,35 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   `CELLULOID_MIDI=/dev/snd/midiC2D0` to choose a port. Your user needs read access
   to it (usually the `audio` group). Handled: note on/off with velocity, sustain
   pedal (CC64), mod wheel (CC1, moves the Motion macro) and all notes off
-  (CC120/123). Pitch bend moves
+  (CC120/123). On strings, brass, choir and flute, the mod wheel and key pressure
+  (aftertouch) also swell held notes: up to about 5 dB louder (8 dB on brass) and brighter. Pitch bend moves
   every sounding note by up to ±2 semitones. ALSA sequencer-only software ports are not seen.
 - **Drums:** MIDI channel 10 plays the drum kit over the current cue, which is the
   channel most pad controllers use. Notes 35 to 81 follow General MIDI (36 kick,
   38 snare, 42 closed hat, 46 open hat). Drums need no note end, are part of a
-  recording, and share the output with the cue without clipping.
+  recording, ring in the cue's room, and share the output with the cue without
+  clipping.
 - **Legato:** with a string, brass, choir or flute cue, press the next key before
   letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
+
+### Inside a music program (CLAP plugin)
+
+`make` builds `build/celluloid86.clap`. Copy it to `~/.clap/`, rescan plugins in your
+music program and add "Celluloid 86" as an instrument.
+
+- **Choosing a sound:** *Feel*, *Scene* and *Sound* together pick one of the 4,096
+  cues. A new cue starts with the next note. *Each key plays* turns keys into chords.
+- **Shaping it:** the eight faders (Warmth to Bloom) work while notes sound. Every
+  control can be automated and is saved with your project.
+- **Playing:** velocity, sustain pedal, pitch bend and mod wheel work as in the window.
+  Channel 10 plays the drum kit; *Drum kit* makes every channel play it (note 36 is
+  the kick).
+- **Several copies** run side by side, each with its own engine (about 1.5 MB).
+- The plugin has no window of its own, so your program shows its controls. It needs
+  Linux on a CPU with AVX2 and FMA. Hosts that forbid new executable memory cannot
+  load it. The engine runs at 48 kHz; other project rates are converted, with a delay
+  under 1 ms.
 
 ### Live audio backend
 
@@ -283,7 +309,8 @@ sound.
 ```
 
 - Follows tempo changes, velocity, the sustain pedal (CC64) and the mod wheel
-  (CC1, Motion). Channels keep separate notes and pedals.
+  (CC1, Motion). Channels keep separate notes and pedals. The mod wheel and key
+  pressure swell held strings, brass, choir and flute, on all sounding notes.
 - Pitch bend moves every sounding note, so a bend is ignored while another
   channel holds notes.
 - Without `--parts`, all tracks use the one cue, with at most 16 voices sounding at
