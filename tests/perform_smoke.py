@@ -201,6 +201,15 @@ try:
     check("Play plays both and stops both", a > 2 * single[1] and b < a / 4, f"{a:.0f} {b:.0f}")
     xdo("key", "shift+F9"); time.sleep(0.3)
     check("a slot keeps the second sound", open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120] == slot(2, 0, 100)[:8])
+
+    # The same from the window: L steps the sound, then the split (click, wheel) and the level (drag).
+    def at(x, y, *then):
+        xdo("mousemove", "--window", wid, x, y, *then); time.sleep(0.15)
+    xdo("key", "F5"); time.sleep(0.2); at(677, 476, "click", 1, "click", 5)      # hidden without a second sound: nothing to hit
+    xdo("key", "l"); xdo("key", "l"); at(677, 476, "click", 1); at(677, 476, "click", 5)
+    at(752, 476, "mousedown", 1); at(777, 476); xdo("mouseup", 1); xdo("key", "shift+F9"); time.sleep(0.3)
+    got = open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120]
+    check("second sound controls in the window", got == slot(2, 59, 50)[:8], list(got))
     os.close(fd); xdo("key", "Escape"); app.wait(5); check("clean exit with a second sound", app.returncode == 0)
 finally:
     for p in reversed(procs):

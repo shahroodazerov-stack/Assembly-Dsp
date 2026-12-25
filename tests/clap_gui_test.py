@@ -164,6 +164,20 @@ click(838, 78)
 a.play(0.4)
 check("Play button sounds", pk > 0.01, f"{pk:.3f}")
 
+sent.clear()
+click(589, 477)                         # second sound, one step up
+a.play(0.4)
+click(677, 477)                         # split
+a.play(0.4)
+xdo("mousemove", 10 + 800, 477, "mousedown", 1)
+a.play(0.2)
+xdo("mousemove", 10 + 777, 477)
+a.play(0.2)
+xdo("mouseup", 1)
+a.play(0.3)
+check("second sound controls reach the host", [a.get(i) for i in (13, 14, 15)] == [1, 60, 50] and [e[:2] for e in sent if e[0] != 5] == [(t, p) for p in (13, 14, 15) for t in (7, 8)], sent)
+shot("second")
+
 focus = lambda: int(xdo("getwindowfocus", "-f") or 0)
 xdo("windowfocus", a.win)
 xdo("key", "space")
