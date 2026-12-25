@@ -1869,12 +1869,22 @@ CUE_VOICES = {
     (14, 14): dict(ftype=(0, 1), wave1=(5, 5), wave2=(0, 2), cutoff=(158, 174)),  # halo
     (15, 14): dict(wave1=(4, 5), wave2=(2, 4), cutoff=(200, 218)),  # glowing
     # Hybrid hit
-    (2, 15): dict(reverb=(215, 235)), (3, 15): dict(cutoff=(140, 176)),
-    (7, 15): dict(reverb=(0, 24)),  # silenced room
-    (10, 15): dict(reverb=(210, 230)),
+    (0, 15): dict(shimmer=(120, 150), decay=(210, 235)),  # shimmering dust
+    (1, 15): dict(noise=(215, 240), wave2=(0, 1)),  # static
+    (2, 15): dict(reverb=(215, 235), wave2=(0, 4), decay=(210, 245)),
+    (3, 15): dict(cutoff=(140, 176), wave2=(0, 4), attack=(22, 34)),  # soft
     (4, 15): dict(noise=(200, 225), cutoff=(222, 240)),  # locker slam
+    (5, 15): dict(wave2=(4, 7), reso=(90, 120), decay=(210, 230)),  # bright ring
+    (6, 15): dict(wave1=(3, 6), wave2=(5, 7), reso=(125, 145)),  # anvil
+    (7, 15): dict(reverb=(0, 24), decay=(96, 156), release=(0, 16)),  # silenced room
+    (8, 15): dict(shimmer=(80, 110), chorus=(120, 160), reverb=(215, 235)),  # haze
+    (9, 15): dict(decay=(124, 190), delay=(110, 150)),  # the lock answers
+    (10, 15): dict(reverb=(210, 230), wave1=(2, 4), wave2=(0, 1), attack=(14, 22)),
+    (11, 15): dict(drive=(180, 210)),  # into the red
+    (12, 15): dict(cutoff=(140, 160), attack=(44, 60), chorus=(110, 150)),  # slow halo
+    (13, 15): dict(decay=(100, 124), reso=(110, 140), delay=(90, 125)),  # woodblock
     (14, 15): dict(cutoff=(118, 138), sub=(200, 240)),  # great door
-    (12, 15): dict(cutoff=(140, 160)),
+    (15, 15): dict(wave1=(3, 7), wave2=(4, 7), decay=(204, 235)),  # brass and bells
 }
 CUE_OFFS = {**dict(zip(PARAM_KEYS, PARAM_PR_OFFS)), "wave1": 6, "wave2": 7, "ftype": 14, "lfo_shape": 22}
 CUE_ROWS = [((c << 4) | t, CUE_OFFS[k], lo, hi)
