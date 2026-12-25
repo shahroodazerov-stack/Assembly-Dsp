@@ -433,8 +433,8 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   that is immediately `munmap`'d before `main`, leaving `644 KB` steady-state CLI `VmRSS`).
   For zero-latency CLI batching, use `build/celluloid86.raw` (`109,664 B`, `0.28 ms`
   startup, `632 KB` live `VmRSS`).
-- The X11 client supports **local unix-socket displays** (`:N`, `unix:N`) with no
-  Xauthority cookie exchange.
+- The X11 client supports **local unix-socket displays** (`:N`, `unix:N`), with
+  the desktop's `MIT-MAGIC-COOKIE-1` password when it asks for one.
 - Live speaker output relies on **`aplay`** (or `CELLULOID_APLAY`).
 
 ---

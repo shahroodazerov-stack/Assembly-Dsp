@@ -11,6 +11,7 @@
 
 .equ SOCK_CLOEXEC, 0x80000
 .equ NR_sendto,  44
+.equ NR_uname,   63
 .equ NR_unlink,  87
 .equ NR_setpriority, 141
 .equ MAP_SHARED, 1
@@ -41,6 +42,15 @@
 .section .rodata.str,"a",@progbits
 s_env_disp:  .asciz "DISPLAY"
 s_x_path:    .asciz "/tmp/.X11-unix/X%u"
+s_env_auth:  .asciz "XAUTHORITY"
+s_env_home:  .asciz "HOME"
+s_auth_path: .asciz "%s/.Xauthority"
+s_auth_name: .ascii "MIT-MAGIC-COOKIE-1"
+.equ AUTH_NAME, . - s_auth_name
+s_e_disp:    .asciz "celluloid86: no display. DISPLAY must name a local X screen, such as :0\n"
+s_e_conn:    .asciz "celluloid86: cannot reach the X server that DISPLAY names\n"
+s_e_auth:    .asciz "celluloid86: the X server refused the connection: %s\n"
+s_e_depth:   .asciz "celluloid86: the screen must use 24-bit color\n"
 s_wm_class:  .ascii "c\0Celluloid86\0"
 s_t_fmt:     .asciz "CELLULOID 86 | %u %u %u %u %u"
 
@@ -73,6 +83,8 @@ x11_io_buf:    .zero X11_IOBUF_SIZE
 x11_audio_buf: .zero X11_AUDIO_FRAMES * 4
 x11_title_req: .zero 192
 .balign 4
+.balign 8
+x11_err:       .zero 8                /* why no window could be opened */
 x11_exp_pid:   .zero 4                /* running export child, 0 = none */
 x11_song_pid:  .zero 4                /* running song render, 0 = none */
 
@@ -192,28 +204,61 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
     inc r14d ; cmp r14d, 256 ; jb .Lrk_l ; xor eax, eax
 .Lrk_r: pop r14 ; pop r13 ; pop rbx ; ret
 
+/* .Lcookie(rdi = 36 bytes, r13d = display number) -> eax = 1 with the user's password for that display in them:
+ * the protocol name, 2 zero bytes, 16 bytes of data. An entry for this machine's name wins; else the display's
+ * first one, because a machine may be renamed after login. ponytail: reads the first 10 KB of the file only. */
+.Lcookie:
+    push rbx ; push r14 ; push r15 ; sub rsp, 400 ; mov rbx, rdi ; xor r14d, r14d
+    lea rdi, [rip + s_env_auth] ; call io_getenv ; test rax, rax ; jnz .Lck_o
+    lea rdi, [rip + s_env_home] ; call io_getenv ; test rax, rax ; jz .Lck_r ; mov [rsp], rax ; mov rdi, rax ; call io_strlen ; cmp rax, 200 ; ja .Lck_r
+    lea rdi, [rsp + 8] ; lea rsi, [rip + s_auth_path] ; mov rdx, rsp ; call io_fmt ; lea rax, [rsp + 8]
+.Lck_o:
+    mov rdi, rax ; xor esi, esi ; mov eax, NR_open ; syscall ; test eax, eax ; js .Lck_r ; mov r15d, eax
+    mov edi, eax ; lea rsi, [rip + x11_band_buf] ; mov edx, FIT_MAX_W*4 ; call io_read_all ; xchg r15d, eax ; mov edi, eax ; call io_close
+    test r15d, r15d ; jle .Lck_r ; mov rdi, rsp ; mov eax, NR_uname ; syscall
+    lea r8, [rip + x11_band_buf] ; add r15, r8                          /* family, then address, number, name, data: u16 length each, big-endian */
+.Lck_l:
+    lea rax, [r8 + 2] ; cmp rax, r15 ; ja .Lck_r ; movzx r11d, WORD PTR [r8] ; mov r8, rax ; xor ecx, ecx
+.Lck_f: /* the four fields: pointers to rsp + 400 - 64, lengths to - 32 */
+    lea rax, [r8 + 2] ; cmp rax, r15 ; ja .Lck_r ; movzx edx, WORD PTR [r8] ; xchg dl, dh ; mov [rsp + rcx*8 + 336], rax ; mov [rsp + rcx*8 + 368], rdx
+    lea r8, [rax + rdx] ; cmp r8, r15 ; ja .Lck_r ; inc ecx ; cmp ecx, 4 ; jb .Lck_f
+    cmp DWORD PTR [rsp + 384], AUTH_NAME ; jne .Lck_l ; cmp DWORD PTR [rsp + 392], 16 ; jne .Lck_l
+    mov rsi, [rsp + 352] ; lea rdi, [rip + s_auth_name] ; mov ecx, AUTH_NAME ; repe cmpsb ; jne .Lck_l
+    mov rsi, [rsp + 344] ; mov ecx, [rsp + 376] ; test ecx, ecx ; jz .Lck_n ; xor eax, eax      /* no number = any display */
+1:  movzx edx, BYTE PTR [rsi] ; inc rsi ; lea eax, [rax + rax*4] ; lea eax, [rdx + rax*2 - '0'] ; dec ecx ; jnz 1b ; cmp eax, r13d ; jne .Lck_l
+.Lck_n:
+    xor r9d, r9d ; cmp r11d, 0xFFFF ; je 2f ; cmp r11d, 1 ; jne .Lck_l                          /* wild, or local (256): not a network address */
+    mov rsi, [rsp + 336] ; mov ecx, [rsp + 368] ; cmp ecx, 64 ; ja .Lck_l ; lea rdi, [rsp + 65] ; cmp BYTE PTR [rdi + rcx], 0 ; jne 1f ; repe cmpsb ; je 2f
+1:  inc r9d ; test r14d, r14d ; jnz .Lck_l                               /* another name: keep only the first such entry */
+2:  mov r14d, 1 ; mov rdi, rbx ; lea rsi, [rip + s_auth_name] ; mov ecx, AUTH_NAME ; rep movsb ; xor eax, eax ; stosw
+    mov rsi, [rsp + 360] ; mov ecx, 16 ; rep movsb ; test r9d, r9d ; jnz .Lck_l
+.Lck_r: mov eax, r14d ; add rsp, 400 ; pop r15 ; pop r14 ; pop rbx ; ret
+
 .Lconnect_x:
     push rbx ; push r13 ; push r14 ; sub rsp, 136
+    lea rax, [rip + s_e_disp] ; mov [rip + x11_err], rax
     lea rdi, [rip + s_env_disp] ; call io_getenv ; test rax, rax ; jz .Lcx_e ; mov rsi, rax
 .Lcx_s: mov al, [rsi] ; test al, al ; jz .Lcx_e ; inc rsi ; cmp al, ':' ; jne .Lcx_s
     xor eax, eax ; xor ecx, ecx
 .Lcx_d: movzx edx, BYTE PTR [rsi] ; sub edx, '0' ; cmp edx, 9 ; ja .Lcx_dd
     imul eax, eax, 10 ; add eax, edx ; inc ecx ; inc rsi ; jmp .Lcx_d
-.Lcx_dd: test ecx, ecx ; jz .Lcx_e ; mov [rsp + 120], rax
+.Lcx_dd: test ecx, ecx ; jz .Lcx_e ; mov [rsp + 120], rax ; lea rcx, [rip + s_e_conn] ; mov [rip + x11_err], rcx
     mov WORD PTR [rsp], AF_UNIX ; lea rdi, [rsp + 2] ; lea rsi, [rip + s_x_path] ; lea rdx, [rsp + 120] ; call io_fmt
     lea r13d, [rax + 3]
     mov eax, NR_socket ; mov edi, AF_UNIX ; mov esi, SOCK_STREAM | SOCK_CLOEXEC ; xor edx, edx ; syscall ; test rax, rax ; js .Lcx_e
     mov [rbp + XS_FD], eax ; mov edi, eax ; mov eax, NR_connect ; mov rsi, rsp ; mov edx, r13d ; syscall ; test rax, rax ; js .Lcx_e
-    mov QWORD PTR [rsp], 0x0000000B006C ; mov DWORD PTR [rsp + 8], 0 ; mov rsi, rsp ; mov edx, 12 ; call .Lxw ; test eax, eax ; js .Lcx_e
+    mov r13d, [rsp + 120] ; lea rdi, [rsp + 12] ; call .Lcookie ; mov edx, 12 ; imul ecx, eax, 36 ; add edx, ecx
+    imul ecx, eax, 16 ; mov [rsp + 8], ecx ; imul ecx, eax, AUTH_NAME << 16 ; mov [rsp + 4], ecx ; mov DWORD PTR [rsp], 0xB006C
+    mov rsi, rsp ; call .Lxw ; test eax, eax ; js .Lcx_e
     lea rbx, [rip + x11_io_buf] ; mov rsi, rbx ; mov edx, 8 ; call .Lxr ; test eax, eax ; js .Lcx_e
-    cmp BYTE PTR [rbx], 1 ; jne .Lcx_e
+    cmp BYTE PTR [rbx], 1 ; jne .Lcx_no
     movzx r13d, WORD PTR [rbx + 6] ; shl r13d, 2
     mov r14d, r13d ; mov eax, X11_IOBUF_SIZE - 8 ; cmp r14d, eax ; cmova r14d, eax
     lea rsi, [rbx + 8] ; mov edx, r14d ; call .Lxr ; test eax, eax ; js .Lcx_e ; sub r13d, r14d
     movzx eax, WORD PTR [rbx + 24] ; add eax, 3 ; and eax, -4
     movzx ecx, BYTE PTR [rbx + 29] ; shl ecx, 3 ; add eax, ecx ; lea rcx, [rbx + rax + 40]
     mov eax, [rcx] ; mov [rbp + XS_ROOT], eax ; mov eax, [rcx + 12] ; mov [rbp + XS_BLACK], eax
-    cmp BYTE PTR [rcx + 38], 24 ; jne .Lcx_e ; mov eax, [rcx + 20] ; mov [rbp + XS_SCREEN], eax
+    lea rax, [rip + s_e_depth] ; mov [rip + x11_err], rax ; cmp BYTE PTR [rcx + 38], 24 ; jne .Lcx_e ; mov eax, [rcx + 20] ; mov [rbp + XS_SCREEN], eax
 .ifdef PLUG
     mov eax, [rcx + 4] ; mov [rip + cg_cmap], eax ; mov eax, [rcx + 32] ; mov [rip + cg_visual], eax
 .endif
@@ -243,6 +288,9 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
     call .Lupd_title ; test eax, eax ; js .Lcx_e
     mov QWORD PTR [rsp], 0x00020008 ; mov eax, [rbp + XS_WID] ; mov [rsp + 4], eax
     mov rsi, rsp ; mov edx, 8 ; call .Lxw ; test eax, eax ; jns .Lcx_ok
+.Lcx_no: /* the server says why */
+    movzx edx, BYTE PTR [rbx + 1] ; lea rsi, [rbx + 8] ; mov BYTE PTR [rsi + rdx], 0 ; mov [rsp], rsi ; call .Lxr
+    lea rdi, [rip + x11_audio_buf] ; mov [rip + x11_err], rdi ; lea rsi, [rip + s_e_auth] ; mov rdx, rsp ; call io_fmt
 .Lcx_e: mov eax, -1 ; jmp .Lcx_r
 .Lcx_ok: xor eax, eax
 .Lcx_r: add rsp, 136 ; pop r14 ; pop r13 ; pop rbx ; ret
@@ -382,8 +430,8 @@ x11_run:
     lea rbp, [rip + x11_st] ; lea r12, [rip + x11_ctx]
     mov rdi, rbp ; xor eax, eax ; mov ecx, 12 ; rep stosd
     mov DWORD PTR [rbp + XS_FD], -1 ; mov DWORD PTR [rbp + XS_LASTKEY], -1
-    mov rdi, r12 ; call ui_init ; call perf_init ; call .Lconnect_x ; test eax, eax ; js .Lxr_f
-    mov BYTE PTR [rbp + XS_DIRTY], 1 ; mov BYTE PTR [rbp + XS_FULL], 1
+    mov rdi, r12 ; call ui_init ; call perf_init ; call .Lconnect_x ; test eax, eax ; jns 1f ; mov rdi, [rip + x11_err] ; call io_print_err ; jmp .Lxr_f
+1:  mov BYTE PTR [rbp + XS_DIRTY], 1 ; mov BYTE PTR [rbp + XS_FULL], 1
 .Lxr_l:
     xor edi, edi ; cmp BYTE PTR [rbp + XS_AUDOK], 0 ; je .Lxr_t1 ; cmp BYTE PTR [rbp + XS_ENGON], 0 ; jne .Lxr_p
 .Lxr_t1: mov edi, 40
