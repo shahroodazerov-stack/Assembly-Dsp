@@ -294,6 +294,7 @@ dr_near:   .zero 4
 dr_gain:   .zero 4
 dr_fmul:   .zero 4
 dr_cut:    .zero 4
+dr_hard:   .zero 4                 /* contact cutoff against velocity 100 */
 dr_panl:   .zero 4
 dr_panr:   .zero 4
 dr_long:   .zero 4                 /* longest decay, seconds */
@@ -343,6 +344,7 @@ drum_hit:
     fld DWORD PTR [rip + .Ld_velp] ; fild DWORD PTR [rip + dr_tmp] ; fmul DWORD PTR [rip + .Ld_i127] ; call .Lxp
     fst DWORD PTR [rip + dr_tmp] ; fmul DWORD PTR [r12 + DP_LV] ; fstp DWORD PTR [rip + dr_gain] ; push QWORD PTR [rip + dr_tmp] ; mov [rip + dr_tmp], esi
     fild DWORD PTR [rip + dr_tmp] ; fsub DWORD PTR [rip + .Ld_100] ; fmul DWORD PTR [rip + .Ld_i40] ; call .Lx2
+    fst DWORD PTR [rip + dr_hard]
     fmul DWORD PTR [r12 + DP_FC] ; fstp DWORD PTR [rip + dr_cut]
     mov DWORD PTR [rip + dr_long], 0
 
@@ -407,6 +409,9 @@ drum_hit:
     fld DWORD PTR [rip + .Ld_tau] ; fdiv DWORD PTR [r14 + 16] ; call .Lx2 ; fstp DWORD PTR [rbx + r13*4 + DV_KA]
     fld DWORD PTR [r14 + 20] ; call .Lxt ; fstp DWORD PTR [rbx + r13*4 + DV_KD]
     fld DWORD PTR [r14 + 12] ; fmul DWORD PTR [rip + dr_gain]
+    fld1 ; fld DWORD PTR [rip + dr_hard] ; fcomi st, st(1) ; fcmovnb st, st(1) ; fstp st(1)               /* a soft stroke on a skin rattles */
+    test r15d, r15d ; jnz 1f ; fmul st(1), st                                                              /* wires and stick less */
+1:  fstp st(0)
     lea rax, [rip + dr_panl] ; test r13b, 1 ; jz 1f ; add rax, 4
 1:  fmul DWORD PTR [rax] ; fstp DWORD PTR [rbx + r13*4 + DV_NG]
     inc r13d ; cmp r13d, 2 ; jne 1f ; add r14, DP_N2 - DP_N1

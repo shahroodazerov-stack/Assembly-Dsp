@@ -156,8 +156,10 @@ check("drums die away", all(l and max(map(abs, l[-2400:])) < 5 for _, l, _ in ki
 ring = rms(kit[29][1], 0.1) / rms(kit[29][1], 0)
 check("an open low conga rings on", ring > 0.3, f"{ring:.2f} left after 0.1 s")
 snare = kit[3][1][:14400]
-bright = math.sqrt(sum((b - a) ** 2 for a, b in zip(snare, snare[1:])) / sum(v * v for v in snare))
+edge = lambda x: math.sqrt(sum((b - a) ** 2 for a, b in zip(x, x[1:])) / sum(v * v for v in x))
+bright, soft = edge(snare), edge(hit((0, 38, 30))[1][:14400])
 check("the snare has its wires and crack", bright > 0.12, f"brightness {bright:.2f}")
+check("a soft snare hit is darker", soft < 0.7 * bright, f"brightness {soft:.2f} against {bright:.2f}")
 stick = hit((0, 37, 100))[1]
 hall = 60 / (20 * math.log10(rms(stick, 0.6, 0.2) / rms(stick, 1.6, 0.2)))
 check("the kit rings in the band's hall", 1.2 < hall < 3.5, f"T60 {hall:.1f} s")
