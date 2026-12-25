@@ -763,8 +763,11 @@ ch_spk_c3:    .float 12.0
 ch_spk_k:     .float 2.7
 ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than the cue's attack */
 st_fill_v:    .float 0.75       /* only below this velocity, */
-st_fill_k:    .float 1.0        /* and this much per unit of velocity below it */
-st_fill_t:    .float 5.952381e-5  /* 1 / (0.35 s * 48000) */
+st_fill_k:    .float 0.9        /* and this much per unit of velocity below it */
+st_fill_t:    .float 4.1666667e-5  /* 1 / (0.5 s * 48000) */
+st_heave:     .float 0.06       /* slow level wander per semitone below C4 */
+br_vib_k:     .float 83.333333  /* 1 / PO_VIB at full depth */
+st_heave_t:   .float 2.0833333e-5 /* 1 / (1 s * 48000) */
 fe_spk_slow:  .float 0.9
 fe_spk_slow_k: .float 1.6666667
 p1_br_spk_hi: .float 10.0       /* low brass speaks at most ~1.4x slower than the cue's attack: more reads as a silent key */
@@ -2651,9 +2654,17 @@ dsp_fe_block_env:
     mov r8d, [rsp + 64]
 
     lea rcx, [rip + fe_eng_drf_a]
-    vmulss xmm0, xmm4, [rcx + r8*4]
+    vmovss xmm0, [rcx + r8*4]
+    cmp DWORD PTR [rsp + 68], 1 ; jne .Lbe_da_ns ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lbe_da_ns
+    /* a low string section heaves more: C4 as it was, most at C3 and below */
+    movzx eax, BYTE PTR [r15 + V_NOTE] ; mov ecx, 60 ; sub ecx, eax ; xor eax, eax ; cmp ecx, eax ; cmovl ecx, eax ; mov eax, 12 ; cmp ecx, eax ; cmovg ecx, eax
+    vcvtsi2ss xmm1, xmm1, ecx ; vmulss xmm1, xmm1, [rip + st_heave]
+    vcvtsi2ss xmm2, xmm2, DWORD PTR [r15 + V_AGE] ; vmulss xmm2, xmm2, [rip + st_heave_t] ; vminss xmm2, xmm2, [rdi - 128]     /* only once a note is held */
+    vmulss xmm2, xmm2, xmm2 ; vmulss xmm2, xmm2, xmm2 ; vfmadd231ss xmm0, xmm1, xmm2
+.Lbe_da_ns:
+    vmulss xmm0, xmm0, xmm4
     vmulss xmm0, xmm0, xmm5
-    vaddss xmm0, xmm0, [rdi - 128]
+    vaddss xmm0, xmm0, [rdi - 128] ; vmaxss xmm0, xmm0, [rdi - 116]
     vmovss xmm1, [rbp + VE_DRFA_PREV]
     vmovss [rbp + VE_DRFA_PREV], xmm0
     vmovss [rsp + 16], xmm1
@@ -2884,10 +2895,10 @@ dsp_fe_block_env:
     vxorps xmm1, xmm1, xmm1
 .Lbe_st_dn:
     vmovss [r15 + V_ENV], xmm1
-    /* A softly bowed string speaks at once but takes long to fill out: gain 1 - fill / (1 + (t / 0.35 s)^2) */
+    /* A softly bowed string speaks at once but takes long to fill out: gain 1 - fill / (1 + (t / 0.5 s)^4) */
     vmovss xmm2, [r15 + V_FILL] ; vucomiss xmm2, [rdi - 124] ; jbe .Lbe_nfill
     vcvtsi2ss xmm3, xmm3, DWORD PTR [r15 + V_AGE] ; vmulss xmm3, xmm3, [rip + st_fill_t]
-    vfmadd213ss xmm3, xmm3, [rdi - 128] ; vdivss xmm2, xmm2, xmm3 ; vfnmadd231ss xmm1, xmm1, xmm2
+    vmulss xmm3, xmm3, xmm3 ; vfmadd213ss xmm3, xmm3, [rdi - 128] ; vdivss xmm2, xmm2, xmm3 ; vfnmadd231ss xmm1, xmm1, xmm2
 .Lbe_nfill:
     vmovss [r14 + FEB_ENV_ARR + r13*4], xmm1
     vmovss [rsp + 36], xmm1                 /* env_next */
@@ -3069,6 +3080,9 @@ dsp_fe_block_env:
     lea rcx, [rip + tex_vib_sc]
     vmulss xmm3, xmm3, [rcx + rax*4]
     vmulss xmm3, xmm3, [rbx + PO_VIB]
+    cmp eax, 5 ; jne .Lbe_vib_nbr
+    vmovss xmm0, [rbx + PO_VIB] ; vmulss xmm0, xmm0, [rip + br_vib_k] ; vmulss xmm3, xmm3, xmm0     /* brass players barely use vibrato: as the square of the depth */
+.Lbe_vib_nbr:
     vmovss xmm0, [rdi - 128]
     vfmadd231ss xmm0, xmm3, [r14 + FEB_LFO_ARR + r13*4] /* vib_mul */
     vmulss xmm0, xmm0, [rsp + 28]           /* vib_mul * drift_p */

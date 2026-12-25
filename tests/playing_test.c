@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..17 = the check that failed. */
+ * Exit 0 = pass, 1..19 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -195,7 +195,62 @@ static long fill(int vel) {
     }
     return late_e * 100 / (early_e + 1);
 }
+/* Loudest / quietest 0.1 s (energy x100) of a dry held string note from 1 to 3 s, average of 4 notes. */
+static long heave(int note) {
+    unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 1);
+    long sum = 0;
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p);
+    for (int k = 0; k < 4; k++) {
+        long lo = 1L << 62, hi = 0;
+        dsp_note_on(0, note + k, 100); dsp_render_block(a, N); dsp_render_block(a, N);
+        for (int w = 0; w < 20; w++) {
+            dsp_render_block(a, 4800);
+            long e = energy(a, 4800);
+            if (e < lo) lo = e;
+            if (e > hi) hi = e;
+        }
+        dsp_note_off(note + k);
+        for (int i = 0; i < 130; i++) dsp_render_block(gap, 480);
+        sum += hi * 100 / (lo + 1);
+    }
+    return sum / 4;
+}
+/* Vibrato of a soft held brass C4 at the given depth: spread of the time that 26 periods take (about half a
+   vibrato cycle), in 1/100 samples, average of 6 notes. */
+static long brass_vibrato(int depth) {
+    unsigned char p[40], *q = preset_get(5);
+    static long at[600];
+    long sum = 0;
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[20] = 200; p[21] = depth; p[22] = 0;
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p);
+    for (int k = 0; k < 6; k++) {
+        long lo = 1L << 62, hi = 0;
+        int n = 0;
+        double y = 0, z = 0, last = 0;
+        dsp_note_on(0, 60, 30);
+        for (int i = 0; i < 3; i++) dsp_render_block(a, N);
+        for (int i = 0; i < 2; i++) {
+            dsp_render_block(a, N);
+            for (int j = 0; j < N && n < 600; j++) {              /* fundamental only, then upward zero crossings */
+                y += 0.005 * (a[2 * j] - y); z += 0.005 * (y - z);
+                if (last < 0 && z >= 0) at[n++] = (long)((i * (double)N + j - z / (z - last)) * 100);
+                last = z;
+            }
+        }
+        dsp_note_off(60);
+        for (int i = 0; i < 130; i++) dsp_render_block(gap, 480);
+        for (int i = 4; i + 26 < n; i++) { long d = at[i + 26] - at[i]; if (d < lo) lo = d; if (d > hi) hi = d; }
+        sum += hi - lo;
+    }
+    return sum / 6;
+}
 static int run(void) {
+    if (heave(36) < 400) return 18;                                                          /* a held low string section moves in level */
+    if (brass_vibrato(60) > 1400 || brass_vibrato(255) < 5000) return 19;                     /* brass: hardly any vibrato at preset depths, still wide at full depth */
     if (fill(30) * 2 < fill(110) * 7) return 17;                                             /* a softly bowed note fills out slowly */
     if (start_spread() < 150) return 15;                                                     /* no two starts are alike */
     if (slow_swing() > 8) return 16;                                                         /* ... but short notes on slow cues stay even */

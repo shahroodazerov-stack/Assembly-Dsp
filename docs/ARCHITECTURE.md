@@ -209,8 +209,12 @@ denormal stalls.
   within an octave has been held for 0.1 s takes over from it: no bow, tongue or breath burst, a 30–90 ms
   attack, a short slide (up to 1 semitone) and a 60 ms fade of the note being left.
   Chords and pedalled notes keep full attacks.
-  **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over about half a second
+  **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over half a second or more
   (`V_FILL`, up to 6 dB lower at velocity 30 at the start). Not on pizzicato, slurred notes or cues that swell slowly.
+  **Held notes:** below C4 a string section's level wanders more, by about 1.9 dB at C3 and below as in recorded
+  sections, growing over the first second so short notes stay even. Brass vibrato follows the square of the
+  depth: about 1 cent at preset depths, as in recordings, and unchanged at full depth. The reverb tail moves about 8 times
+  slower for brass (`rev_mod_sp`), because a moving room makes a nearly steady tone waver.
   **Touch range:** velocity 20 to 127 spans about 30 dB on piano and 3 dB on organ, 20 dB
   or more elsewhere. Low brass keeps its overtones when soft, so C2 spans about 15 dB.
   Soft trumpet and flute keep theirs too: breath pressure alone thins them, as in recordings.
