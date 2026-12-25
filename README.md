@@ -284,6 +284,15 @@ make render       # render an 8 s preview cue to build/preview.wav
 make docs-assets  # regenerate docs screenshots + demo audio (optional)
 ```
 
+### Use it in a music program
+
+`make` also builds `build/celluloid86.clap`, a CLAP instrument plugin for Linux music
+programs that support CLAP. Copy it to `~/.clap/` and rescan plugins:
+
+```bash
+mkdir -p ~/.clap && cp build/celluloid86.clap ~/.clap/
+```
+
 ### Live UI controls
 
 | Input | Action |
@@ -367,6 +376,7 @@ src/audio.s        live PCM pipe backend (aplay) with CLOEXEC handshake (Chunk 0
 src/ui.s           1280×800 studio console renderer + input dispatcher (Chunk 1, lazy)
 src/font.s         compact vector stroke typography (59 glyphs, 408 B) (Chunk 1, lazy)
 src/perform.s      live notes, sustain, MIDI input, WAV takes, sound slots (Chunk 1, lazy)
+src/clap.s         CLAP instrument plugin (build/celluloid86.clap only)
 src/drums.s        General MIDI drum kit for song renders and live play (Chunk 1, lazy)
 src/x11.s          X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)

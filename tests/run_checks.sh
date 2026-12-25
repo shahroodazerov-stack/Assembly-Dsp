@@ -339,6 +339,14 @@ fi
 sed 's/^/      /' "$OUT/filter.txt"
 
 # ---------------------------------------------------------------------------
+section "CLAP plugin (tests/clap_test.py)"
+if python3 tests/clap_test.py >"$OUT/clap.txt" 2>&1; then
+    pass "plugin loads, plays, saves and runs in parallel"
+else
+    fail "CLAP plugin"
+fi
+sed 's/^/      /' "$OUT/clap.txt"
+
 section "MIDI file rendering (tests/midi_file_test.py)"
 if python3 tests/midi_file_test.py "$BIN" >"$OUT/midi_file.txt" 2>&1; then
     pass "MIDI songs render with correct timing, tracks and pedal"

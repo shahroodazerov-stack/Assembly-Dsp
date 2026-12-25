@@ -154,6 +154,24 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
 
+### Inside a music program (CLAP plugin)
+
+`make` builds `build/celluloid86.clap`. Copy it to `~/.clap/`, rescan plugins in your
+music program and add "Celluloid 86" as an instrument.
+
+- **Choosing a sound:** *Feel*, *Scene* and *Sound* together pick one of the 4,096
+  cues. A new cue starts with the next note. *Each key plays* turns keys into chords.
+- **Shaping it:** the eight faders (Warmth to Bloom) work while notes sound. Every
+  control can be automated and is saved with your project.
+- **Playing:** velocity, sustain pedal, pitch bend and mod wheel work as in the window.
+  Channel 10 plays the drum kit; *Drum kit* makes every channel play it (note 36 is
+  the kick).
+- **Several copies** run side by side, each with its own engine (about 1.5 MB).
+- The plugin has no window of its own, so your program shows its controls. It needs
+  Linux on a CPU with AVX2 and FMA. Hosts that forbid new executable memory cannot
+  load it. The engine runs at 48 kHz; other project rates are converted, with a delay
+  under 1 ms.
+
 ### Live audio backend
 
 `--ui` needs `aplay` from `alsa-utils` for speakers:
