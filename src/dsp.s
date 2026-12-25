@@ -752,6 +752,8 @@ p2_bl_c7:    .float 5.48, 5.9
 p2_bl_c7g:   .float .24
 p2_bl_lift:  .long 0x3FACCCCD
 p2_bl_hold:  .long 0x3EB851EC  /* bell prime left after the strike energy has gone */
+pl_touch:     .float 0.09
+pl_att:       .float 0.5        /* players' attack time varies by up to +-0.5 octaves per note */
 fl_spk_hi:    .float 24.0       /* low flute speaks at most ~2.3x slower than the cue's attack */
 ch_spk_c3:    .float 12.0
 ch_spk_k:     .float 2.7
@@ -2003,11 +2005,14 @@ dsp_fe_note_on:
     lea eax, [r13 + r13]
     vcvtsi2ss xmm0, xmm0, eax
     vmulss xmm3, xmm0, [rdi + 52]
-    /* Touch: +-6% velocity per note, so level, brightness & attack vary together (E5 SubBass exact) */
+    /* Touch: +-6% velocity per note, +-9% for bow, lips and voice, so level, brightness & attack vary together (E5 SubBass exact) */
     cmp ecx, 5
     je .Lno_touch
     call .Lnext_rng
-    vmulss xmm0, xmm0, [rdi - 12]
+    vmovss xmm1, [rdi - 12] ; mov eax, [rbx + PO_TEXTURE] ; mov edx, 0x162 ; bt edx, eax ; jnc .Lno_tch
+    vmovss xmm1, [rip + pl_touch]
+.Lno_tch:
+    vmulss xmm0, xmm0, xmm1
     vfmadd213ss xmm3, xmm0, xmm3 /* v*u + v */
     vminss xmm3, xmm3, [rdi - 128]
 .Lno_touch:
@@ -2173,7 +2178,10 @@ dsp_fe_note_on:
     vfnmadd231ss xmm1, xmm2, [rdi - 120]
     vmulss xmm1, xmm1, [rbx + PO_ATT_TAU]
     vmulss xmm1, xmm1, [rsp + 16]           /* * hum_env */
-    mov eax, [rbx + PO_TEXTURE]
+    mov eax, [rbx + PO_TEXTURE] ; mov edx, 0x162 ; bt edx, eax ; jnc .Lno_avar
+    vmovaps xmm4, xmm1 ; call .Lnext_rng ; vmulss xmm0, xmm0, [rip + pl_att] ; call dsp_exp2     /* no two tongued, bowed or sung starts are alike */
+    vmulss xmm1, xmm0, xmm4 ; mov eax, [rbx + PO_TEXTURE]
+.Lno_avar:
     cmp eax, 9 ; je .Lno_spk ; cmp eax, 6 ; je .Lno_spk ; cmp eax, 8 ; je .Lno_spk ; cmp eax, 5 ; jne .Lno_spk_dn
 .Lno_spk:                                   /* organ pipes and horns: longer air columns speak more slowly */
     vmovaps xmm4, xmm1 ; mov ecx, 60 ; sub ecx, r12d ; vcvtsi2ss xmm0, xmm0, ecx

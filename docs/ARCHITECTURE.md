@@ -198,8 +198,8 @@ denormal stalls.
       zero-zipper 96 kHz live macro slew (`tau = 20 ms`), and `dsp_tail = 432,000`
       (9.0 s).
 - **Playing response (`dsp_fe_note_on`, `dsp_trigger_voicing`):** every note draws its
-  own touch (±6 % velocity, moving level, brightness and attack together), envelope
-  timing (±6 %), intonation (up to ±3 cents for strings, brass, choir and flute;
+  own touch (±6 % velocity, ±9 % for strings, brass, choir and flute, moving level, brightness and attack together), envelope
+  timing (±6 %; those players' attack times also vary by ±0.5 octaves), intonation (up to ±3 cents for strings, brass, choir and flute;
   ±0.5 cent for fixed-pitch instruments), scoop depth (±35 %, ±100 % for bowed, blown and sung notes) and LFO start phase.
   Vibrato depth and speed wander during a note, vibrato sets in sooner or later per
   note, and held brass and flute drift by about a cent. Replaying a loaded cue live keeps the reverb, release
