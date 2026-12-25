@@ -10,15 +10,18 @@ LDFLAGS  := -z noexecstack --build-id=none -s
 BUILD    := build
 BIN      := $(BUILD)/celluloid86
 RAW_BIN  := $(BUILD)/celluloid86.raw
+CLAP     := $(BUILD)/celluloid86.clap
 PACK_CM  := $(BUILD)/pack_cm
 OBJS     := $(BUILD)/main.o $(BUILD)/io.o $(BUILD)/dsp.o $(BUILD)/fx.o $(BUILD)/audio.o \
             $(BUILD)/presets.o $(BUILD)/preset_text.o $(BUILD)/font.o \
             $(BUILD)/ui.o $(BUILD)/x11.o $(BUILD)/perform.o $(BUILD)/drums.o
 
-.PHONY: all raw clean check run render shots demo-reel docs-assets
-all: $(BIN) $(RAW_BIN)
+.PHONY: all raw clap clean check run render shots demo-reel docs-assets
+all: $(BIN) $(RAW_BIN) $(CLAP)
 
 raw: $(RAW_BIN)
+
+clap: $(CLAP)
 
 $(BUILD):
 	@mkdir -p $(BUILD)
@@ -32,6 +35,10 @@ $(PACK_CM): tools/pack_cm.c | $(BUILD)
 $(RAW_BIN): $(OBJS)
 	$(LD) $(LDFLAGS) -o $@ $(OBJS)
 	@printf '  RAW   '; size -A $(RAW_BIN) | awk '/^\.(text|rodata|data|bss)/ {printf "%s=%s ", $$1, $$2} END {print ""}'
+
+# Each plugin instance runs a private copy of this image, so only clap_entry may need relocation (checked by tests/clap_test.py).
+$(CLAP): $(OBJS) $(BUILD)/clap.o src/clap.map
+	$(LD) -shared -z noexecstack -z max-page-size=4096 --build-id=none -s --version-script=src/clap.map -o $@ $(OBJS) $(BUILD)/clap.o
 
 $(BIN): $(OBJS) $(PACK_CM) src/stage0.s src/loader.s tools/pack.py
 	python3 tools/pack.py $@

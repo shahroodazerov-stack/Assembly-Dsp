@@ -359,6 +359,10 @@ perf_tick:
     mov edi, PD_MIDI ; xor esi, esi ; jmp .Lpedal
 
 /* .Lmidi_byte(eax = byte): every channel plays, running status; the caller drops real-time bytes */
+/* perf_midi_msg(edi, esi, edx = status and two data bytes; r12): one whole message, for the plugin */
+.globl perf_midi_msg
+perf_midi_msg:
+    push rdx ; push rsi ; mov eax, edi ; call .Lmidi_byte ; pop rax ; call .Lmidi_byte ; pop rax
 .Lmidi_byte:
     test al, 0x80 ; jz .Lmb_d
     cmp eax, 0xF0 ; jb .Lmb_s ; xor eax, eax            /* SysEx and system common: skip their data */
