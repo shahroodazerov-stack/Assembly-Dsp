@@ -1645,6 +1645,7 @@ GUARDS = [
     # Tex 8 Breathy Flute
     (1 << 8, 16,  18,  72),
     (1 << 8, 19,  28,  80),
+    (1 << 8, 18, 240, 255),  # a breath holds its level
     (1 << 8, 12, 136, 152),  # a flute loses its upper partials above C5
     (1 << 8, 13,  40,  84),
     (1 << 8, 11,  60, 136),
@@ -1652,6 +1653,7 @@ GUARDS = [
     (1 << 8, 37, 136, 236),
     # Tex 9 Cathedral Organ (no attack click)
     (1 << 9, 16,  12,  40),
+    (1 << 9, 18, 255, 255),  # wind pressure holds a pipe steady
     (1 << 9, 36,   0,  56),
     (1 << 9, 19,  28,  64),  # pipe stops, hall carries the tail
     # Tex 10 Supersaw
@@ -1768,14 +1770,15 @@ CUE_VOICES = {
     # Flute
     (2, 8): dict(lfo_depth=(10, 40)), (14, 8): dict(lfo_depth=(10, 40)),  # straight tone
     (11, 8): dict(drive=(120, 170)),  # overblown
-    # Organ (mix = upperwork, lfo_shape 3 = tremulant)
-    (2, 9): dict(mix=(40, 80), reverb=(80, 130)), (10, 9): dict(mix=(40, 80), reverb=(80, 130)),
-    (3, 9): dict(mix=(30, 70), reverb=(40, 90), lfo_shape=(3, 3), lfo_rate=(196, 204), lfo_depth=(50, 70)),
-    (4, 9): dict(mix=(60, 100), reverb=(70, 120)), (8, 9): dict(mix=(60, 100)),
-    (12, 9): dict(mix=(50, 90)),
-    (11, 9): dict(wave1=(3, 3), mix=(220, 235)),  # every stop out
-    (13, 9): dict(reverb=(30, 80), lfo_shape=(3, 3), lfo_rate=(200, 208), lfo_depth=(105, 130)),  # calliope
-    (14, 9): dict(mix=(200, 230)), (15, 9): dict(mix=(200, 230)),
+    # Organ (mix = upperwork, sub = 16' stop, lfo_shape 3 = tremulant): only large organs draw the 16'
+    **{(c, 9): dict(sub=(28, 60)) for c in (0, 1, 5, 6, 7, 9)},
+    (2, 9): dict(sub=(0, 0), mix=(40, 80), reverb=(80, 130)), (10, 9): dict(sub=(0, 0), mix=(40, 80), reverb=(80, 130)),
+    (3, 9): dict(sub=(0, 0), mix=(30, 70), reverb=(40, 90), lfo_shape=(3, 3), lfo_rate=(196, 204), lfo_depth=(50, 70)),
+    (4, 9): dict(sub=(0, 0), mix=(60, 100), reverb=(70, 120)), (8, 9): dict(sub=(0, 0), mix=(60, 100)),
+    (12, 9): dict(sub=(0, 0), mix=(50, 90)),
+    (11, 9): dict(sub=(28, 60), wave1=(3, 3), mix=(220, 235)),  # every stop out
+    (13, 9): dict(sub=(0, 0), reverb=(30, 80), lfo_shape=(3, 3), lfo_rate=(200, 208), lfo_depth=(105, 130)),  # calliope
+    (14, 9): dict(sub=(28, 60), mix=(200, 230)), (15, 9): dict(sub=(28, 60), mix=(200, 230)),
     # Supersaw
     (2, 10): dict(cutoff=(120, 144)), (3, 10): dict(cutoff=(130, 150)),
     (7, 10): dict(cutoff=(112, 140)), (9, 10): dict(cutoff=(120, 144)),
@@ -1800,7 +1803,7 @@ CUE_VOICES = {
     (7, 12): dict(lfo_rate=(232, 250)), (11, 12): dict(lfo_rate=(240, 255)),
     # Warm bass: walking lines are fingered, not held
     (5, 13): _PLUCKED_BASS, (9, 13): _PLUCKED_BASS, (13, 13): _PLUCKED_BASS,
-    (7, 13): dict(decay=(60, 84), sustain=(0, 0)),  # ticking
+    (7, 13): dict(decay=(88, 104), sustain=(0, 0)),  # ticking
     (11, 13): dict(drive=(170, 215)),
     # Drone / hybrid hit
     (13, 14): dict(lfo_rate=(190, 204)),

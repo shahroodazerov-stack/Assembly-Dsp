@@ -88,6 +88,7 @@ monosynths do, and speak at once. Harp harmonics are nearly pure tones.
 Scenes swing twice as far on these three textures, which have few audible controls.
 Every brass feel is one instrument, horn (`wave1` 2) or trumpet (3), and only four feels
 are muted (`wave2` 7).
+Organ and flute notes hold their level. Small organs leave the 16' stop (`sub`) undrawn.
 
 The feel shifts each archetype across cutoff, resonance, drive, envelope,
 detune, chorus, LFO, filter-env, and FX space: AWE/HOPE/MIRTH/TRIUMPH lift air
