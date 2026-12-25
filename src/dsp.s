@@ -700,8 +700,9 @@ p1_e4_365: .long 0x40D00000  /* 6.5 (high-vel hammer brightness sheen) */
 p1_e4_105: .long 0X3F866666
 p1_e4_345: .long 0x4094CCCD  /* 4.65 (high-vel harp pluck sparkle) */
 p1_e4_0016: .long 0X3C83126F
-p1_hp_pluck: .float 0.285, 0.18, 0.0095    /* harp: pluck point as a share of the string from B3 up, at C3 and below, change per semitone;
-                                fitted to recorded C3, B3, C5, B5 and D6 */
+p1_hp_pluck: .float 0.285, 0.18, 0.0095    /* harp: pluck point as a share of the string from B3 to C5, at C3 and below, change per semitone;
+                                fitted to recorded C3, B3, C5, B5, C6 and D6 */
+p1_hp_short: .float 0.013, 0.45            /* and its slide toward the middle per semitone above C5, up to here */
 p1_e4_0024: .long 0X3CC49BA6
 p1_e4_nullf: .long 0x3E99999A  /* finger-width floor of the pluck-point nulls */
 p1_rad_g:    .long 0x3C9EECC0  /* 2*pi*150/48000 */
@@ -4213,6 +4214,8 @@ dsp_phys1_note_on:
     lea     ecx, [r13 - 48] ; vcvtsi2ss xmm0, xmm0, ecx       /* long bass strings are plucked nearer the end */
     vmulss  xmm0, xmm0, [rip + p1_hp_pluck + 8] ; vaddss xmm0, xmm0, [rip + p1_hp_pluck + 4]
     vmaxss  xmm0, xmm0, [rip + p1_hp_pluck + 4] ; vminss xmm0, xmm0, [rip + p1_hp_pluck]
+    lea     ecx, [r13 - 72] ; xor eax, eax ; test ecx, ecx ; cmovs ecx, eax ; vcvtsi2ss xmm1, xmm1, ecx
+    vfmadd231ss xmm0, xmm1, [rip + p1_hp_short] ; vminss xmm0, xmm0, [rip + p1_hp_short + 4]
     sub     rsp, 16 ; vmulss xmm1, xmm0, [rbp - 120] ; vmovss [rsp], xmm1    /* pluck point / 2 for partials 9 and up */
     mov     eax, [rip + p1_e4x_t7] ; mov [rsp + 4], eax
     vmovss  xmm1, [r15 + V_VEL]
