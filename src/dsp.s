@@ -718,6 +718,7 @@ p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
 p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
+p1_str_lps:  .float 0.63, -.046, -.32, .25   /* ... opened this much for the softest bowing around C3 and C4, less per semitone away from E3 (closed from C5 up), least and most */
 p1_str_lpc:  .float 0.015       /* darker around a cello's lowest string */
 p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#6 */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
@@ -732,6 +733,8 @@ p2_bs_th_dt:  .float 0.00204167    /* 98 Hz in phase steps: it fades above G2 */
 p2_bs_att:    .float 0.012        /* plucked bass shortest attack, s */
 p2_bs_dec:    .float 2.6         /* plucked bass's first decay rate against the cue's */
 p1_pz_g:      .float 4.74876
+p1_pz_sn:     .float -0.28        /* level of the snap; negative, in phase with what two poles leave of the treble */
+p1_pz_snt:    .float 0.0021     /* per sample: half gone after 10 ms */
 p1_pz_dec:    .float 2.1         /* pizzicato decay rate, octaves above the cue's at C4, and more per semitone up */
 pl_slow:      .float 0.3, 0.11   /* how fast a plucked string fades at the end, against its start: harp, bass */
 p1_pz_dkt:    .float 0.055
@@ -960,7 +963,7 @@ p1_br_eq_trim:  .long 0x3F266666  /* 0.65 (Brass EQ trim; preserves p1_078 for C
 p2_fc_96:       .long 0x3F75C28F  /* 0.96 (Bells gain; decoupled from fc_drn_trim!) */
 p1_ch_rt_slp:   .long 0x3CD4FDF4  /* 0.026 (Choir soprano register taper slope) */
 p1_ch_rt_lo:    .long 0x3EE147AE  /* 0.44 (Choir soprano floor -> aligns C6 dead-on w/ C5/C3!) */
-p1_str_bite: .float 0.42, 0.75, 1.05, 0.15   /* treble span and base: bowed, plucked. Recorded bowed strings gain only 0 to 9 dB of treble from soft to loud */
+p1_str_bite: .float -0.7, 1.6, 1.05, 0.15   /* treble span and base: bowed, plucked. Recorded bowed strings gain only 0 to 9 dB of treble from soft to loud */
 p1_str_2pi:     .long 0x40C90FDB  /* 6.2831853 (2*pi for exact 1/n Helmholtz derivative norm) */
 p1_str_wmin:    .long 0x3CB43958  /* 0.022 (bass floor on 2*pi*dt -> warm contrabass C2) */
 p2_fl_ov_min:   .float 0.44
@@ -2095,8 +2098,10 @@ dsp_fe_note_on:
     cmp DWORD PTR [rbx + PO_TEXTURE], 9 ; jne .Lno_vo_dn
     vmulss xmm1, xmm1, [rdi - 96]           /* organ: same small share of touch as its level */
 .Lno_vo_dn:
-    cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; jne .Lno_vo_nfl
-    vmulss xmm2, xmm1, [rdi - 116] ; vmaxss xmm1, xmm1, xmm2     /* flute: when soft, breath pressure sets the tone, not the filter */
+    cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; je .Lno_vo_fl
+    cmp DWORD PTR [rbx + PO_TEXTURE], 1 ; jne .Lno_vo_nfl ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lno_vo_nfl
+.Lno_vo_fl:
+    vmulss xmm2, xmm1, [rdi - 116] ; vmaxss xmm1, xmm1, xmm2     /* flute, bowed strings: when soft, breath or bow sets the tone, not the filter */
 .Lno_vo_nfl:
     vmovss [r15 + V_VEL_OCT], xmm1
 
@@ -5839,6 +5844,7 @@ dsp_phys1_post_body:
     vbroadcastss xmm4, xmm4
     vmulss xmm5, xmm3, [rip + p1_rad_g] ; vbroadcastss xmm5, xmm5
     vmovq xmm2, QWORD PTR [rdi + VE4X_HP] ; vmovq xmm3, QWORD PTR [rdi + VE4X_HP + 8]
+    vxorps xmm9, xmm9, xmm9 ; vxorps xmm10, xmm10, xmm10 ; vbroadcastss xmm11, [rip + p1_020]
     vbroadcastss xmm8, [rip + v_one]         /* bowed body: 2-pole low-pass, darker for larger instruments */
     cmp eax, 1 ; jne .Lpb_nlp
     movzx r10d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; sub r10d, 36 ; vcvtsi2ss xmm6, xmm6, r10d
@@ -5850,10 +5856,21 @@ dsp_phys1_post_body:
 .Lpb_nhi:
     vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8
     cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpb_pz
-    vcvtsi2ss xmm7, xmm7, r9d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lpc] ; vbroadcastss xmm8, xmm6 ; jmp .Lpb_nlp
+    vcvtsi2ss xmm7, xmm7, r9d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lpc]
+    movzx r11d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; sub r11d, 52 ; mov r9d, r11d ; neg r9d ; cmovs r9d, r11d ; vcvtsi2ss xmm12, xmm12, r9d
+    vmulss xmm12, xmm12, [rip + p1_str_lps + 4] ; vaddss xmm12, xmm12, [rip + p1_str_lps] ; vmaxss xmm12, xmm12, [rip + p1_str_lps + 8] ; vminss xmm12, xmm12, [rip + p1_str_lps + 12]
+    vsubss xmm7, xmm8, [rdi + V_BIAS + V_VEL] ; vfmadd132ss xmm7, xmm8, xmm12 ; vmulss xmm6, xmm6, xmm7 ; vminss xmm6, xmm6, xmm8      /* soft notes keep their treble */
+    vbroadcastss xmm8, xmm6 ; jmp .Lpb_nlp
 .Lpb_pz:                                       /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
-    vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm] ; vminss xmm6, xmm6, [rip + v_one] ; vbroadcastss xmm8, xmm6
-    vbroadcastss xmm6, [rip + p1_pz_g] ; vmulps xmm4, xmm4, xmm6
+    vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm]
+    vminss xmm6, xmm6, xmm8
+    /* The finger lets the string go with a snap: treble past the fingertip, gone within a tenth of a second; none above G5 */
+    vcvtsi2ss xmm9, xmm9, DWORD PTR [rdi + V_BIAS + V_AGE] ; vmulss xmm9, xmm9, [rip + p1_pz_snt] ; vfmadd213ss xmm9, xmm9, xmm8
+    mov r11d, 43 ; sub r11d, r10d ; vcvtsi2ss xmm10, xmm10, r11d ; vmulss xmm10, xmm10, [rip + p1_inv18] ; vminss xmm10, xmm10, xmm8
+    vxorps xmm11, xmm11, xmm11 ; vmaxss xmm10, xmm10, xmm11 ; vmulss xmm10, xmm10, [rip + p1_pz_sn] ; vdivss xmm9, xmm10, xmm9
+    vmovss xmm11, [rip + fc_1_8] ; vsubss xmm11, xmm11, [rdi + V_BIAS + V_VEL] ; vmulss xmm9, xmm9, xmm11 ; vbroadcastss xmm9, xmm9      /* a soft pluck snaps too */
+    vmovq xmm10, QWORD PTR [rdi + VE4X_WD] ; vbroadcastss xmm11, [rip + p1_020]             /* its state sits in the wood modes, which a pluck does not use */
+    vbroadcastss xmm8, xmm6 ; vbroadcastss xmm6, [rip + p1_pz_g] ; vmulps xmm4, xmm4, xmm6
 .Lpb_nlp:
     cmp eax, 5 ; jne .Lpb_nmute                /* brass: corner and gain set per note */
     vmovss xmm4, [rdi + VE4X_BR] ; vmulss xmm4, xmm4, [rdi + VE4X_BR + 8] ; vbroadcastss xmm4, xmm4 ; vbroadcastss xmm5, [rdi + VE4X_BR + 4]
@@ -5866,13 +5883,14 @@ dsp_phys1_post_body:
     vmovss xmm1, [rdx + r10*4] ; vinsertps xmm1, xmm1, [rcx + r10*4], 0x10
     vsubps xmm1, xmm1, xmm2 ; vfmadd231ps xmm2, xmm1, xmm5
     vsubps xmm1, xmm1, xmm3 ; vfmadd231ps xmm3, xmm1, xmm5
-    vmulps xmm1, xmm1, xmm4
+    vmulps xmm1, xmm1, xmm4 ; vsubps xmm12, xmm1, xmm10 ; vfmadd231ps xmm10, xmm12, xmm11
     vsubps xmm1, xmm1, xmm6 ; vfmadd231ps xmm6, xmm1, xmm8 ; vsubps xmm1, xmm6, xmm7 ; vfmadd231ps xmm7, xmm1, xmm8
-    vmovaps xmm1, xmm7
-    vmovss [rdx + r10*4], xmm1 ; vextractps [rcx + r10*4], xmm1, 1
+    vfmadd213ps xmm12, xmm9, xmm7
+    vmovss [rdx + r10*4], xmm12 ; vextractps [rcx + r10*4], xmm12, 1
     inc r10d ; cmp r10d, r8d ; jb .Lpb_rad
     vmovq QWORD PTR [rdi + VE4X_HP], xmm2 ; vmovq QWORD PTR [rdi + VE4X_HP + 8], xmm3
     vmovq QWORD PTR [rdi + VE4X_LP], xmm6 ; vmovq QWORD PTR [rdi + VE4X_LP + 8], xmm7
+    cmp eax, 1 ; jne .Lpb_core ; cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lpb_core ; vmovq QWORD PTR [rdi + VE4X_WD], xmm10
 .Lpb_core:
     test eax, eax ; jz .Lpb_e4
     cmp eax, 7 ; je .Lpb_e4
