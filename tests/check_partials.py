@@ -45,8 +45,8 @@ with tempfile.TemporaryDirectory() as d:
     good = late * 30 < early
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  piano C6 decays: {10 * math.log10(late / early):.1f} dB in 2.3 s")
-    # Mean partial levels over a held choir note: the singers drift apart, so one window says little.
-    def choir(preset, note):
+    # Mean partial levels over a held note: singers and pipes drift apart, so one window says little.
+    def held(preset, note):
         subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note),
                         "--duration", "5", "--gate-ms", "5000"], check=True, stdout=subprocess.DEVNULL)
         with wave.open(path) as w:
@@ -57,21 +57,31 @@ with tempfile.TemporaryDirectory() as d:
             windows.append([peak_db(x, f0 * n, f0) for n in range(1, 14)])
         return [10 * math.log10(sum(10 ** (v / 10) for v in col) / len(col)) for col in zip(*windows)]
     # Recorded C4 'ah': H4 (~1050 Hz) well above H1, then a valley near H8-H9 below the ~3 kHz singer's formant.
-    h = choir(3590, 60)
+    h = held(3590, 60)
     sung = max(h[10:13])
     good = h[0] < h[3] - 5 and max(h[7:9]) < min(sung - 3, h[3] - 20)
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir 'ah' C4: H1 {h[0] - h[3]:.1f}, H2 {h[1] - h[3]:.1f}, H8-H9 {max(h[7:9]) - h[3]:.1f}, H11-H13 {sung - h[3]:.1f} dB from H4")
     # A hum has closed lips: recorded at C#4 its H2 is 33 dB and its H3 43 dB below H1.
-    h = choir(582, 61)
+    h = held(582, 61)
     good = h[1] < h[0] - 19 and h[2] < h[0] - 31
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir hum C#4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
     # Recorded C4 'oo': H2 is 16 dB and H3 26 dB below H1. Hushed cues hold it instead of gliding to 'oh'.
-    h = choir(406, 60)
+    h = held(406, 60)
     good = h[1] < h[0] - 8 and h[2] < h[0] - 20
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir 'oo' C4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
+    # Organ: recorded upper stops sit ~20 dB below the 8' pipe, a flute's even partials lower still.
+    # Only a big registration draws the mixture, which gives a low C2 its pipes at H12 and H16.
+    soft, big = held(521, 60), held(2825, 60)
+    good = soft[1] < soft[0] - 15 and soft[3] < soft[0] - 20 and big[1] < big[0] - 5
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  organ C4: soft H2 {soft[1] - soft[0]:.1f}, H4 {soft[3] - soft[0]:.1f}, big H2 {big[1] - big[0]:.1f} dB from H1")
+    soft, big = held(521, 36), held(2825, 36)
+    good = big[11] > big[0] - 30 and soft[11] < soft[0] - 35
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  organ mixture C2: H12 big {big[11] - big[0]:.1f}, soft {soft[11] - soft[0]:.1f} dB from H1")
     # No high choir note may drop out: 'oo' and 'oh' formants used to cancel around D6.
     def rms_db(preset, note):
         subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note),

@@ -152,7 +152,9 @@ denormal stalls.
       AM/pitch vibrato, constructive overblown H2 chiff, and 2-mode SSE TPT-SVF
       embouchure resonators.
     - *Cathedral Pipe Organ (`tex 9`)*: 8' Principal + 5 micro-detuned Werkprinzip
-      ranks with upper-rank mixture brilliance, speech chiff wind-puff, -4 c / 22 ms
+      ranks. Soft cues are one stopped 8' flute; big ones (osc2 mix above ~120) draw
+      the principal chorus and a 4-pipe mixture that breaks back every octave, with
+      levels set from recorded pipes. Speech chiff wind-puff, -4 c / 22 ms
       wind-chest scoop, and slow bellows breathing.
     - *Evolving Overtone Drone (`tex 14`)*: 6-partial C∞ crossfading
       choir partials + sweeping stereo formant filter (disjoint union layout,

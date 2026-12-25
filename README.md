@@ -154,7 +154,7 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
     with velocity overblow, diaphragm AM/pitch vibrato, overblown H2 chiff, and
     2-mode SSE TPT-SVF embouchure resonators.
   - *Cathedral Pipe Organ (`tex 9`)*: 8' Principal + 5 micro-detuned Werkprinzip
-    ranks with mixture brilliance, speech chiff wind-puff, -4 c / 22 ms scoop,
+    ranks, soft flute or full chorus with a mixture stop, speech chiff wind-puff, -4 c / 22 ms scoop,
     and slow bellows windchest breathing.
   - *Glass & FM Bells (`tex 2, 3`)*: 8 profiles × 6 radially-split beating modes,
     48 kHz Carson-capped stereo FM shimmer, and resonant mallet TPT-BP.

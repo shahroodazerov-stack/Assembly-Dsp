@@ -1083,9 +1083,9 @@ choir_vowels_5f:
     /* v4 /i/ */
     .long 0x3CA387C6,0x3E555555,0x3E111111, 0x3E18CE9C,0x3DBA2E8C,0xBD98AB4A, 0x3E466190,0x3D9D89D9,0x3D435903
     .long 0x3E668D0F,0x3D97B426,0xBD17B426, 0x3E8D69DF,0x3DAAAAAB,0x3CBF258C
-    /* v5 closed-lip hum: 300 Hz, little above it; fitted to recorded F3 and C#4 hums */
-    .long 0x3CAB92A6,0x3EE66666,0x3EA5E354, 0x3D3DCD6E,0x3E90624E,0x3CDD2F1B, 0x3DC09E09,0x3E23D70A,0x00000000
-    .long 0x3E27AF87,0x3E25E354,0xBB660807, 0x3E6310E1,0x3DF1A9FC,0x39BCBE62
+    /* v5 closed-lip hum: 320 Hz and a faint nasal murmur near 1.4 kHz; fitted to recorded hums at C3, G3 and C4 */
+    .long 0x3CAB92A6,0x3E99999A,0x3E8A3D71, 0x3D2E40F1,0x3E8F5C29,0x3B83126F, 0x3DC25C20,0x3EB33333,0x3D851EB8
+    .long 0x3E20D97C,0x3DF5C28F,0xBCA3D70A, 0x3E6A927F,0x3DF5C28F,0x3B449BA6
 
 /* --- 4-Byte Aligned Tables & Deduplicated Scalars --- */
 .balign 4
