@@ -715,12 +715,13 @@ p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
 p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
-p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.026, 0.45   /* plucked bass partials 2-5, then the step from each to the next */
+p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.03, 0.5   /* plucked bass partials 2-5, then the step from each to the next */
 p2_bs_pkg:    .float 2.2         /* level made up for the lost upper partials */
 p2_nyq_free:  .float .03, .12     /* phase steps whose 12th / 3rd partial stays under 0.36 fs */
-p2_bs_th_a:   .float 0.0105       /* plucked bass body thump: two poles near 80 Hz */
-p2_bs_th_g:   .float 45            /* that thump's level: ~25 dB under the note in the recordings */
-p2_bs_att:    .float 0.024        /* plucked bass shortest attack, s */
+p2_bs_th_f:   .float .0015625     /* plucked bass body thump: 75 Hz in phase steps */
+p2_bs_th_g:   .float 3.2          /* that thump's level against the string's */
+p2_bs_th_dt:  .float 0.00204167    /* 98 Hz in phase steps: it fades above G2 */
+p2_bs_att:    .float 0.012        /* plucked bass shortest attack, s */
 p2_bs_dec:    .float 1.3         /* plucked bass decay rate against the cue's */
 p1_pz_g:      .float 4.74876
 p1_pz_dec:    .float 2.1         /* pizzicato decay rate, octaves above the cue's at C4, and more per semitone up */
@@ -2180,7 +2181,7 @@ dsp_fe_note_on:
     vmulss xmm0, xmm0, [rdi - 60] ; call dsp_exp2 ; vmulss xmm1, xmm0, xmm4
 .Lno_spk_dn:
     cmp eax, 13 ; jne .Lno_bsa ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_bsa
-    vmaxss xmm1, xmm1, [rip + p2_bs_att]    /* a plucked bass string and its body take ~40 ms to bloom */
+    vmaxss xmm1, xmm1, [rip + p2_bs_att]    /* a plucked bass string blooms instead of clicking on */
 .Lno_bsa:
     vmaxss xmm1, xmm1, [rip + fe_0002]
     vucomiss xmm1, [rdi + 72]
@@ -7263,17 +7264,13 @@ dsp_phys2_osc_subblock:
     call .Lwhite8 ; vfmadd231ps ymm14, ymm0, ymm4
 .Lbs_st:
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lbs_stg
-    call .Lwhite8 ; vmovaps [rsp + 64], ymm0             /* the pull of the finger thumps the body below the note */
-    vmovss xmm6, [r15 + V_NZ_S] ; vmovss xmm7, [r15 + V_NZ_S + 4] ; vmovss xmm8, [rip + p2_bs_th_a]
-    vmovss xmm5, [r14 + VR_P2_TENV_S] ; vmulss xmm5, xmm5, [rip + p2_bs_th_g]
-    xor eax, eax
-.Lbs_th:
-    vmovss xmm0, [rsp + 64 + rax*4] ; vsubss xmm0, xmm0, xmm6 ; vfmadd231ss xmm6, xmm0, xmm8
-    vsubss xmm0, xmm6, xmm7 ; vfmadd231ss xmm7, xmm0, xmm8
-    vmulss xmm0, xmm7, xmm5 ; vmovss [rsp + 64 + rax*4], xmm0
-    inc eax ; cmp eax, 8 ; jb .Lbs_th
-    vmovss [r15 + V_NZ_S], xmm6 ; vmovss [r15 + V_NZ_S + 4], xmm7
-    vaddps ymm14, ymm14, [rsp + 64]
+    vmovss xmm5, [r14 + VR_P2_TENV_S] ; vmulss xmm5, xmm5, [rip + p2_bs_th_g] ; vmulss xmm5, xmm5, [rbx + PO_OSC1_G]
+    vmovss xmm0, [rip + p2_bs_th_dt] ; vdivss xmm0, xmm0, [r14 + VR_DT1] ; vminss xmm0, xmm0, [rbp - 128]
+    vmulss xmm0, xmm0, xmm0 ; vmulss xmm5, xmm5, xmm0        /* the pull thumps the body; gone two octaves up, where the string is too short to move it */
+    vbroadcastss ymm4, xmm5
+    vmovss xmm1, [r15 + V_NZ_S] ; vbroadcastss ymm0, xmm1 ; vbroadcastss ymm2, [rip + p2_bs_th_f]
+    vfmadd231ps ymm0, ymm2, [rip + v_ramp07] ; vfmadd231ss xmm1, xmm2, [rip + fc_8_f] ; vmovss [r15 + V_NZ_S], xmm1
+    call dsp_sin8 ; vfmadd231ps ymm14, ymm0, ymm4
     vbroadcastss ymm0, [rip + p2_bs_pkg] ; vmulps ymm14, ymm14, ymm0
 .Lbs_stg:
     vmovups [r14 + VR_PREL + r13*4], ymm14
