@@ -77,7 +77,8 @@ scales up to 2560×1600.
 | <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a slider, then lower / raise / reset it |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
-| <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
+| <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
+| <kbd>I</kbd> | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
@@ -163,6 +164,12 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
 - **Legato:** with a string, brass, choir or flute cue, press the next key before
   letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
+- **Your notes as MIDI:** open the `.mid` files in any music program, or turn them into
+  sound again with `--render OUT.wav --midi FILE.mid --preset N --parts auto`, where N is the
+  cue number stored as the track name. The cue is on channel 1, the second sound on 2
+  and drums on 10. Pedal, pitch bend, mod wheel and key pressure are included, and
+  chords are written out as notes. The tempo is a fixed 120, as you play freely.
+  A phrase starts with the first note after everything has died away.
 
 ### Inside a music program (CLAP plugin)
 

@@ -381,6 +381,7 @@ src/clap.s         CLAP instrument plugin (build/celluloid86.clap only)
 src/clap_ui.s      the plugin's window
 src/drums.s        General MIDI drum kit for song renders and live play (Chunk 1, lazy)
 src/layer.s        Second sound with the cue, layered or split (Chunk 1, lazy)
+src/idea.s         What was played, as a MIDI file: takes and the last phrase (Chunk 1, lazy)
 src/x11.s          X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
 include/celluloid.inc  the single shared ABI contract
