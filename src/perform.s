@@ -137,6 +137,7 @@ perf_slot_path: .space 256             /* empty = HOME unusable, slots last for 
 perf_favs:      .space PRESET_COUNT / 8 /* favourite cues, one bit each */
 perf_fav_path:  .space 256
 perf_last_path: .space 256
+.globl perf_last
 perf_last:      .space SL_SIZE         /* the sound in use when the program was closed, stored like a slot */
 perf_midi_buf:  .space 64
 perf_wav:       .space WAV_HDR
@@ -160,7 +161,7 @@ perf_swell:     .space 4               /* mod wheel, key pressure: 0..127 */
 perf_midi_d1:   .space 4               /* first data byte + 1, 0 = none */
 perf_rec_on:    .space 4               /* user wants to record */
 perf_rec_fd1:   .space 4
-perf_msg:       .space 4               /* note until the next key or click: 1 slot saved, 2 take saved, 3 take failed, 4 phrase saved, 5 no phrase */
+perf_msg:       .space 4               /* note until the next key or click: 1 slot saved, 2 take saved, 3 take failed, 4 phrase saved, 5 no phrase, 6 loop saved, 7 no loop */
 perf_take:      .space 4               /* number of the last take */
 .balign 8
 .globl perf_prog

@@ -267,7 +267,7 @@ mix_buf (<= 96 frames × stereo float32 @ 48 kHz)
    NaN/Inf (±8.0) guard → 25 Hz BW2 sub HPF → M/S (LR4 185 Hz bass rescue + 2.8 kHz Side air)
    → 4-band Pultec/Sterling EQ (+0.9 dB @ 80 Hz, -1.4 dB @ 320 Hz, +1.4 dB @ 3.8 kHz, +2.6 dB @ 9.5 kHz)
    → singularity-free ADAA1 console + Thiran 0.5-samp AP + 250 Hz iron-core transformer + 10 Hz DC servo
-   → 19 kHz BW2 LP → 120 Hz SC-HPF dual-stage log2 glue compressor (-14 dBFS, 2:1, +1.5 dB makeup)
+   → 19 kHz BW2 LP → +1.5 dB
    → exact 48-tap ITU-R BS.1770-4 32-sample peak-hold lookahead limiter (-1.46 dBTP) + C2 ceiling
    → 2nd-order psychoacoustic noise-shaped TPDF dither w/ -110/-116 dBFS hysteresis auto-black gate
    → unbiased S16LE 48 kHz + scope/peak telemetry
@@ -310,8 +310,9 @@ All UI code lives in **Chunk 1** (`0x600000`, `12,777 B` raw / `5,930 B` packed,
 - **Level and scope:** `ui_meter` reads each block just before it goes to the player,
   after the drum kit is mixed in. It keeps a falling peak per
   channel and one peak held for 1.5 s.
-- **Hover hints:** `ui_hover` records the action and index under the pointer; `.Lhints`
-  maps each action to a line shown at the top left.
+- **Hover labels:** `ui_hover` records the action and index under the pointer; `.Lhints`
+  maps each action to a text. `ui_tip_tick` shows it beside the control after half a second,
+  and a click, key or wheel step hides it until the pointer moves to another control.
 - **Cue list:** `ui_list` holds the visible cue ids: one feel, the whole library
   during a search, the favourites, or the 64 sounds nearest to `ui_anchor` (summed
   difference of the 32 sound parameters), narrowed by the sound filter. `.Lsync` rebuilds it only when one
