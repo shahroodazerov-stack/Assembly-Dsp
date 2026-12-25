@@ -326,6 +326,11 @@ expect_cue() { # label, wanted cue id
 }
 alive() { sleep 0.2; if kill -0 "$APP_PID" 2>/dev/null; then pass "$1"; else fail "$1: app exited"; fi; }
 
+START="$(cue_of "$(get_title)")"
+send_key slash
+xdo type --delay 30 "requiem winter" >/dev/null 2>&1
+sleep 0.4; send_key Escape
+expect_cue "Escape while searching returns to the cue it started from" "$START"
 send_key slash
 xdo type --delay 30 "requiem winter" >/dev/null 2>&1
 expect_cue "search finds Winter Requiem from any feel, any word order" 741

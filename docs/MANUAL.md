@@ -61,26 +61,29 @@ scales up to 2560×1600.
 | <kbd>←</kbd> / <kbd>→</kbd> | Previous / next cue in the visible list (wraps) |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next feel (wraps 16, clears the search) |
 | <kbd>PgUp</kbd> / <kbd>PgDn</kbd>, <kbd>Home</kbd> / <kbd>End</kbd> | Jump 8 cues, first / last cue |
-| <kbd>/</kbd> | Search all 4,096 cues by feel, name, scene, texture or sound. Every word must match, in any order. <kbd>Return</kbd> keeps the results, <kbd>Esc</kbd> clears them |
+| <kbd>/</kbd> | Search all 4,096 cues by feel, name, scene, texture or sound. Every word must match, in any order. <kbd>Return</kbd> keeps the results, <kbd>Esc</kbd> goes back to the cue you came from |
 | <kbd>B</kbd> or a cue's star | Mark / unmark a favourite (`~/.celluloid86.fav`). The star button beside the search box lists all favourites |
 | <kbd>M</kbd> or `Similar` | List the 64 cues whose sound settings are closest to the selected cue, nearest first |
 | <kbd>[</kbd> / <kbd>]</kbd> | Cycle the sound filter (`All sounds` or one of the 16 archetypes) |
 | <kbd>N</kbd> | Random cue from the visible list |
 | <kbd>Space</kbd>, <kbd>Return</kbd> | Toggle audition of the selected cue |
 | <kbd>Z</kbd> / <kbd>X</kbd> | Keyboard octave down / up (2..6); a running audition moves with it |
-| <kbd>V</kbd> | Cycle chord voicing (`1`, `5th`, `Triad`, `Open`) |
-| <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a macro, then lower / raise / reset it |
+| <kbd>V</kbd> | Cycle chord voicing (`Note`, `5th`, `Triad`, `Open`) |
+| <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a slider, then lower / raise / reset it |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
-| <kbd>O</kbd> or `Song` | Open the song panel: turn a MIDI file into a WAV (see below) |
+| <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
-| Drag / wheel / double-click a macro | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
+| Drag / wheel / double-click a slider | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
 | Wheel or scrollbar on the cue list | Scroll without changing the selected cue |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Close the sheet, search or list first, then quit; stops audio and closes the display |
+
+Point at any control and the line at the top left says what it does. The eight sliders
+under `Shape the sound` are the Timbre DNA macros of the command line (`--macros`).
 
 Search follows your keyboard layout. Other shortcuts keep their US QWERTY
 position so the note keys stay in piano order; the piano and the <kbd>F1</kbd> sheet
@@ -102,7 +105,7 @@ port is connected.
 
 ### Turning a MIDI song into a WAV
 
-Press <kbd>O</kbd> or click `Song`. The panel lists the folders and `.mid` / `.midi`
+Press <kbd>O</kbd> or click `MIDI song`. The panel lists the folders and `.mid` / `.midi`
 files of the folder the app was started in. Pick a song and what plays it, then click
 `Make WAV`:
 
