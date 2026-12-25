@@ -483,6 +483,13 @@ if [ "$DO_X11" -eq 1 ]; then
         sed 's/^/      /' "$OUT/perform.txt"
         fail "live performance smoke failed"
     fi
+    if python3 tests/loop_test.py "$BIN" >"$OUT/loop.txt" 2>&1; then
+        sed 's/^/      /' "$OUT/loop.txt"
+        pass "looper passed or skipped"
+    else
+        sed 's/^/      /' "$OUT/loop.txt"
+        fail "looper failed"
+    fi
 else
     echo "SKIP  x11 smoke (disabled with --no-x11 / SKIP_X11=1)"
 fi

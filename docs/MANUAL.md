@@ -85,6 +85,9 @@ scales up to 2560×1600.
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
 | <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
+| <kbd>,</kbd> | Looper: wait for your first phrase, close it so that it repeats, then start and end each new layer (see below) |
+| <kbd>.</kbd> | Stop the loop, or start it again from the top |
+| <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
@@ -170,6 +173,14 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
 - **Legato:** with a string, brass, choir or flute cue, press the next key before
   letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
+- **Looper:** press <kbd>,</kbd> and play. The loop starts with your first note. Press
+  <kbd>,</kbd> again on the beat where it should repeat. To add a layer, press <kbd>,</kbd>,
+  play over the loop for as many rounds as you like, and press <kbd>,</kbd> to end it. Between
+  layers you can change the cue, the second sound or switch to the drums; what is
+  already in the loop keeps its sound. Notes that still ring when you end a phrase carry on across
+  the seam until your next note. The loop holds up to two minutes and eight layers
+  (more go into the eighth). It lives until you empty it or close the app; to keep it, record
+  a take with <kbd>C</kbd> while it plays. The `.mid` file holds only what you play, not the loop.
 - **Your notes as MIDI:** open the `.mid` files in any music program, or turn them into
   sound again with `--render OUT.wav --midi FILE.mid --preset N --parts auto`, where N is the
   cue number stored as the track name. The cue is on channel 1, the second sound on 2
