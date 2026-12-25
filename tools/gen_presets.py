@@ -1746,7 +1746,7 @@ CUE_VOICES = {
     (9, 3): dict(cutoff=(208, 224), delay=(100, 140)),
     (11, 3): dict(drive=(190, 230), mix=(235, 250)),
     # Sub pulse
-    (6, 4): dict(wave1=(0, 0), noise=(150, 200), cutoff=(190, 210), decay=(84, 104), sustain=(0, 40)),  # war drum
+    (6, 4): dict(wave1=(0, 0), noise=(75, 100), cutoff=(190, 210), decay=(84, 104), sustain=(0, 40)),  # war drum
     (1, 4): dict(wave1=(0, 0)),  # just below hearing
     (2, 4): dict(wave1=(0, 1), decay=(128, 164), sustain=(60, 90)),  # heartbeat
     (3, 4): dict(wave1=(0, 1), decay=(118, 134), sustain=(60, 90)),

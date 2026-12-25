@@ -154,7 +154,7 @@ pr_cue_tbl:  /* (feel<<4 | texture), record offset, lo, hi */
   .byte 179, 15, 190, 230
   .byte 179, 9, 235, 250
   .byte 100, 6, 0, 0
-  .byte 100, 11, 150, 200
+  .byte 100, 11, 75, 100
   .byte 100, 12, 190, 210
   .byte 100, 17, 84, 104
   .byte 100, 18, 0, 40
