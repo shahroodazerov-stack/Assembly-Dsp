@@ -930,6 +930,7 @@ p1_str_bite_sp: .long 0x3F866666  /* 1.05 (Strings pitch-normalized 1/n bridge-f
 p1_str_bite_b0: .long 0x3E19999A  /* 0.15 (Strings pitch-normalized 1/n bridge-force base) */
 p1_str_2pi:     .long 0x40C90FDB  /* 6.2831853 (2*pi for exact 1/n Helmholtz derivative norm) */
 p1_str_wmin:    .long 0x3CB43958  /* 0.022 (bass floor on 2*pi*dt -> warm contrabass C2) */
+p2_fl_ov_min:   .float 0.44
 p2_fl_v_ov_b2:  .long 0x4029999A  /* 2.65 (Flute vel>64 H2/H3 jet overblow bloom -> 380-480 Hz) */
 p2_fl_v_ov_b4:  .long 0x3F666666  /* 0.90 (Flute vel>64 H4 sparkle bloom) */
 p2_fl_v_ov_air: .long 0x3FE66666  /* 1.80 (Flute vel>64 embouchure air sheen) */
@@ -2029,6 +2030,9 @@ dsp_fe_note_on:
     cmp DWORD PTR [rbx + PO_TEXTURE], 9 ; jne .Lno_vo_dn
     vmulss xmm1, xmm1, [rdi - 96]           /* organ: same small share of touch as its level */
 .Lno_vo_dn:
+    cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; jne .Lno_vo_nfl
+    vmulss xmm2, xmm1, [rdi - 116] ; vmaxss xmm1, xmm1, xmm2     /* flute: when soft, breath pressure sets the tone, not the filter */
+.Lno_vo_nfl:
     vmovss [r15 + V_VEL_OCT], xmm1
 
     /* Deterministic micro-humanization & analog component tolerances */
@@ -5104,7 +5108,9 @@ dsp_phys1_osc_subblock:
     /* Dynamic shock steepening a_tgt + 6 kHz ramp */
     movzx   eax, BYTE PTR [r15 + V_NOTE] ; mov ecx, 60 ; sub ecx, eax ; vcvtsi2ss xmm2, xmm2, ecx
     vmulss  xmm2, xmm2, [rip + p1_br_lowk] ; vmaxss xmm2, xmm2, [rbp - 124] ; vminss xmm2, xmm2, [rbp - 36]
-    vmovss  xmm0, [r15 + V_VEL] ; 
+    cmp     DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lbr_lk ; vmaxss xmm2, xmm2, [rbp - 120]   /* so is a trumpet at any pitch */
+.Lbr_lk:
+    vmovss  xmm0, [r15 + V_VEL]
     vmovss  xmm1, [rip + dsp_swell_cur] ; vfmadd231ss xmm0, xmm1, [rbp - 108]    /* swell: up to +0.35 velocity of brassiness */
     vmovss  xmm1, [rbp - 36] ; vsubss xmm1, xmm1, xmm0 ; vmaxss xmm1, xmm1, [rbp - 124]
     vfmadd231ss xmm0, xmm1, xmm2                /* a long low horn is bright even when blown softly */
@@ -6679,6 +6685,7 @@ dsp_phys2_osc_subblock:
     /* Chebyshev b2, b3, b4, norm_jet (with vel>64 breath-pressure overblow bloom!) */
     vmovss xmm7, [rip + dsp_swell_cur] ; vmulss xmm7, xmm7, [rbp - 108] ; vaddss xmm7, xmm7, [r15 + V_VEL]
     vsubss xmm7, xmm7, [rbp - 120] ; vmaxss xmm7, xmm7, [rbp - 124] /* v_ov */
+    vmaxss xmm7, xmm7, [rip + p2_fl_ov_min]   /* a soft flute keeps its overtones: breath pressure alone thins them ~10 dB */
     vmovss xmm0, [rbp - 128]
     cmp DWORD PTR [rbx + PO_WAVE1], 6 ; jne .Lfl_wa ; vmovss xmm0, [rbp + 12]
 .Lfl_wa:
@@ -6736,6 +6743,8 @@ dsp_phys2_osc_subblock:
     vmulss xmm3, xmm11, [rbx + PO_TRANS_G] ; vmulss xmm3, xmm3, [rip + p2_fc_240]
     vfmadd231ss xmm3, xmm2, [rbp - 12] ; vmulss xmm3, xmm3, xmm1 /* edge_burst */
     vmulss xmm0, xmm2, [rip + p2_fc_19] ; vmovss [rsp + 184], xmm0 /* air_bore_g */
+    vmovss xmm7, [rip + dsp_swell_cur] ; vmulss xmm7, xmm7, [rbp - 108] ; vaddss xmm7, xmm7, [r15 + V_VEL]
+    vsubss xmm7, xmm7, [rbp - 120] ; vmaxss xmm7, xmm7, [rbp - 124]   /* v_ov: edge air comes only with force */
     vmovss xmm0, [rbp - 92] ; vfmadd231ss xmm0, xmm7, [rip + p2_fl_v_ov_air]
     vmulss xmm0, xmm0, xmm3 ; vmovss [rsp + 188], xmm0 /* air_edge_g */
     vmulss xmm0, xmm3, [rbp - 80] ; vmovss [rsp + 192], xmm0 /* air_side_g */

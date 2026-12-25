@@ -100,12 +100,23 @@ static long kit_room(int tex, int dry) {
     for (int n = 0; n < 42240; n += 384) drum_live(n < 23040 ? gap : a + 2 * (n - 23040), 384);
     return energy(a, 19200);
 }
+/* Energy of a dry flute C5's even partials, in millionths: adding the note to itself half a period later cancels the odd ones. */
+static long flute_octave(int vel) {
+    unsigned char p[40], *q = preset_get(8);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p); dsp_note_on(0, 72, vel); dsp_render_block(a, N); dsp_render_block(a, N);
+    long even = 0, all = 1;
+    for (int i = 0; i < 2 * (N - 46); i += 2) { long s = a[i] + a[i + 92]; even += s * s; all += a[i] * (long)a[i]; }
+    return even * 1000 / (all / 1000 + 1);
+}
 static int run(void) {
     static const unsigned char held_tex[] = {1, 5, 6, 8};
     for (int i = 0; i < 4; i++) if (swell(held_tex[i]) < 200) return 11;                       /* strings, brass, choir, flute swell */
     if (swell(0) > 105) return 11;                                                           /* a struck string cannot */
     if (kit_room(0, 0) < 20 * kit_room(0, 1) || kit_room(9, 0) < 2 * kit_room(0, 0)) return 12; /* live drums ring in the cue's room, longest with the organ */
     if (touch(0, 60, 110, 0) < 100 * touch(0, 60, 30, 0) || touch(9, 60, 110, 0) > 4 * touch(9, 60, 30, 0)) return 10; /* touch: wide on piano, slight on organ */
+    if (flute_octave(40) * 20 < flute_octave(110)) return 10;                          /* a soft flute keeps its overtones */
     if (touch(5, 36, 110, 0) > 400 * touch(5, 36, 30, 0)) return 10;                    /* soft low brass stays audible */
     if (touch(0, 96, 100, 1) < 50 * touch(0, 84, 100, 1) || touch(8, 72, 100, 1) * 1000 > touch(8, 72, 100, 0)) return 10; /* top piano keys have no damper; a flute stops with the breath */
     for (int tex = 5; tex < 7; tex++)                          /* brass and choir speak at once; slow cues still swell */

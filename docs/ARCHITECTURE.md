@@ -208,6 +208,7 @@ denormal stalls.
   Chords and pedalled notes keep full attacks.
   **Touch range:** velocity 20 to 127 spans about 30 dB on piano and 3 dB on organ, 20 dB
   or more elsewhere. Low brass keeps its overtones when soft, so C2 spans about 15 dB.
+  Soft trumpet and flute keep theirs too: breath pressure alone thins them, as in recordings.
   **Note endings:** `fe_tex_rel` scales each preset's release: flute, choir, organ and brass stop 1.7–2.5
   times sooner, harp rings 1.8 times longer. Piano keys from F♯6 up have no damper, as on a real
   piano, so they ring on after release.
