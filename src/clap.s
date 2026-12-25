@@ -256,9 +256,9 @@ cl_end:
     mov [rip + cl_have], ecx ; mov DWORD PTR [rip + cl_rd], 0 ; push rbx ; mov ebx, ecx
     cmp DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; je 1f
     mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
-1:  call dsp_is_active ; test eax, eax ; jnz 2f ; lea rdi, [rip + cl_blk] ; mov ecx, ebx ; rep stosd ; jmp 3f
-2:  lea rdi, [rip + cl_blk] ; mov esi, ebx ; call dsp_render_block
-3:  lea rdi, [rip + cl_blk] ; mov esi, ebx ; call drum_mix ; pop rbx ; ret
+1:  call dsp_is_active ; test eax, eax ; jnz 2f ; call drum_busy ; test eax, eax ; jnz 2f
+    lea rdi, [rip + cl_blk] ; mov ecx, ebx ; rep stosd ; pop rbx ; ret
+2:  lea rdi, [rip + cl_blk] ; mov esi, ebx ; call drum_live ; pop rbx ; ret
 
 /* .Lrender(ebp = up to frame, r13d = from frame; r14, r15 = left, right): moves r13d */
 .Lrender:
