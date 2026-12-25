@@ -114,9 +114,9 @@
     seat 8, 14, 16  ; seat 8, 0, 32                                 /* guitars, basses */
     seat 1, -26, 11 ; seat 1, 10, 15 ; seat 1, 22, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -8, 14  ; seat 1, -28, 16 ; seat 1, -14, 16             /* tremolo and pizzicato strings, harp, timpani */
-    seat 4, -8, 12  ; seat 3, 0, 16 ; seat 1, 0, 16                 /* string ensembles, voices, orchestra hit */
+    seat 4, -8, 12  ; seat 3, 0, 14 ; seat 1, 0, 16                 /* string ensembles, voices, orchestra hit */
     seat 1, 14, 20  ; seat 1, 24, 28 ; seat 1, 28, 51 ; seat 1, 14, 20   /* trumpet, trombone, tuba, muted trumpet */
-    seat 1, -20, 23 ; seat 3, 16, 23                                /* horn, brass sections */
+    seat 1, -20, 28 ; seat 3, 16, 28                                /* horn, brass sections */
     seat 4, 12, 16  ; seat 2, -8, 16 ; seat 1, 16, 16 ; seat 1, 10, 16   /* saxophones, oboes, bassoon, clarinet */
     seat 8, -12, 16 ; seat 48, 0, 16                                /* flutes; synths, world, percussion, noises */
 .if . - .Lgm_seat != 256 ; .error "GM seats must cover 128 instruments" ; .endif
@@ -461,7 +461,7 @@ perf_rec_write:
 .Lsr_p:
     lea r15, [rip + perf_blk] ; mov rdi, r15 ; mov esi, ebx
     bt DWORD PTR [rbp + SG_MASK], 9 ; jc .Lsr_dr ; call dsp_render_block ; jmp .Lsr_o
-.Lsr_dr: call drum_render
+.Lsr_dr: call drum_render ; mov rdi, r15 ; mov esi, ebx ; call dsp_fx_add_hall            /* the kit answers from the band's hall */
 .Lsr_o: mov rdi, r15 ; mov esi, ebx ; cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; je .Lsr_x ; call perf_rec_write ; jmp .Lsr_l
 .Lsr_x: call .Lmix_add ; jmp .Lsr_l
 .Lsr_d: pop r15 ; pop rbx ; ret
@@ -673,7 +673,7 @@ perf_render_midi:
 .Lsg_pt:
     bt [rbp + SG_USED], ebx ; jnc .Lsg_pn
     cmp ebx, 9 ; jne .Lsg_pc
-    lea rdi, [rip + .Lmsg_drums] ; call io_print ; call drum_init ; xor r14d, r14d
+    lea rdi, [rip + .Lmsg_drums] ; call io_print ; call drum_init ; mov r14d, [rbp + SG_CUE] ; and r14d, -16   /* hall send of the scene's piano */
     mov BYTE PTR [rbp + SG_SEAT], 64 ; mov DWORD PTR [rbp + SG_TRIM], 16 ; jmp .Lsg_pp
 .Lsg_pc:
     movzx r14d, WORD PTR [rbp + SG_CUES + rbx*2]

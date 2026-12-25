@@ -253,7 +253,7 @@ dr_cut:    .zero 4
 dr_panl:   .zero 4
 dr_panr:   .zero 4
 dr_long:   .zero 4                 /* longest decay, seconds */
-dr_tail:   .zero 4                 /* frames until the room is silent too */
+dr_tail:   .zero 4                 /* frames until the longest hall is silent too; the song ends sooner on digital silence */
 dr_end:
 
 .section .text
@@ -377,7 +377,7 @@ drum_render:
     lea rbx, [rip + dr_voice] ; mov r9d, DR_VOICES
 .Ldr_v:
     mov ecx, [rbx + DV_LIFE] ; test ecx, ecx ; jz .Ldr_vn
-    cmp ecx, r13d ; cmova ecx, r13d ; sub [rbx + DV_LIFE], ecx ; mov DWORD PTR [rip + dr_tail], 48000
+    cmp ecx, r13d ; cmova ecx, r13d ; sub [rbx + DV_LIFE], ecx ; mov DWORD PTR [rip + dr_tail], 480000
     lea rdi, [rip + dr_buf] ; mov r8d, [rbx + DV_NB]
     vmovaps xmm12, [rbx + DV_A1] ; vmovaps xmm13, [rbx + DV_A2] ; vmovaps xmm14, [rbx + DV_A3] ; vmovaps xmm15, [rbx + DV_K]
 .Ldr_s:
