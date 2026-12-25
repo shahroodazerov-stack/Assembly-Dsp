@@ -775,7 +775,7 @@ st_fill_t:    .float 4.1666667e-5  /* 1 / (0.5 s * 48000) */
 leg_dk:       .float 0.29      /* 3 dB */
 leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
 leg_dk_up:    .float 0.0011105 /* 150 ms */
-st_swell:     .float 0.10       /* per semitone above F#3, up to F#4, and per unit of fill */
+st_swell:     .float 0.135      /* per semitone above F#3, up to F#4, and per unit of fill */
 br_fill_v:    .float 1.08       /* a trumpet swells by this minus the velocity, at most br_fill_max */
 br_fill_max:  .float 0.28
 br_fill_t:    .float 1.6666667  /* 0.5 s / 0.3 s */

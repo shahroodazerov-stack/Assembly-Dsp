@@ -214,7 +214,7 @@ denormal stalls.
   back, so chords built one note at a time stay whole; a drone under a melody gives way only to the first note.
   **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over half a second or more
   (`V_FILL`, up to 6 dB lower at velocity 30 at the start). Not on pizzicato, slurred notes or cues that swell slowly.
-  From F♯3 up they start as loud as before but swell to a higher level (`st_swell`), up to 4 dB more at velocity 30 from F♯4 up.
+  From F♯3 up they start as loud as before but swell to a higher level (`st_swell`), up to 5 dB more at velocity 30 from F♯4 up.
   **Trumpet bloom:** the same fill, over about 0.3 s: held notes end 2 dB above their start, 1 dB when loud. Short notes keep their level.
   **Held notes:** below C4 a string section's level wanders more, by about 1.9 dB at C3 and below as in recorded
   sections, growing over the first second so short notes stay even. Brass vibrato follows the square of the
