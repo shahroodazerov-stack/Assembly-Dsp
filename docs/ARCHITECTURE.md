@@ -200,6 +200,11 @@ denormal stalls.
   within an octave has been held for 0.1 s takes over from it: no bow, tongue or breath burst, a 30–90 ms
   attack, a short slide (up to 1 semitone) and a 60 ms fade of the note being left.
   Chords and pedalled notes keep full attacks.
+  **Touch range:** velocity 20 to 127 spans about 30 dB on piano and 3 dB on organ, 20 dB
+  or more elsewhere.
+  **Note endings:** `fe_tex_rel` scales each preset's release: flute, choir, organ and brass stop 1.7–2.5
+  times sooner, harp rings 1.8 times longer. Piano keys from F♯6 up have no damper, as on a real
+  piano, so they ring on after release.
   **Speaking time:** low organ pipes, horns and voices speak more slowly than high ones. Around C4, brass
   and choir reach level in about 150 ms dry, as real players do; cues with an attack
   slower than 0.3–0.9 s fade out of this and keep their swell. Low brass speaks at most 1.4 times slower

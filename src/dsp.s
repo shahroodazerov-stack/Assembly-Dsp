@@ -961,6 +961,12 @@ fe_tex_rdamp:
     .long 0xBF266666, 0xBEE66666, 0xBF800000, 0xBF19999A  /* T8=-0.65, T9=-0.45, T10=-1.00, T11=-0.60 */
     .long 0xBFB9999A, 0xBF866666, 0xBECCCCCD, 0xBF4CCCCD  /* T12=-1.45, T13=-1.05, T14=-0.40, T15=-0.80 */
 
+/* How fast the sound stops, relative to the preset's release: breath and wind stop at once, harp strings ring on */
+fe_tex_rel:     .float 1, 1, 1, 1, 1, 1.7, 2.5, 0.55, 2.5, 2, 1, 1, 1, 1, 1, 1
+fe_org_lvl:     .float 0.7735   /* level curve at vel 108 */
+.equ PNO_UNDAMPED, 90           /* F#6: from here up a real piano has no dampers */
+fe_undamped_r8: .float 0.9998333 /* 1 s: lets the strings' own decay lead, then frees the voice */
+
 /* Release fenv decay speedup: 0=1.0x, 1=1.5x, 2=2.0x, 3=2.5x */
 fe_tex_rfenv_m: .byte 3, 1, 0, 0, 1, 2, 1, 1, 1, 1, 1, 0, 2, 1, 0, 1
 
@@ -1931,6 +1937,15 @@ dsp_fe_note_on:
     vmulss xmm1, xmm1, [rdi + 4]
     vaddss xmm1, xmm1, [rdi - 84]
     vmulss xmm1, xmm1, xmm0
+    /* Touch range: a real piano spans more than this curve, an organ pipe hardly answers touch at all. Level at vel 108 stays. */
+    mov eax, [rbx + PO_TEXTURE]
+    test eax, eax ; jnz .Lno_tr_o
+    vdivss xmm2, xmm0, [rdi - 36] ; vsqrtss xmm2, xmm2, xmm2 ; vminss xmm2, xmm2, [rdi - 128]
+    vmulss xmm1, xmm1, xmm2
+.Lno_tr_o:
+    cmp eax, 9 ; jne .Lno_tr_dn
+    vmovss xmm2, [rip + fe_org_lvl] ; vsubss xmm1, xmm1, xmm2 ; vfmadd132ss xmm1, xmm2, [rdi - 96]
+.Lno_tr_dn:
     vmovss [rbp + VF_VEL_AMP], xmm1
 
     vbroadcastss xmm1, [rdi - 128]
@@ -1955,6 +1970,9 @@ dsp_fe_note_on:
     vmovss xmm3, [r15 + V_VEL]
     vsubss xmm3, xmm3, [rdi - 36]           /* vel - 0.85 */
     vfmadd231ss xmm1, xmm2, xmm3
+    cmp DWORD PTR [rbx + PO_TEXTURE], 9 ; jne .Lno_vo_dn
+    vmulss xmm1, xmm1, [rdi - 96]           /* organ: same small share of touch as its level */
+.Lno_vo_dn:
     vmovss [r15 + V_VEL_OCT], xmm1
 
     /* Deterministic micro-humanization & analog component tolerances */
@@ -2114,6 +2132,7 @@ dsp_fe_note_on:
     vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
     vdivss xmm0, xmm0, [rbx + PO_DEC_TAU] ; call .Lexp_neg ; vmovss [r15 + V_DEC_R8], xmm0
     vmovss xmm0, [rdi - 16]  ; vmulss xmm0, xmm0, [rsp + 28]
+    mov eax, [rbx + PO_TEXTURE] ; lea rdx, [rip + fe_tex_rel] ; vmulss xmm0, xmm0, [rdx + rax*4]
     vdivss xmm0, xmm0, [rbx + PO_REL_TAU] ; call .Lexp_neg ; vmovss [r15 + V_REL_R8], xmm0
     vmovss xmm0, [rdi - 16]  ; vmulss xmm0, xmm0, [rsp + 28]
     vdivss xmm0, xmm0, [rbx + PO_FENV_TAU] ; call .Lexp_neg ; vmovss [r15 + V_FENV_R8], xmm0
@@ -4394,6 +4413,7 @@ dsp_phys1_osc_subblock:
     vmovss  xmm2, [rbp - 128] ; vfnmadd231ss xmm2, xmm1, [rbp + 36] ; vmulss xmm4, xmm4, xmm2
     cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Le4_nd
     cmp     BYTE PTR [r15 + V_STAGE], 4 ; jb .Le4_nd
+    cmp     BYTE PTR [r15 + V_NOTE], PNO_UNDAMPED ; jae .Le4_nd
     vmulss  xmm4, xmm4, [rbp - 28]
 .Le4_nd:
     vmovss  [r14 + E4S_LOSS], xmm4
@@ -7677,6 +7697,9 @@ dsp_note_off:
     vmovss xmm0, [rcx + 12] ; vmaxss xmm0, xmm0, [rip + fe_0001_f]
     vmovss [rcx + 208], xmm0
     cmp DWORD PTR [rip + p_base + 4], 0 ; jne .Ldoff_nx
+    cmp BYTE PTR [rcx + 3], PNO_UNDAMPED ; jb .Ldoff_dmp      /* no damper: no thump, no dulling, the string rings on */
+    mov DWORD PTR [rcx + 208], 0 ; mov eax, [rip + fe_undamped_r8] ; mov [rcx + 216], eax ; jmp .Ldoff_nx
+.Ldoff_dmp:
     vmovss xmm0, [rcx + 12] ; vucomiss xmm0, [rip + p1_0015] ; jbe .Ldoff_nx
     vmovss xmm1, [rcx + 8]
     vmovss xmm2, [rip + p1_035] ; vfmadd231ss xmm2, xmm1, [rip + p1_065]
