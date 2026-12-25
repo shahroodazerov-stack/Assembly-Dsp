@@ -21,7 +21,6 @@
 .equ KC_SHIFT_L,    50
 .equ KC_SHIFT_R,    62
 .equ KC_RECORD,     54             /* C */
-.equ KC_LOOP_SAVE,  47             /* semicolon */
 .equ KC_F2,         68
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
@@ -138,6 +137,7 @@ perf_slot_path: .space 256             /* empty = HOME unusable, slots last for 
 perf_favs:      .space PRESET_COUNT / 8 /* favourite cues, one bit each */
 perf_fav_path:  .space 256
 perf_last_path: .space 256
+.globl perf_last
 perf_last:      .space SL_SIZE         /* the sound in use when the program was closed, stored like a slot */
 perf_midi_buf:  .space 64
 perf_wav:       .space WAV_HDR
@@ -299,7 +299,7 @@ perf_key_down:
 .Lkd_ui: mov eax, -1 ; ret
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
-    cmp esi, KC_RECORD ; je perf_rec_toggle ; cmp esi, KC_LOOP_SAVE ; je loop_save
+    cmp esi, KC_RECORD ; je perf_rec_toggle
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
 .Lkd_ped: mov edi, PD_SHIFT ; mov esi, 1 ; call perf_pedal_set

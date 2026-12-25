@@ -247,7 +247,7 @@ cg_f_show: /* a plugin that sleeps would not hear the window */
     sub rsp, 24 ; mov DWORD PTR [rsp], 5 << 16 | 12 ; mov ecx, [rbp + XS_WID] ; mov [rsp + 4], ecx ; mov DWORD PTR [rsp + 8], 0xC
     movzx ecx, ax ; mov [rsp + 12], ecx ; shr eax, 16 ; mov [rsp + 16], eax ; mov rsi, rsp ; mov edx, 20 ; call .Lxw ; add rsp, 24 ; test eax, eax ; js .Lwr_x
 1:  movzx edi, BYTE PTR [rip + ui_smode] ; cmp edi, [rip + cg_kbd] ; je 2f ; call .Lkeyboard ; test eax, eax ; js .Lwr_x
-2:  call .Lsync_all
+2:  call .Lsync_all ; call ui_tip_tick ; or [rbp + XS_DIRTY], al
     cmp BYTE PTR [rbp + XS_DIRTY], 0 ; je .Lw_run ; mov BYTE PTR [rbp + XS_DIRTY], 0 ; call .Lredraw ; test eax, eax ; jns .Lw_run
 .Lwr_x: xor edi, edi ; mov eax, NR_exit ; syscall
 

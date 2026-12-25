@@ -87,7 +87,7 @@ scales up to 2560×1600.
 | <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
 | <kbd>,</kbd> or `+ Loop` | Looper: wait for your first phrase, close it so that it repeats, then start and end each new layer (see below) |
 | <kbd>.</kbd> | Stop the loop, or start it again from the top; with an empty loop, open the last saved one |
-| <kbd>;</kbd> | Save the loop, one WAV per layer |
+| <kbd>;</kbd> or `Save` | Save the loop, one WAV per layer |
 | <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
@@ -125,6 +125,11 @@ unplugged, and the
 result of the last WAV export, recording or sound slot until the next action. `Rec`
 counts the running time of a take, and the keyboard panel shows whether a MIDI
 port is connected.
+
+### Finding your way
+
+Rest the pointer on a button or slider for half a second to see what it does.
+<kbd>F1</kbd> lists every key.
 
 ### Your sound is kept
 

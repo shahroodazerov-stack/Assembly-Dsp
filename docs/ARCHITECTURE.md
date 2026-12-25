@@ -310,8 +310,9 @@ All UI code lives in **Chunk 1** (`0x600000`, `12,777 B` raw / `5,930 B` packed,
 - **Level and scope:** `ui_meter` reads each block just before it goes to the player,
   after the drum kit is mixed in. It keeps a falling peak per
   channel and one peak held for 1.5 s.
-- **Hover hints:** `ui_hover` records the action and index under the pointer; `.Lhints`
-  maps each action to a line shown at the top left.
+- **Hover labels:** `ui_hover` records the action and index under the pointer; `.Lhints`
+  maps each action to a text. `ui_tip_tick` shows it beside the control after half a second,
+  and a click, key or wheel step hides it until the pointer moves to another control.
 - **Cue list:** `ui_list` holds the visible cue ids: one feel, the whole library
   during a search, the favourites, or the 64 sounds nearest to `ui_anchor` (summed
   difference of the 32 sound parameters), narrowed by the sound filter. `.Lsync` rebuilds it only when one
