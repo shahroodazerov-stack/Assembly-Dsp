@@ -10,6 +10,7 @@ void dsp_init(void *preset);
 void *preset_get(int index);
 float fx_render_reverb_stage2(float *mix, const float *w48, const float *sh48, const float *p, int n);
 int dsp_note_on(void *unused, int note, int velocity);
+int dsp_note_off(int note);
 int dsp_render_block(short *out, int frames);
 extern float fx_p_cur[];
 enum { P_REV = 0, P_T60 = 5, N = 96, BLOCKS = 750 }; /* 1.5 s */
@@ -104,6 +105,27 @@ static double tone_spread(int preset, int first, int last)
     return hi - lo;
 }
 
+/* The same note ten times, 0.6 s long: spread in level (dB) between the repeats. */
+static double repeat_spread(int preset, int note)
+{
+    static short out[2 * N];
+    double lo = 1e9, hi = -1e9;
+    dsp_init(preset_get(preset));
+    for (int r = 0; r < 10; r++) {
+        double e = 0;
+        dsp_note_on(0, note, 90);
+        for (int b = 0; b < 565; b++) {
+            if (b == 300) dsp_note_off(note);
+            dsp_render_block(out, N);
+            if (b >= 75 && b < 300)
+                for (int i = 0; i < 2 * N; i++) e += (double)out[i] * out[i];
+        }
+        e = 10 * log10(e);
+        lo = fmin(lo, e); hi = fmax(hi, e);
+    }
+    return hi - lo;
+}
+
 int main(void)
 {
     int bad = 0;
@@ -130,6 +152,12 @@ int main(void)
     spread = tone_spread(3, 84, 108);
     printf("%s  high bell tones vary by %.1f dB in the room\n", spread < 6 ? "PASS" : "FAIL", spread);
     bad += !(spread < 6);
+    static const int repeated[][2] = {{149, 72}, {805, 81}, {256, 84}}; /* two horns, a piano */
+    for (int i = 0; i < 3; i++) {
+        spread = repeat_spread(repeated[i][0], repeated[i][1]);
+        printf("%s  cue %d repeats note %d within %.1f dB\n", spread < 4 ? "PASS" : "FAIL", repeated[i][0], repeated[i][1], spread);
+        bad += !(spread < 4);
+    }
     static const int section[] = {1, 5, 6}; /* strings, brass, choir */
     for (int i = 0; i < 3; i++) {
         double loss, c = section_corr(section[i], &loss);
