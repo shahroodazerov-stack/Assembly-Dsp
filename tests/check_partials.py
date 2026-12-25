@@ -138,4 +138,23 @@ with tempfile.TemporaryDirectory() as d:
     good = max(t) == max(t[3:6]) and t[0] - max(t) < -10 and t[8] - max(t) > -22
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  trumpet C4: fundamental {t[0] - max(t):.1f}, partial 9 {t[8] - max(t):.1f} dB, loudest partial {t.index(max(t)) + 1}")
+    # Recorded pizzicato C4: 27 dB down after half a second, partial 4 31 dB below the fundamental.
+    # Plucked bass G2: strong octave (-8 dB), nothing an octave below the string.
+    def pluck(preset, note):
+        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note), "--velocity", "120",
+                        "--gate-ms", "3000", "--duration", "3"], check=True, stdout=subprocess.DEVNULL)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))[0::2]
+        x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[2400:2400 + N])]
+        f = 440 * 2 ** ((note - 69) / 12)
+        start, later = (sum(v * v for v in pcm[a:a + 2880]) + 1 for a in (960, 24960))
+        return 10 * math.log10(later / start), {k: peak_db(x, f * k) - peak_db(x, f) for k in (0.5, 2, 4)}
+    drop, h = pluck(3345, 60)
+    good = drop < -14 and h[4] < -22
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  pizzicato C4: {drop:.1f} dB after 0.5 s, partial 4 {h[4]:.1f} dB")
+    drop, h = pluck(3357, 43)
+    good = h[2] > -18 and h[0.5] < -30
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  plucked bass G2: octave {h[2]:.1f} dB, sub octave {h[0.5]:.1f} dB")
 sys.exit(not ok)
