@@ -11,7 +11,7 @@
 .set PLUG, 1
 .include "src/x11.s"
 
-.equ CL_PARAMS,  13
+.equ CL_PARAMS,  16
 .equ CL_MACRO0,  4
 .equ CG_RING,    256
 .equ CG_VALUE,   0
@@ -287,7 +287,8 @@ plug_release: mov eax, CG_OFF ; call .Lpush ; jmp .Lpublish
     lea r8, [rip + cg_now] ; mov eax, [r12 + UI_CUR_PRESET] ; mov ecx, eax ; shr ecx, 8 ; mov [r8], ecx ; mov ecx, eax ; shr ecx, 4 ; and ecx, 15 ; mov [r8 + 4], ecx
     and eax, 15 ; mov [r8 + 8], eax ; mov eax, [r12 + UI_VOICING] ; mov [r8 + 12], eax ; xor ecx, ecx
 1:  movsx eax, BYTE PTR [r12 + UI_MACROS + rcx] ; mov [r8 + rcx*4 + CL_MACRO0*4], eax ; inc ecx ; cmp ecx, 8 ; jb 1b
-    mov eax, [rip + perf_drums] ; mov [r8 + 12*4], eax ; ret
+    mov eax, [rip + perf_drums] ; mov [r8 + 12*4], eax ; mov eax, [rip + perf_second] ; mov [r8 + 13*4], eax
+    mov eax, [rip + perf_split] ; mov [r8 + 14*4], eax ; mov eax, [rip + perf_level] ; mov [r8 + 15*4], eax ; ret
 
 /* Tell the plugin what changed here */
 .Lsend:
@@ -314,6 +315,7 @@ plug_release: mov eax, CG_OFF ; call .Lpush ; jmp .Lpublish
 2:  inc ebx ; cmp ebx, CL_PARAMS ; jb 1b
     test r13d, r13d ; jz .Lsy_s ; mov BYTE PTR [rbp + XS_DIRTY], 1
     mov eax, [r8 + 12] ; mov [r12 + UI_VOICING], eax ; mov eax, [r8 + 12*4] ; mov [rip + perf_drums], eax ; xor ecx, ecx
+    mov eax, [r8 + 13*4] ; mov [rip + perf_second], eax ; mov eax, [r8 + 14*4] ; mov [rip + perf_split], eax ; mov eax, [r8 + 15*4] ; mov [rip + perf_level], eax
 3:  mov eax, [r8 + rcx*4 + CL_MACRO0*4] ; mov [r12 + UI_MACROS + rcx], al ; inc ecx ; cmp ecx, 8 ; jb 3b
     test r13d, 7 ; jz .Lsy_s ; mov eax, [r8] ; shl eax, 4 ; or eax, [r8 + 4] ; shl eax, 4 ; or eax, [r8 + 8] ; call ui_set_cue
 .Lsy_s:

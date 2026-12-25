@@ -501,15 +501,20 @@ drum_live:
     lea rdi, [rip + dr_out] ; call drum_render
     lea rax, [rip + dr_out] ; mov [rip + fx_send_ptr], rax
     mov rdi, rbx ; mov esi, r12d ; call dsp_render_block ; and QWORD PTR [rip + fx_send_ptr], 0
-    lea rsi, [rip + dr_out] ; vbroadcastss ymm5, [rip + .Ld_knee] ; vbroadcastss ymm6, [rip + .Ld_room] ; vbroadcastss ymm7, [rip + .Ld_abs]
+    lea rsi, [rip + dr_out] ; mov rdi, rbx ; mov edx, r12d ; pop r13 ; pop r12 ; pop rbx                       /* runs on */
+
+/* drum_sum(rdi = s16 stereo, rsi = s16 stereo added to it, edx = frames, a multiple of 4) */
+.globl drum_sum
+drum_sum:
+    vbroadcastss ymm5, [rip + .Ld_knee] ; vbroadcastss ymm6, [rip + .Ld_room] ; vbroadcastss ymm7, [rip + .Ld_abs]
 .Ldm_l:
-    vpmovsxwd ymm0, [rbx] ; vpmovsxwd ymm1, [rsi] ; vpaddd ymm0, ymm0, ymm1 ; vcvtdq2ps ymm0, ymm0
+    vpmovsxwd ymm0, [rdi] ; vpmovsxwd ymm1, [rsi] ; vpaddd ymm0, ymm0, ymm1 ; vcvtdq2ps ymm0, ymm0
     vandps ymm1, ymm0, ymm7 ; vsubps ymm2, ymm1, ymm5 ; vxorps ymm3, ymm3, ymm3 ; vmaxps ymm2, ymm2, ymm3      /* overshoot */
     vaddps ymm3, ymm2, ymm6 ; vdivps ymm3, ymm6, ymm3 ; vmulps ymm2, ymm2, ymm3 ; vminps ymm1, ymm1, ymm5 ; vaddps ymm1, ymm1, ymm2
     vandnps ymm0, ymm7, ymm0 ; vorps ymm0, ymm0, ymm1 ; vcvtps2dq ymm0, ymm0
-    vextracti128 xmm1, ymm0, 1 ; vpackssdw xmm0, xmm0, xmm1 ; vmovdqu [rbx], xmm0
-    add rbx, 16 ; add rsi, 16 ; sub r12d, 4 ; ja .Ldm_l
-    vzeroupper ; pop r13 ; pop r12 ; pop rbx ; ret
+    vextracti128 xmm1, ymm0, 1 ; vpackssdw xmm0, xmm0, xmm1 ; vmovdqu [rdi], xmm0
+    add rdi, 16 ; add rsi, 16 ; sub edx, 4 ; ja .Ldm_l
+    vzeroupper ; ret
 
 /* drum_busy() -> eax = 1 while a voice or the room sounds */
 .globl drum_busy

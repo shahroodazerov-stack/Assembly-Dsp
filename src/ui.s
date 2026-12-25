@@ -1326,6 +1326,7 @@ ui_text_ex:
     lea r8, [rip + .Ls_black_semi] ; movzx esi, BYTE PTR [r8 + rdx] ; jmp .Lkey_midi
 .Lnote_act:
     lea r8, [rip + perf_cnt] ; cmp BYTE PTR [r8 + rax], 0 ; jne .Lna_1
+    add r8, [rip + lay_d] ; cmp BYTE PTR [r8 + rax], 0 ; jne .Lna_1                /* keys of the second sound */
     mov ecx, eax ; xor eax, eax ; cmp DWORD PTR [rip + perf_drums], 0 ; jne .Lna_r ; cmp DWORD PTR [r12 + UI_PLAYING], 2 ; je .Lna_r ; mov r8d, [rbp + US_VCNT] ; lea r9, [rbp + US_VNOTES] ; xor r10d, r10d
 .Lna_l: cmp r10d, r8d ; jge .Lna_r ; cmp [r9+r10], cl ; je .Lna_1 ; inc r10d ; jmp .Lna_l
 .Lna_1: mov eax, 1

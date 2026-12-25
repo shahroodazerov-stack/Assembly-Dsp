@@ -22,7 +22,7 @@ BUILD = os.path.join(ROOT, "build")
 PACK_DIR = os.path.join(BUILD, "pack")
 
 C0_OBJS = ["main.o", "io.o", "dsp.o", "fx.o", "audio.o", "presets.o"]
-C1_OBJS = ["ui.o", "x11.o", "font.o", "perform.o", "drums.o"]
+C1_OBJS = ["ui.o", "x11.o", "font.o", "perform.o", "drums.o", "layer.o"]
 C2_OBJS = ["preset_text.o"]
 
 C0_BASE = 0x500000
@@ -221,6 +221,7 @@ def main():
         "ld", "-z", "noexecstack", "--build-id=none", "-T", c1_ld,
         f"--defsym=preset_text_base={C2_BASE:#x}",
         f"--defsym=loader_load_chunk={ldr_call:#x}",
+        f"--defsym=__ehdr_start={C0_BASE:#x}", f"--defsym=_end={C1_BASE + 0xC0000:#x}",   # what src/layer.s copies
         *defsyms,
         "-o", c1_elf, *c1_inputs,
     ])

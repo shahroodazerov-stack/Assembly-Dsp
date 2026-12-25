@@ -23,10 +23,10 @@ def check(ok, text):
 
 def render(name, rate, params, events, warmth=None):
     """events: (seconds, status, a, b). params: {number: value}. Returns the left channel."""
-    vals = [0.0] * 13
+    vals = [0.0] * (16 if 13 in params else 13)      # 13: a project saved before the second sound existed
     for k, v in params.items():
         vals[k] = v
-    state = base64.b64encode(b"CELL86\x01\0" + struct.pack("<13d", *vals)).decode()
+    state = base64.b64encode(b"CELL86\x01\0" + struct.pack(f"<{len(vals)}d", *vals)).decode()
     env = "" if warmth is None else '<PARMENV 4 -100 100 0\nACT 1 -1\nVIS 1 1 1\nARM 1\nDEFSHAPE 0 -1 -1\n' + \
         "".join(f"PT {t} {v} 0\n" for t, v in warmth) + ">\n"
     at, lines = 0, ""
@@ -115,6 +115,8 @@ try:
     check(rms(p, r, 3, 4) > 10 * rms(x, r, 3, 4), "the pedal holds the note")
     s = render("triad", r, {**brass, 3: 2}, note)
     check(rms([u - v for u, v in zip(s, x)], r, 1, 1.4) > 0.02, "a saved setting changes the sound")
+    t = render("second", r, {**brass, 13: 2, 14: 0, 15: 70}, note)
+    check(rms([u - v for u, v in zip(t, x)], r, 1, 1.4) > 0.02, "a saved second sound plays along")
     long = [(0.5, 0x90, 60, 100), (5, 0x80, 60, 0)]
     lo, hi = (render(n, r, brass, long, [(0, -100), (2, -100), (2.5, v), (6, v)]) for n, v in (("lo", -100), ("hi", 100)))
     d = lambda a, z: rms([u - v for u, v in zip(lo, hi)], r, a, z)

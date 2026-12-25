@@ -136,7 +136,7 @@ for i in range(a.par.count(a.p)):
     assert a.par.info(a.p, i, info)
     infos.append(info)
 names = [i.name.decode() for i in infos]
-check("13 parameters", names == "Feel,Scene,Sound,Each key plays,Warmth,Air,Grit,Width,Motion,Tension,Space,Bloom,Drum kit".split(","), names)
+check("16 parameters", names == "Feel,Scene,Sound,Each key plays,Warmth,Air,Grit,Width,Motion,Tension,Space,Bloom,Drum kit,Second sound,Split below,Second level".split(","), names)
 bad = []
 for i in infos:
     vals = range(int(i.min), int(i.max) + 1)
@@ -149,6 +149,7 @@ for i in infos:
         bad.append(i.name)
 check("every choice has its own name and reads back", not bad, bad[:3])
 check("text is cut to the host's buffer", a.text(2, 0, 5) == "Felt" and a.text(4, -30) == "-30" and a.text(4, 7) == "+7")
+check("second sound reads well", [a.text(13, 0), a.text(13, 2), a.text(14, 0), a.text(14, 60), a.text(14, 61), a.text(15, 70)] == ["Off", "Strings", "All keys", "C4", "C#4", "70"] and a.get(15) == infos[15].default == 70)
 ap, np_ = a.ext(b"clap.audio-ports", APorts), a.ext(b"clap.note-ports", NPorts)
 x, y = APort(), NPort()
 check("ports", (ap.count(a.p, True), ap.count(a.p, False), np_.count(a.p, True), np_.count(a.p, False)) == (0, 1, 1, 0)
@@ -169,7 +170,7 @@ def write(_, p, n):
 
 st = a.ext(b"clap.state", State)
 sink = Stream(None, IO(write))
-check("state saves", st.save(a.p, C.addressof(sink)) and len(blob) == 112)
+check("state saves", st.save(a.p, C.addressof(sink)) and len(blob) == 136)
 
 
 def load(inst, data):
@@ -185,8 +186,9 @@ def load(inst, data):
 
 
 b = Inst()
-check("damaged state refused", not load(b, blob[:50]) and not load(b, b"x" * 112) and b.get(0) == 0)
+check("damaged state refused", not load(b, blob[:50]) and not load(b, b"x" * 136) and not load(b, blob[:120]) and b.get(0) == 0)
 check("state loads", load(b, blob) and [b.get(i) for i in range(5)] == [2, 14, 5, 3, 33.5])
+check("a project from before the second sound loads", load(b, blob[:112]) and [b.get(i) for i in (0, 13, 14, 15)] == [2, 0, 0, 70])
 wild = bytearray(blob)
 wild[8:16] = array.array("d", [float("nan")]).tobytes()
 wild[16:24] = array.array("d", [1e300]).tobytes()
@@ -223,6 +225,28 @@ again.c.reset(again.p)
 L, _ = again.run(48000, cue + [on(0, 60)], (96,))
 check("same sound as the program", peak([x * 32768 - y for x, y in zip(L, w)]) <= 1, f"{peak([x * 32768 - y for x, y in zip(L, w)]):.1f}")
 again.c.reset(again.p)
+# Second sound: a string cue below a high split must be exactly the string cue, a little under full level.
+strings = [val(0, 0, 2), val(0, 1, 14), val(0, 2, 1)]
+under = [val(0, 0, 2), val(0, 1, 14), val(0, 2, 5), val(0, 13, 2), val(0, 14, 72), val(0, 15, 100)]
+tune = [on(0, 60), midi(4800, 0xE0, 0, 100), on(9600, 67), off(24000, 60), val(28800, 4, 60)]
+i, j = Inst(), Inst()
+X, Y = i.run(48000, strings + tune, (96,)), j.run(48000, under + tune, (96,))
+check("a key below the split plays the second sound alone, with bend and faders", peak(X[0]) > .02 and
+      all(peak([u * 32700 / 32768 - v for u, v in zip(x, y)]) < 2 / 32768 for x, y in zip(X, Y)))
+j.c.reset(j.p)
+check("reset silences both", peak(j.run(4800)[0]) == 0)
+i.c.reset(i.p)
+Z = i.run(48000, under[:3] + [on(0, 60)], (96,))[0]
+X = j.run(48000, [val(0, 14, 0), val(0, 4, 0), on(0, 60)], (96,))[0]
+check("without a split both sound", level(X, hz(60), .5) > 0 and rms([u - v for u, v in zip(X, Z)]) > .3 * rms(X))
+j.run(4800, [off(0, 60)]); j.run(48000 * 20)
+check("both sleep after the ring-out", j.status == 4)
+i.close()
+maps = lambda: open("/proc/self/maps").read().count("\n")
+j.close(); m = maps()
+for _ in range(5):
+    j = Inst(); j.run(960, under + [on(0, 60)]); j.close()
+check("closing frees the second engine", maps() <= m, f"{m} -> {maps()}")
 check("reset silences", peak(again.run(4800)[0]) == 0)
 
 # An organ pipe holds its pitch; a horn's wanders by chance, which differs between rates.
