@@ -1614,6 +1614,7 @@ GUARDS = [
     (1 << 1, 37, 184, 250),
     # Tex 5 Brass Swell
     (1 << 5, 16,  28, 124),
+    (1 << 5, 18, 232, 255),  # real players hold a note within 1 dB; only cues that say "clipped" let go
     (1 << 5, 19,  36,  84),
     (1 << 5, 12, 124, 232),
     (1 << 5, 20, 190, 202),  # 4.3-5.8 Hz
@@ -1702,8 +1703,10 @@ def _weather(ftype, cutoff, **kw):
 _GUSTS = dict(lfo_shape=(0, 0), lfo_rate=(36, 56), lfo_depth=(140, 158))  # 0.17-0.27 Hz swells
 _STEADY = dict(lfo_depth=(0, 24))
 _HARMONICS = dict(cutoff=(90, 104))  # touched at the node: nearly a pure tone
-_HORN = dict(wave1=(2, 2), wave2=(2, 2))
-_TRUMPET = dict(wave1=(3, 3), wave2=(2, 2))
+# Drive and detune fitted to recorded horns and trumpets; wider detune beats up to 10 dB deep
+_HORN = dict(wave1=(2, 2), wave2=(2, 2), detune=(5, 5), drive=(100, 120))
+_TRUMPET = dict(wave1=(3, 3), wave2=(2, 2), detune=(2, 2), drive=(115, 130))
+_WIDE = dict(detune=(0, 255))  # a wide section keeps its spread
 CUE_VOICES = {
     # Felt piano
     (1, 0): dict(detune=(64, 96)),  # detuned, damp
@@ -1734,15 +1737,17 @@ CUE_VOICES = {
     (14, 4): dict(mix=(110, 140)),  # the earth: fuller octave
     (11, 4): dict(wave1=(2, 3), decay=(100, 116), sustain=(50, 80)),  # fists on a door
     # Brass: wave1 picks the instrument (2 horn, 3 trumpet), wave2 7 = muted; only cues that say so are
-    (0, 5): _HORN, (3, 5): _HORN, (5, 5): _HORN, (8, 5): _HORN, (10, 5): _HORN,
-    (1, 5): dict(_HORN, wave2=(7, 7)), (2, 5): dict(_HORN, wave2=(7, 7)),  # a stopped-horn sigh
+    (0, 5): {**_HORN, **_WIDE}, (3, 5): dict(_HORN, attack=(28, 38)), (5, 5): dict(_HORN, attack=(28, 38)),
+    (8, 5): dict(_HORN, attack=(48, 64)), (10, 5): dict(_HORN, attack=(40, 54)),
+    (1, 5): dict(_HORN, wave2=(7, 7), attack=(40, 54)), (2, 5): {**_HORN, **_WIDE, 'wave2': (7, 7), 'attack': (40, 54)},  # a stopped-horn sigh
     (12, 5): dict(_HORN, attack=(96, 120)),  # veiled
     (14, 5): dict(_HORN, reverb=(220, 240)),
-    (6, 5): _TRUMPET, (13, 5): _TRUMPET, (15, 5): _TRUMPET,
+    (6, 5): {**_TRUMPET, **_WIDE}, (13, 5): dict(_TRUMPET, drive=(140, 155), attack=(36, 44)),
+    (15, 5): dict(_TRUMPET, drive=(140, 155), attack=(38, 52)),
     (4, 5): dict(_TRUMPET, wave2=(7, 7), reverb=(205, 235), attack=(40, 48)),  # marching, two streets away
     (9, 5): dict(_TRUMPET, wave2=(7, 7), attack=(40, 48)),  # sly, tongued
-    (7, 5): dict(_TRUMPET, attack=(20, 28), decay=(76, 96), sustain=(140, 165)),  # clipped
-    (11, 5): dict(_TRUMPET, drive=(130, 190)),
+    (7, 5): dict(_TRUMPET, attack=(30, 34), decay=(76, 96), sustain=(140, 165)),  # clipped
+    (11, 5): dict(_TRUMPET, attack=(32, 38), drive=(130, 190)),
     # Choir
     (1, 6): dict(cutoff=(136, 152)), (4, 6): dict(cutoff=(124, 142)),
     (2, 6): {**_HUM, **_SOLO}, (10, 6): {**_HUM, **_SOLO},
