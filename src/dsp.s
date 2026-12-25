@@ -811,8 +811,9 @@ p1_str_beta_hi: .long 0X3E178D50
 p1_str_bd_lo: .long 0X3D851EB8
 p1_str_bd_hi: .long 0X3E28F5C3
 p1_str_cb_tap: .long 0X41180000
-p1_str_ros_hp0: .long 0X3D8E434C
-p1_str_ros_hpsp: .long 0X3DD3CB35
+p1_str_ros_hpa: .float 0.03         /* bow noise starts near 230 Hz: below that the bodies do not carry it */
+.Lp1_i32: .float 0.03125
+p1_str_ros_nz: .float 0.8          /* bow noise about 45 dB below the tone in every 2/3 octave, as measured on recorded violins, violas and cellos */
 p1_str_ros_lp0: .long 0X3E801D38
 p1_str_ros_lpsp: .long 0X3E6B98A3
 p1_str_ros_attk: .long 0X3D1BA5E3
@@ -4868,7 +4869,7 @@ dsp_phys1_osc_subblock:
     /* t_reg = clamp((note - 30) / 37, 0, 1) */
     lea     ecx, [rax - 30] ; vcvtsi2ss xmm0, xmm0, ecx ; vmulss xmm0, xmm0, [rip + p1_inv37]
     vmaxss  xmm0, xmm0, xmm9 ; vminss xmm0, xmm0, xmm10 /* xmm0 = t_reg */
-    vmovss  xmm1, [rip + p1_str_ros_hp0] ; vfmadd231ss xmm1, xmm0, [rip + p1_str_ros_hpsp] ; vmovss [r14 + STS_ROS_HPA], xmm1
+    vmovss  xmm1, [rip + p1_str_ros_hpa] ; vmovss [r14 + STS_ROS_HPA], xmm1
     vmovss  xmm1, [rip + p1_str_ros_lp0] ; vfmadd231ss xmm1, xmm0, [rip + p1_str_ros_lpsp] ; vmovss [r14 + STS_ROS_LPA], xmm1
 
     /* w_spread = clamp(0.50 + 0.86*max(0, (note-44)/18), 0.50, 1.0) -> xmm11 */
@@ -4888,8 +4889,8 @@ dsp_phys1_osc_subblock:
     vmaxss  xmm1, xmm1, xmm9 ; vminss xmm1, xmm1, xmm10
     vmulss  xmm1, xmm1, [rbx + PO_SUB_G] ; vmovss [r14 + STS_SUB_EFF], xmm1
 
-    /* ros_hi_fade = clamp((104 - note)/20, 0.006, 1.0) -> xmm13 */
-    mov     ecx, 104 ; sub ecx, eax ; vcvtsi2ss xmm13, xmm13, ecx ; vmulss xmm13, xmm13, [rbp - 60]
+    /* ros_hi_fade = clamp((104 - note)/32, 0.006, 1.0) -> xmm13 */
+    mov     ecx, 104 ; sub ecx, eax ; vcvtsi2ss xmm13, xmm13, ecx ; vmulss xmm13, xmm13, [rip + .Lp1_i32]
     vmaxss  xmm13, xmm13, [rip + p1_str_ros_hifl] ; vminss xmm13, xmm13, xmm10
 
     /* Dynamic bow pressure dyn = clamp(0.68*vel + 0.32*env1, 0, 1) -> xmm14 */
@@ -4946,8 +4947,7 @@ dsp_phys1_osc_subblock:
     vmulss  xmm0, xmm0, [rip + p1_str_ros_attk] /* ros_att */
     vmovss  xmm1, [rbp - 116] ; vfmadd231ss xmm1, xmm4, [rbp - 72]
     vmovss  xmm2, [rbp - 112] ; vmovss xmm3, [rdx + P1C_ENV1] ; vfmadd231ss xmm2, xmm3, [rbp - 100]
-    vmulss  xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rip + p1_012]
-    vaddss  xmm1, xmm1, xmm1
+    vmulss  xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rip + p1_str_ros_nz]
     vaddss  xmm0, xmm0, xmm1 ; vmulss xmm0, xmm0, xmm13 ; vmovss [r14 + STS_ROS_G], xmm0
 
     vmovss  xmm1, [r15 + V_LFO_PH]

@@ -190,12 +190,17 @@ with tempfile.TemporaryDirectory() as d:
         x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[2400:2400 + N])]
         f = 440 * 2 ** ((note - 69) / 12)
         start, later = (sum(v * v for v in pcm[a:a + 2880]) + 1 for a in (960, 24960))
-        return 10 * math.log10(later / start), {k: peak_db(x, f * k) - peak_db(x, f) for k in (0.5, 2, 4)}
+        return 10 * math.log10(later / start), {k: peak_db(x, f * k) - peak_db(x, f) for k in (0.5, 2, 2.5, 4)}
     # Three recorded glockenspiels near G6 ring almost pure: no hum an octave below, partials up to 4 far down.
     drop, h = pluck(3, 91)
     good = h[0.5] < -35
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  bell G6: hum {h[0.5]:.1f} dB")
+    # Recorded violin, viola and cello: bow noise fills the gaps between the partials.
+    drop, h = pluck(289, 72)
+    good = h[2.5] > -62
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  strings C5: bow noise {h[2.5]:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
