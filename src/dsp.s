@@ -1111,7 +1111,8 @@ p1_str_g_out:    .float 0.228
 p1_str_g_out_o2: .float 0.25
 p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the bus keeps their bass mono */
 /* Brass instruments: B0 and B1 as f, k, 0, gain; low-pass; bass roll-off; gain, its note and slopes; trombone shift
-   per semitone; mute's roll-off factor; steepness note and loss per semitone. Fitted to 80 real horn and trumpet notes */
+   per semitone; mute's roll-off factor; steepness note and loss per semitone. Fitted to 80 real horn and trumpet notes;
+   the trumpet then moved toward a second, brighter player */
 .equ BRI_F0, 0
 .equ BRI_K0, 4
 .equ BRI_M0, 12
@@ -1127,7 +1128,7 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
 .equ BRI_SK, 68
 .equ BRI_SIZE, 72
 p1_br_horn:      .float 551.6, 0.5196, 0, 1.04544, 4500, 0.41, 0, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, 0, 2, 47, 0.0145
-p1_br_tpt:       .float 1250, 0.3484, 0, 0.342198, 3840, 1.4475, 0, -0.617644, 20000, 0.199509, 3.1, 72, -0.025, -0.025, 0.0555556, 1.3, 55, 0.0171
+p1_br_tpt:       .float 1450, .42, 0, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 60, .0145
 /* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
 p1_br_near:      .float 0.89
 p1_br_far:       .float 0.15
@@ -4297,7 +4298,7 @@ dsp_phys1_note_on:
     mov     eax, [rip + p1_br_tr_r8] ; mov [r12 + V384_TRANS_R8], eax
 
 
-    /* One fixed tone curve per instrument at every pitch, as in the recordings: peak near 450 Hz (horn), 1250 Hz (trumpet) */
+    /* One fixed tone curve per instrument at every pitch, as in the recordings: peak near 450 Hz (horn), 1450 Hz (trumpet) */
     lea     rsi, [rip + p1_br_horn] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lbri_hn ; add rsi, BRI_SIZE
 .Lbri_hn:
     vcvtsi2ss xmm5, xmm5, r13d
