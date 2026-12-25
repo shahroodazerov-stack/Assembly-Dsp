@@ -715,15 +715,18 @@ p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
 p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
-p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.03, 0.5   /* plucked bass partials 2-5, then the step from each to the next */
+p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.026, 0.45   /* plucked bass partials 2-5, then the step from each to the next */
 p2_bs_pkg:    .float 2.2         /* level made up for the lost upper partials */
 p2_nyq_free:  .float .03, .12     /* phase steps whose 12th / 3rd partial stays under 0.36 fs */
-p2_bs_dec:    .float 1.8         /* plucked bass decay rate against the cue's */
+p2_bs_th_a:   .float 0.0105       /* plucked bass body thump: two poles near 80 Hz */
+p2_bs_th_g:   .float 45            /* that thump's level: ~25 dB under the note in the recordings */
+p2_bs_att:    .float 0.024        /* plucked bass shortest attack, s */
+p2_bs_dec:    .float 1.3         /* plucked bass decay rate against the cue's */
 p1_pz_g:      .float 4.74876
-p1_pz_dec:    .float 2.1         /* pizzicato decay rate, octaves above the cue's, and more per semitone above C4 */
+p1_pz_dec:    .float 2.1         /* pizzicato decay rate, octaves above the cue's at C4, and more per semitone up */
 p1_pz_dkt:    .float 0.055
 p1_pz_lp:     .float 6.91152         /* fingertip corner over the note's frequency, times 2 pi */
-p1_pz_lpm:    .float 0.017
+p1_pz_lpm:    .float .042           /* and its lowest corner: between a cello and a viola on the C below middle C */
 p1_hp_dec:    .float 1.8
 p1_br_dyn1:   .float 1.9         /* brightness against loudness: x (1.9 - 0.9 x) */
 p1_br_dyn2:   .float 0.9
@@ -2176,6 +2179,9 @@ dsp_fe_note_on:
 .Lno_spk_x:
     vmulss xmm0, xmm0, [rdi - 60] ; call dsp_exp2 ; vmulss xmm1, xmm0, xmm4
 .Lno_spk_dn:
+    cmp eax, 13 ; jne .Lno_bsa ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_bsa
+    vmaxss xmm1, xmm1, [rip + p2_bs_att]    /* a plucked bass string and its body take ~40 ms to bloom */
+.Lno_bsa:
     vmaxss xmm1, xmm1, [rip + fe_0002]
     vucomiss xmm1, [rdi + 72]
     jae .Lno_ass
@@ -2207,7 +2213,7 @@ dsp_fe_note_on:
 .Lno_dkpz:
     cmp DWORD PTR [rbx + PO_TEXTURE], 1 ; jne .Lno_dkp
     vmovaps xmm4, xmm0                      /* pizzicato: the finger damps the string, short ones most */
-    lea eax, [r12 - 60] ; xor ecx, ecx ; test eax, eax ; cmovs eax, ecx ; vcvtsi2ss xmm0, xmm0, eax
+    lea eax, [r12 - 60] ; vcvtsi2ss xmm0, xmm0, eax
     vmulss xmm0, xmm0, [rip + p1_pz_dkt] ; vaddss xmm0, xmm0, [rip + p1_pz_dec] ; call dsp_exp2
     vmovaps xmm1, xmm4
 .Lno_dkm:
@@ -7257,6 +7263,17 @@ dsp_phys2_osc_subblock:
     call .Lwhite8 ; vfmadd231ps ymm14, ymm0, ymm4
 .Lbs_st:
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lbs_stg
+    call .Lwhite8 ; vmovaps [rsp + 64], ymm0             /* the pull of the finger thumps the body below the note */
+    vmovss xmm6, [r15 + V_NZ_S] ; vmovss xmm7, [r15 + V_NZ_S + 4] ; vmovss xmm8, [rip + p2_bs_th_a]
+    vmovss xmm5, [r14 + VR_P2_TENV_S] ; vmulss xmm5, xmm5, [rip + p2_bs_th_g]
+    xor eax, eax
+.Lbs_th:
+    vmovss xmm0, [rsp + 64 + rax*4] ; vsubss xmm0, xmm0, xmm6 ; vfmadd231ss xmm6, xmm0, xmm8
+    vsubss xmm0, xmm6, xmm7 ; vfmadd231ss xmm7, xmm0, xmm8
+    vmulss xmm0, xmm7, xmm5 ; vmovss [rsp + 64 + rax*4], xmm0
+    inc eax ; cmp eax, 8 ; jb .Lbs_th
+    vmovss [r15 + V_NZ_S], xmm6 ; vmovss [r15 + V_NZ_S + 4], xmm7
+    vaddps ymm14, ymm14, [rsp + 64]
     vbroadcastss ymm0, [rip + p2_bs_pkg] ; vmulps ymm14, ymm14, ymm0
 .Lbs_stg:
     vmovups [r14 + VR_PREL + r13*4], ymm14

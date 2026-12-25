@@ -174,6 +174,11 @@ with tempfile.TemporaryDirectory() as d:
     good = drop < -14 and h[4] < -22
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  pizzicato C4: {drop:.1f} dB after 0.5 s, partial 4 {h[4]:.1f} dB")
+    # Recorded C3 pizzicati (two cellos, a viola) are brighter and ring longer than C4.
+    drop, h = pluck(3345, 48)
+    good = -20 < drop < -8 and h[4] > -27
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  pizzicato C3: {drop:.1f} dB after 0.5 s, partial 4 {h[4]:.1f} dB")
     drop, h = pluck(3357, 43)
     good = h[2] > -18 and h[0.5] < -30
     ok &= good
