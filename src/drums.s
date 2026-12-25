@@ -5,7 +5,8 @@
  * of filtered noise for wires, sticks and wash. Harder strokes are shorter contacts, so they excite
  * higher modes. No two hits are the same: strike position, tuning and noise vary a little each time.
  * Pitches, decays and levels of the common drums were fitted to recordings of a real kit (Salamander Drumkit,
- * CC BY-SA 3.0); claves, triangle, tambourine and guiro follow measurements of University of Iowa recordings.
+ * CC BY-SA 3.0); claves, triangle, tambourine and guiro follow measurements of University of Iowa recordings;
+ * snare, toms and open congas were then refitted to Freesound recordings of several drums.
  * Only measurements were used: no sample data is in this program.
  * All voices share one small room. Setup math is x87 (once per hit), rendering is AVX2.
  */
@@ -144,10 +145,10 @@
                     dn 2620, 1.84, 0, 1.79, 0.00095, 0.0192
                     dn 1350, 2, 0, 0.966, 0.00199, 0.0978
                     dx 0, 0, 0, 0.694, 11030, 0
-/* 1 snare */       dp 0, 213, 0, 0.368, 0.613, 1.43, 1300, 0.671, 0.1, 0.012
-                    dn 3070, 2, 0, 0.73, 0.00553, 0.345
-                    dn 9040, 0.445, 1, 0.0182, 0.000376, 0.0136
-                    dx 0, 0, 0, 0.583, 9510, 0
+/* 1 snare */       dp 0, 194, 0, 0.451, 0.185, 1.4, 1639, 0.375, 0.5, 0.0102
+                    dn 2625, 2, 0, 0.91, 0.00428, 0.402
+                    dn 8969, 0.443, 1, 0.0182, 0.000376, 0.0135
+                    dx 0, 0, 0, 0.852, 9518, 0
 /* 2 rim shot */    dp 0, 194, 0, 0.277, 0, 1.32, 774, 0.405, 0.08, 0.012
                     dn 3050, 2, 0, 0.575, 0.0124, 0.342
                     dn 2670, 1.15, 0, 0.532, 0.000155, 0.0212
@@ -160,10 +161,10 @@
                     dn 1250, 0.75, 0, 1.5, 0.0003, 0.12
                     dn 3400, 1.2, 0, 0.35, 0.002, 0.24
                     dx 3, 0.0105, 0, 1.49
-/* 5 tom */         dp 0, 97.9, 0, 1.72, 1.6, 2.5, 1950, 0.426, 0.16, 0.045
-                    dn 990, 2, 0, 1.28, 0.00102, 0.039
-                    dn 430, 1.58, 0, 1.64, 0.00399, 0.15
-                    dx 0, 0, 0, 1.08, 1420, 0
+/* 5 tom */         dp 0, 97.9, 0, 2.4, 1.79, 2.44, 1943, 0.637, 0.295, 0.06
+                    dn 3664, 2, 0, 1.51, 0.00171, 0.0526
+                    dn 430, 1.99, 0, 1.63, 0.00285, 0.169
+                    dx 0, 0, 0, 0.692, 1420, 0
 /* 6 closed hat */  dp 1, 268, 14660, 0.12, 0, 1.11, 5180, 0.0365, 0, 0.02
                     dn 8130, 0.823, 1, 2.41, 0.00396, 0.1
                     dn 5600, 1.95, 0, 9, 0.00535, 0.05
@@ -200,7 +201,7 @@
                     dn 3890, 2, 0, 0.743, 0.00206, 0.0263
                     dn 269, 2, 0, 0.001, 0.000102, 0.0807
                     dx 0, 0, 0, 2.05, 567, 0
-/* 15 conga */      dp 0, 240, 0, 0.42, 0.9, 1.05, 2400, 0.62, 0.05, 0.02
+/* 15 bongo */      dp 0, 240, 0, 0.42, 0.9, 1.05, 2400, 0.62, 0.05, 0.02
                     dn 1700, 0.8, 0, 0.45, 0.0002, 0.018
                     dn
                     dx 0, 0, 0, 0.202
@@ -255,13 +256,18 @@
                     dn
                     dx 9, 0.0095, 0, 1.26
 
+/* 28 conga */      dp 0, 240, 0, 0.983, 0.716, 2.03, 2410, 0.239, 0.185, 0.0166
+                    dn 2344, 2, 0, 0.228, 0.000199, 0.0569
+                    dn
+                    dx 0, 0, 0, 0.55
+
 /* GM note -> patch, semitones, pan (-64..63, audience view) */
 .Ld_map:
     .byte 0,-2,0,   0,0,0,    3,0,-14,  1,0,-5,   4,0,8,    2,0,-5          /* 35 kicks, stick, snare, clap, snare 2 */
     .byte 5,-7,40,  6,0,-30,  5,-4,28,  7,0,-30,  5,0,14,   8,0,-30         /* 41 toms and hats */
     .byte 5,3,0,    5,6,-14,  9,0,-38,  5,9,-26,  10,0,36,  12,0,46         /* 47 toms, crash, ride, china */
     .byte 11,0,36,  13,0,20,  25,0,-20,  14,0,16,  9,-2,44,  27,-5,-20       /* 53 bell, tambourine, splash, cowbell */
-    .byte 10,2,42,  15,10,-28, 15,5,-28, 16,3,24, 15,3,24,  15,-3,18        /* 59 ride 2, bongos, congas */
+    .byte 10,2,42,  15,10,-28, 15,5,-28, 16,3,24, 28,0,24,  28,-7,18        /* 59 ride 2, bongos, congas */
     .byte 5,12,-34, 5,8,-24,  17,5,30,  17,0,30,  18,0,-40, 18,0,36         /* 65 timbales, agogos, cabasa, maracas */
     .byte 23,0,20,  23,0,20,  19,0,-24, 24,0,-24, 20,0,22,  21,5,-18        /* 71 whistles, guiros, claves, blocks */
     .byte 21,0,-18, 15,14,26, 15,8,26,  26,0,-32, 22,0,-32                  /* 77 block, cuicas, triangles */

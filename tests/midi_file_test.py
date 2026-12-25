@@ -141,6 +141,11 @@ kit = [hit((0, n, 100)) for n in range(35, 82)]
 check("every GM drum sounds, none clips", all(r.returncode == 0 and 1500 < max(map(abs, l + rt)) <= 29000 for r, l, rt in kit))
 check("a held triangle stops short of an open one", rms(kit[45][1], 0) > 0.03 and rms(kit[45][1], 0.5) < 0.1 * rms(kit[46][1], 0.5))
 check("drums die away", all(l and max(map(abs, l[-2400:])) < 5 for _, l, _ in kit))
+ring = rms(kit[29][1], 0.1) / rms(kit[29][1], 0)
+check("an open low conga rings on", ring > 0.3, f"{ring:.2f} left after 0.1 s")
+snare = kit[3][1][:14400]
+bright = math.sqrt(sum((b - a) ** 2 for a, b in zip(snare, snare[1:])) / sum(v * v for v in snare))
+check("the snare has its wires and crack", bright > 0.12, f"brightness {bright:.2f}")
 stick = hit((0, 37, 100))[1]
 hall = 60 / (20 * math.log10(rms(stick, 0.6, 0.2) / rms(stick, 1.6, 0.2)))
 check("the kit rings in the band's hall", 1.2 < hall < 3.5, f"T60 {hall:.1f} s")
