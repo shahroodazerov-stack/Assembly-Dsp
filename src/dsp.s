@@ -700,7 +700,8 @@ p1_e4_365: .long 0x40D00000  /* 6.5 (high-vel hammer brightness sheen) */
 p1_e4_105: .long 0X3F866666
 p1_e4_345: .long 0x4094CCCD  /* 4.65 (high-vel harp pluck sparkle) */
 p1_e4_0016: .long 0X3C83126F
-p1_hp_pluck: .float 0.285    /* harp: pluck point as a share of the string, fitted to recorded B3, C5, B5 and D6 */
+p1_hp_pluck: .float 0.285, 0.18, 0.0095    /* harp: pluck point as a share of the string from B3 up, at C3 and below, change per semitone;
+                                fitted to recorded C3, B3, C5, B5 and D6 */
 p1_e4_0024: .long 0X3CC49BA6
 p1_e4_nullf: .long 0x3E99999A  /* finger-width floor of the pluck-point nulls */
 p1_rad_g:    .long 0x3C9EECC0  /* 2*pi*150/48000 */
@@ -769,7 +770,7 @@ p2_mxt_pan:        .float 1.3, 0.7, 1.3, 0.7, 1.3     /* pipes alternate left an
 p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,4,6,8, 2,2,3,4    /* C2.., C3.., C4.., C5.., C6.. as harmonics of 8' */
 p2_org_hi:         .float 0.07, 0.008, 0.03, 0.66     /* H5 gain base, +per wave2, H(n+1)/H(n) per wave2, base */
 p1_e4x_t0:   .float 0.0658, 2.40  /* strike point / 2, taper * PAMP scale */
-p1_e4x_t7:   .float 0.1425, 1.18  /* pluck point / 2, taper * PAMP scale */
+p1_e4x_t7:   .float 1.18  /* taper * PAMP scale of harp partials 9 and up */
 p1_e4_0095: .long 0X3DC28F5C
 p1_e4_0062: .long 0X3D7DF3B6
 p1_e4_0042: .long 0X3D2C0831
@@ -4202,7 +4203,12 @@ dsp_phys1_note_on:
 
 .Lp1no_e4p7:
     /* Concert Harp (tex 7): pluck-point comb + Lorentzian + bridge knock */
-    vmovss  xmm0, [rip + p1_hp_pluck] ; vmovss xmm1, [r15 + V_VEL]
+    lea     ecx, [r13 - 48] ; vcvtsi2ss xmm0, xmm0, ecx       /* long bass strings are plucked nearer the end */
+    vmulss  xmm0, xmm0, [rip + p1_hp_pluck + 8] ; vaddss xmm0, xmm0, [rip + p1_hp_pluck + 4]
+    vmaxss  xmm0, xmm0, [rip + p1_hp_pluck + 4] ; vminss xmm0, xmm0, [rip + p1_hp_pluck]
+    sub     rsp, 16 ; vmulss xmm1, xmm0, [rbp - 120] ; vmovss [rsp], xmm1    /* pluck point / 2 for partials 9 and up */
+    mov     eax, [rip + p1_e4x_t7] ; mov [rsp + 4], eax
+    vmovss  xmm1, [r15 + V_VEL]
     vfnmadd231ss xmm0, xmm1, [rip + p1_e4_0024]
     vmulss  xmm0, xmm0, [rbp - 120] ; vbroadcastss ymm0, xmm0
     vmulps  ymm0, ymm0, [rip + p1_e4_n_vec] ; call dsp_sin8
@@ -4225,7 +4231,7 @@ dsp_phys1_note_on:
     vfmadd231ss xmm0, xmm1, [rbp - 72] ; vmulss xmm0, xmm0, [rbp - 60]
     vmovss  [r12 + VE4_THUD_V], xmm0
     mov     eax, [rip + p1_e4_tr8_t7] ; mov [r12 + V384_TRANS_R8], eax
-    lea     r8, [rip + p1_e4x_t7] ; call .Lp1_e4x_on
+    mov     r8, rsp ; call .Lp1_e4x_on ; add rsp, 16
     jmp     .Lp1no_ok
 
     /* -------- tex 1 (Bowed Orchestral Strings) Init -------- */
@@ -5591,11 +5597,11 @@ dsp_phys1_pre_filter:
     vmovaps xmm15, xmm10 ; vfmadd231ss xmm15, xmm0, xmm1 /* t1 */
     vmovss  [r14 + VC_VOW_T], xmm15
 
-    /* A hum holds one blend for the whole note: chest voice (v6) up to G3, head voice (v5) from C4 */
+    /* A hum holds one blend for the whole note: chest voice (v6) up to C3, head voice (v5) from A#3 */
     lea     rcx, [rip + choir_vowels_5f + 5*60] ; cmp r8, rcx ; jne .Lpf_nohum
     lea     r9, [r8 + 60]
-    movzx   eax, BYTE PTR [r15 + V_NOTE] ; mov ecx, 60 ; sub ecx, eax
-    vcvtsi2ss xmm10, xmm10, ecx ; vmulss xmm10, xmm10, [rip + p1_020]
+    movzx   eax, BYTE PTR [r15 + V_NOTE] ; mov ecx, 58 ; sub ecx, eax
+    vcvtsi2ss xmm10, xmm10, ecx ; vmulss xmm10, xmm10, [rip + fc_010_f]
     vxorps  xmm1, xmm1, xmm1 ; vmaxss xmm10, xmm10, xmm1 ; vminss xmm10, xmm10, [rip + v_one]
     vmovaps xmm15, xmm10
 .Lpf_nohum:
