@@ -1187,7 +1187,7 @@ p1_str_ph_slot:  .long V_PH1, V_PH2, V_PH3, V_PH4, V_ARP_PH
 p1_cat_vowel_ab: .byte 0x21,0x00,0x55,0x55,0x31,0x23,0x32,0x00,0x21,0x40,0x55,0x22,0x43,0x34,0x22,0x21
 /* gain of a held 'oo' (times p1_ch_oo_u), A2 (and below) to G5; above that it opens to 'ah' */
 p1_ch_oo_g:  .byte 37, 41, 31, 45, 38, 45, 48, 51, 48, 43, 42, 43, 31, 33, 23, 27, 23, 23
-             .byte 25, 29, 29, 40, 46, 55, 52, 40, 27, 32, 34, 36, 41, 53, 52, 87, 101
+             .byte 25, 29, 21, 24, 23, 27, 23, 25, 25, 32, 34, 35, 41, 53, 52, 87, 101
 
 
 /* --- phys2 tables --- */
@@ -4461,7 +4461,7 @@ dsp_phys1_note_on:
     /* Soprano F1 jaw-opening floor */
     vmovss  xmm0, [r15 + V_INC1] ; vmulss xmm0, xmm0, [rip + p1_ch_jaw_m]
     vminss  xmm0, xmm0, [rip + p1_ch_jaw_c]
-    lea     ecx, [r13 - 64] ; vcvtsi2ss xmm1, xmm1, ecx ; vmulss xmm1, xmm1, [rbp - 68]
+    lea     ecx, [r13 - 58] ; vcvtsi2ss xmm1, xmm1, ecx ; vmulss xmm1, xmm1, [rbp - 68]   /* ramps in over F4 and up, before the pitch passes a low F1 */
     vxorps  xmm2, xmm2, xmm2 ; vmaxss xmm1, xmm1, xmm2 ; vminss xmm1, xmm1, [rbp - 128]
     vmulss  xmm0, xmm0, xmm1 ; vmovss [r12 + VC_F1_FLR], xmm0
 

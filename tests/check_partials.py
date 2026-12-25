@@ -128,6 +128,12 @@ with tempfile.TemporaryDirectory() as d:
     good = oo < ah + 1 and max(line) - min(line) < 4
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir C4: held 'oo' cues {oo:.1f} dB, 'ah' cues {ah:.1f} dB; 'oo' notes D#3 to G#4 within {max(line) - min(line):.1f} dB")
+    # Singers open the jaw as notes climb: hum and 'oo' to 'ee' cues must not fade where the pitch passes F1 (F4 to A#4).
+    for preset in (550, 2470):
+        near, mid = [sustain_db(preset, n) for n in (62, 72)], [sustain_db(preset, n) for n in (67, 69)]
+        good = min(mid) > sum(near) / 2 - 3.5
+        ok &= good
+        print(f"{'PASS' if good else 'FAIL'}  choir cue {preset}: quieter of G4 and A4 is {min(mid) - sum(near) / 2:+.1f} dB from D4 and C5")
     for preset in (262, 998):
         level = {n: rms_db(preset, n) for n in (78, 81, 84, 86, 88, 92)}
         dip = min(level[78], level[92]) - min(level.values())
