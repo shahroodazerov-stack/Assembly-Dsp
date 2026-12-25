@@ -22,7 +22,7 @@
 .section .bss
 .balign 8
 .globl click_on, click_bpm, click_bar, click_beat
-click_bpm:  .zero 4                /* perf_init: 100 */
+click_bpm:  .zero 4                /* ui_init: 100 */
 click_bar:  .zero 4                /* beats, 4 */
 ck_tap0:    .zero 8                /* time of the first and the last tap, us */
 ck_tap1:    .zero 8
