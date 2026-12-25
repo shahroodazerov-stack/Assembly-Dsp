@@ -114,7 +114,7 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
     mov eax, NR_fork ; syscall ; test eax, eax ; js .Lex_f ; jz .Lex_c ; mov [rip + x11_exp_pid], eax
 .Lex_r: ret
 .Lex_f: mov DWORD PTR [r12 + UI_EXPORT_FLASH], 2 ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; ret
-.Lex_c: call .Lchild ; call .Lload_vargs ; call main_export_cue_wav ; mov edi, 2 ; sub edi, eax ; mov eax, NR_exit_group ; syscall
+.Lex_c: call .Lchild ; call lay_export_on ; call .Lload_vargs ; call main_export_cue_wav ; mov edi, 2 ; sub edi, eax ; mov eax, NR_exit_group ; syscall
 
 /* Forked child: let go of the window, player and MIDI port, and leave the CPU to the live sound */
 .Lchild:

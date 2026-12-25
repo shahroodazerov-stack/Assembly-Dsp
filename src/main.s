@@ -87,6 +87,9 @@ main_wav_tpl:
     .byte 4, -12, 0, 7, 126
 
 .section .bss
+.balign 8
+.globl main_render
+main_render: .zero 8                /* 0, or what renders an export instead of dsp_render_block; edx = position */
 .balign 16
 main_blk:       .space MAIN_BLK_FR * 4
 main_name:      .space 64
@@ -171,7 +174,8 @@ main_opts:      .space 19 * 4
 .Lrw_c2:
     cmp r15d, [rsp + 20] ; jae .Lrw_go ; cmp r15d, r13d ; jae .Lrw_go ; mov edx, [rsp + 4] ; sub edx, r12d ; cmp edx, ebx ; cmovb ebx, edx
 .Lrw_go:
-    mov rdi, rbp ; mov esi, ebx ; call dsp_render_block
+    lea rax, [rip + dsp_render_block] ; mov rcx, [rip + main_render] ; test rcx, rcx ; cmovnz rax, rcx
+    mov rdi, rbp ; mov esi, ebx ; mov edx, r12d ; call rax
     mov edx, [rsp + 28] ; test edx, edx ; jz .Lrw_wr
     lea eax, [r12 + rbx] ; cmp eax, [rsp + 24] ; jbe .Lrw_wr
     cvtsi2ss xmm3, edx ; movss xmm4, [rip + .Lfade_c] ; movss xmm5, [rip + .Lfade_c + 4]
@@ -387,7 +391,7 @@ main_export_cue_wav:
     mov edi, esi ; mov esi, edx ; mov edx, ebx ; shr edx, 8 ; lea rcx, [rip + main_notes] ; call dsp_voicing_notes ; mov r12d, eax
     mov [rsp], rbx ; lea rdi, [rip + main_exp_path] ; lea rsi, [rip + .Lfmt_exp] ; mov rdx, rsp ; call io_fmt
     push r12 ; push r12
-    lea rdi, [rip + main_exp_path] ; mov esi, ebx ; mov edx, 288000 ; mov ecx, 201600 ; xor r8d, r8d ; mov r9d, 108
+    lea rdi, [rip + main_exp_path] ; mov esi, ebx ; mov edx, 288000 ; mov ecx, EXPORT_GATE ; xor r8d, r8d ; mov r9d, 108
     mov rbp, [rip + dsp_bend_tgt] ; and QWORD PTR [rip + dsp_bend_tgt], 0   /* pitch wheel and swell (target + current) stay out of exports */
     mov rax, [rip + dsp_swell_tgt] ; mov [rsp + 24], rax ; and QWORD PTR [rip + dsp_swell_tgt], 0
     call .Lrender_wav ; mov [rip + dsp_bend_tgt], rbp ; mov rax, [rsp + 24] ; mov [rip + dsp_swell_tgt], rax ; mov WORD PTR [rip + dsp_cur_preset], -1 ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret

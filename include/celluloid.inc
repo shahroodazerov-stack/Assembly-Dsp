@@ -92,6 +92,7 @@
 .equ UI_SONG_PCT,       100      /* dword song render: 0 idle, else percent + 1 */
 .equ UI_SONG_MSG,       104      /* dword last song: 1 saved, 2 failed, 3 cancelled */
 .equ UI_SIZE,           128
+.equ EXPORT_GATE,       201600   /* frames until an exported note is let go */
 
 /* ------------------------------------------------------------------ */
 /* Fixed virtual addresses for Split Lazy LZMA Chunks                  */

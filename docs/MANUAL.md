@@ -156,7 +156,7 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   when you change cues. It either sounds on every key (layer) or takes the keys below
   a split point, where chords are off. It has its own level and its own 16 voices.
   Pedal, wheel, pitch bend and the eight faders move both. Sound slots remember it.
-  `Play` and recordings include it; WAV export and song files do not.
+  `Play`, recordings and WAV export include it; song files do not.
 - **Legato:** with a string, brass, choir or flute cue, press the next key before
   letting go of the last one and the notes connect. Chords are unaffected.
 - **Recording** needs a running live audio player. Silence between phrases is kept.
@@ -172,7 +172,8 @@ music program and add "Celluloid 86" as an instrument.
   control can be automated and is saved with your project.
 - **Second sound:** *Second sound* adds one of the 16 sounds in the same feel and scene.
   *Split below* gives it the keys under that note (*All keys* layers both), and
-  *Second level* sets how loud it is. Projects saved before this existed still load.
+  *Second level* sets how loud it is; at the same number, held sounds such as strings
+  sit a little lower, and sub and bass a little higher. Projects saved before this existed still load.
 - **Playing:** velocity, sustain pedal, pitch bend and mod wheel work as in the window.
   Channel 10 plays the drum kit; *Drum kit* makes every channel play it (note 36 is
   the kick).

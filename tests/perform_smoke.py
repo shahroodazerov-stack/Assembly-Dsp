@@ -199,6 +199,21 @@ try:
     send(0xE0, 0, 64, 0x80, 50, 0); time.sleep(3)
     xdo("key", "F3"); xdo("key", "space"); time.sleep(3); a = rms(tail(0.3)); xdo("key", "space"); time.sleep(3.2); b = rms(tail(0.2))
     check("Play plays both and stops both", a > 2 * single[1] and b < a / 4, f"{a:.0f} {b:.0f}")
+    # Export with the pedal down: exactly the two cues, the strings at their trimmed level (peaks above 27,000 are bent).
+    send(0xB0, 64, 127); xdo("key", "p"); out = os.path.join(tmp, "celluloid86-0000.wav")
+    pcm16 = lambda p: array.array("h", open(p, "rb").read()[44:])
+    for _ in range(80):
+        if os.path.exists(out) and os.path.getsize(out) == 1152044:
+            break
+        time.sleep(0.1)
+    parts = []
+    for cue in (0, 1):
+        p = os.path.join(tmp, f"part{cue}.wav")
+        subprocess.run([BIN, "--render", p, "--preset", str(cue), "--note", str(title()[2]), "--velocity", "108", "--gate-ms", "4200", "--duration", "6"], check=True, stdout=subprocess.DEVNULL)
+        parts.append(pcm16(p))
+    got = pcm16(out); send(0xB0, 64, 0)
+    worst = max((abs(g - x - y * 23100 / 32768) for g, x, y in zip(got, *parts) if abs(g) < 26900), default=99) if len(got) == len(parts[0]) else -1
+    check("export holds both sounds", 0 <= worst < 3, f"off by {worst:.1f} of 32768")
     xdo("key", "shift+F9"); time.sleep(0.3)
     check("a slot keeps the second sound", open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120] == slot(2, 0, 100)[:8])
 
@@ -214,7 +229,7 @@ try:
 finally:
     for p in reversed(procs):
         if p.poll() is None:
-            p.kill(); p.wait()
+            p.terminate(); p.wait()                # lets Xvfb remove its lock
     shutil.rmtree(tmp, ignore_errors=True)
 print(f"SUMMARY  perform smoke: FAIL={fails}")
 sys.exit(bool(fails))

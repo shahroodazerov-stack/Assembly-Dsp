@@ -225,14 +225,14 @@ again.c.reset(again.p)
 L, _ = again.run(48000, cue + [on(0, 60)], (96,))
 check("same sound as the program", peak([x * 32768 - y for x, y in zip(L, w)]) <= 1, f"{peak([x * 32768 - y for x, y in zip(L, w)]):.1f}")
 again.c.reset(again.p)
-# Second sound: a string cue below a high split must be exactly the string cue, a little under full level.
+# Second sound: a string cue below a high split must be exactly the string cue, at its trimmed level.
 strings = [val(0, 0, 2), val(0, 1, 14), val(0, 2, 1)]
 under = [val(0, 0, 2), val(0, 1, 14), val(0, 2, 5), val(0, 13, 2), val(0, 14, 72), val(0, 15, 100)]
 tune = [on(0, 60), midi(4800, 0xE0, 0, 100), on(9600, 67), off(24000, 60), val(28800, 4, 60)]
 i, j = Inst(), Inst()
 X, Y = i.run(48000, strings + tune, (96,)), j.run(48000, under + tune, (96,))
 check("a key below the split plays the second sound alone, with bend and faders", peak(X[0]) > .02 and
-      all(peak([u * 32700 / 32768 - v for u, v in zip(x, y)]) < 2 / 32768 for x, y in zip(X, Y)))
+      all(peak([u * 23100 / 32768 - v for u, v in zip(x, y)]) < 2 / 32768 for x, y in zip(X, Y)))
 j.c.reset(j.p)
 check("reset silences both", peak(j.run(4800)[0]) == 0)
 i.c.reset(i.p)
@@ -241,6 +241,10 @@ X = j.run(48000, [val(0, 14, 0), val(0, 4, 0), on(0, 60)], (96,))[0]
 check("without a split both sound", level(X, hz(60), .5) > 0 and rms([u - v for u, v in zip(X, Z)]) > .3 * rms(X))
 j.run(4800, [off(0, 60)]); j.run(48000 * 20)
 check("both sleep after the ring-out", j.status == 4)
+i.c.reset(i.p), j.c.reset(j.p)
+X = i.run(24000, [val(0, 0, 2), val(0, 1, 14), val(0, 2, 13), val(0, 4, 0), on(0, 40)], (96,))[0]
+Y = j.run(24000, [val(0, 13, 14), val(0, 14, 72), val(0, 15, 100), on(0, 40)], (96,))[0]
+check("a boosted bass stops at full level", peak(X) > .02 and peak([u * 32767 / 32768 - v for u, v in zip(X, Y)]) < 2 / 32768)
 i.close()
 maps = lambda: open("/proc/self/maps").read().count("\n")
 j.close(); m = maps()
