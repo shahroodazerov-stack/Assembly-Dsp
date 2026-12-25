@@ -354,7 +354,7 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
-rev_mod_sp:      .float 1, 0.12      /* the tail moves this much slower for brass: a nearly steady tone wavers in a moving room */
+rev_mod_sp:      .float 1, 0.12      /* the tail moves this much slower for open trumpets: their nearly steady tone wavers in a moving room */
 rev_fdn_mod_a:   .float 20           /* samples (+-0.4 ms): keeps single tail modes from ringing on held tones */
 v_in_hp85:       .long 0x3C354927  /* 0.01106480371 (85 Hz 1-pole input HPF) */
 v_rev_gmc:       .long 0x3CAD385C  /* 0.02114503757 (330 Hz TPT Mid LF shelf) */
@@ -684,7 +684,12 @@ dsp_fx_update_live:
     and eax, 15
     xor edx, edx
     cmp eax, 5
-    sete dl
+    jne .Lfxu_mod
+    cmp BYTE PTR [r12 + PR_WAVE1], 3    /* trumpet, */
+    jne .Lfxu_mod
+    cmp BYTE PTR [r12 + PR_WAVE2], 7    /* open */
+    setne dl
+.Lfxu_mod:
     lea rcx, [rip + rev_mod_sp]
     mov edx, [rcx + rdx*4]
     mov [rip + rev_mod_r], edx
