@@ -167,6 +167,9 @@ music program and add "Celluloid 86" as an instrument.
   Channel 10 plays the drum kit; *Drum kit* makes every channel play it (note 36 is
   the kick).
 - **Several copies** run side by side, each with its own engine (about 1.5 MB).
+- **Checked in** REAPER 7.86 for Linux: notes, automation, undo, saving and reopening,
+  duplicate tracks, and projects at 44.1, 48 and 96 kHz. To repeat the check, run
+  `xvfb-run -a tests/host_reaper.py /path/to/REAPER`.
 - The plugin has no window of its own, so your program shows its controls. It needs
   Linux on a CPU with AVX2 and FMA. Hosts that forbid new executable memory cannot
   load it. The engine runs at 48 kHz; other project rates are converted, with a delay

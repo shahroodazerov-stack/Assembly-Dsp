@@ -139,6 +139,7 @@ hit = lambda *ev: stereo(smf(track(*[(d, on(n, v, 9)) for d, n, v in ev])), "--p
 rms = lambda x, t, sec=0.05: math.sqrt(sum(v * v for v in x[int(t * 48000):int((t + sec) * 48000)]) / (sec * 48000))
 kit = [hit((0, n, 100)) for n in range(35, 82)]
 check("every GM drum sounds, none clips", all(r.returncode == 0 and 1500 < max(map(abs, l + rt)) <= 29000 for r, l, rt in kit))
+check("a held triangle stops short of an open one", rms(kit[45][1], 0) > 0.03 and rms(kit[45][1], 0.5) < 0.1 * rms(kit[46][1], 0.5))
 check("drums die away", all(l and max(map(abs, l[-2400:])) < 5 for _, l, _ in kit))
 stick = hit((0, 37, 100))[1]
 hall = 60 / (20 * math.log10(rms(stick, 0.6, 0.2) / rms(stick, 1.6, 0.2)))
