@@ -444,8 +444,8 @@ tbl_wave_tr: .float 1, 1, 1, .80, 1.19, 1, 1, 1,  1, 1, 1, .67, 1, 1, 1, 1.40   
 .balign 16
 tex_vib_sc:  .float 0.00, 0.00, 0.00, 0.00, 0.20, 1.33, 0.00, 0.00
              .float 1.10, 0.00, 0.25, 0.75, 0.00, 0.20, 0.00, 0.75
-tex_drf_c:   .float 1.20, 0.60, 0.80, 0.80, 1.50, 2.20, 1.20, 1.20
-             .float 0.32, 0.10, 1.80, 4.50, 1.20, 1.50, 0.16, 4.50
+tex_drf_c:   .float 1.20, 0.60, 0.80, 0.80, 1.50, 9.00, 1.20, 1.20
+             .float 4.50, 0.10, 1.80, 4.50, 1.20, 1.50, 0.16, 4.50
 
 /* Unified 16-texture acoustic pitch scoop/drop defaults (when PR_PENV == 0) */
 fe_tex_penv_c:
@@ -663,6 +663,7 @@ fe_kill_m96: .long 0X3784F352
 fe_arp_att_u8: .long 0X3D430C31
 fe_arp_d8: .long 0X3F7FCE5F
 fe_lfo_slew8: .long 0X3CE06C93
+fe_vib_wand:  .float 0.20
 fe_vib_drf_i: .long 0X3651B717
 fe_drift_a: .long 0X3B902DE0
 fe_drift_g: .long 0X41A970A4
@@ -2360,6 +2361,7 @@ dsp_fe_block_env:
     vmulss xmm2, xmm2, [rip + fe_4]         /* y in [-1, 1] */
     vmovss xmm0, [rdi - 128]
     vfmadd231ss xmm0, xmm2, [rip + fe_vib_drf_a]
+    vmovss xmm2, [r15 + V_DRIFT1] ; vfmadd231ss xmm0, xmm2, [rip + fe_vib_wand]   /* no two cycles take quite the same time */
     vmulss xmm0, xmm0, [rbx + PO_LFO_INC]
     vmulss xmm0, xmm0, [r15 + V_LFO_RMUL]
     vmulss xmm0, xmm0, [rdi - 28]         /* lfo_inc8 */
@@ -2884,6 +2886,8 @@ dsp_fe_block_env:
     vfnmadd231ss xmm1, xmm2, [rdi - 96] /* 1.15 - 0.30*vel */
     lea rcx, [rip + fe_eng_vib_del]
     vmulss xmm1, xmm1, [rcx + r8*4]         /* del_eff */
+    vmovss xmm3, [r15 + V_LFO_RMUL] ; vsubss xmm3, xmm3, [rdi - 128] ; vmulss xmm3, xmm3, [rip + fe_4]
+    vfmadd231ss xmm1, xmm1, xmm3            /* each note's vibrato sets in a little sooner or later */
     vsubss xmm0, xmm0, xmm1
     lea rcx, [rip + fe_eng_vib_ifd]
     vmulss xmm0, xmm0, [rcx + r8*4]
@@ -2893,7 +2897,7 @@ dsp_fe_block_env:
     vmovss xmm3, [rdi - 32]
     vsubss xmm3, xmm3, xmm0 ; vsubss xmm3, xmm3, xmm0
     vmulss xmm1, xmm1, xmm3
-    vmulss xmm3, xmm1, [rdi - 108]          /* depth wanders +-35% with the slow drift */
+    vmulss xmm3, xmm1, [rdi + 4]            /* depth wanders up to +-60% with the slow drift */
     vfmadd231ss xmm1, xmm3, [r15 + V_DRIFT2]
     vmovss [rsp + 52], xmm1
     vmovss [r14 + FEB_VIB_EFF], xmm1

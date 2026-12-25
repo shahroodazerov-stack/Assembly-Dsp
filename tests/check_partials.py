@@ -124,12 +124,16 @@ with tempfile.TemporaryDirectory() as d:
     # Recorded at C4, a horn's first partials lead and partial 9 is 17 to 26 dB down.
     # A trumpet's fundamental is weak (21 dB below its loudest partial) and partials 4 to 6 lead.
     def brass(preset):
-        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", "60", "--velocity", "120", "--duration", "2"],
+        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", "60", "--velocity", "120", "--duration", "4", "--gate-ms", "4000"],
                        check=True, stdout=subprocess.DEVNULL)
         with wave.open(path) as w:
-            pcm = array("h", w.readframes(w.getnframes()))[0::2][48000:48000 + N]
-        x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
-        return [peak_db(x, 261.63 * n) for n in range(1, 10)]
+            pcm = array("h", w.readframes(w.getnframes()))[0::2]
+        # A held note is alive: one partial moves by 10 dB within it, so average over the note.
+        avg = [0.0] * 9
+        for start in range(36000, 160000, 24000):
+            x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[start:start + N])]
+            avg = [a + 10 ** (peak_db(x, 261.63 * n) / 10) for n, a in enumerate(avg, 1)]
+        return [10 * math.log10(a) for a in avg]
     h, t = brass(5), brass(1541)
     good = max(h) == max(h[:3]) and h[8] - max(h) > -30
     ok &= good
