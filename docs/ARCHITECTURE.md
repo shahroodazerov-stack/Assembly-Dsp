@@ -138,9 +138,11 @@ denormal stalls.
       800–3,400 Hz lip-puff attack transient, and 3-stage bell-flare & bore formants.
     - *Cathedral Choir (`tex 6`)*: 4-singer quadrature SATB engine driven by
       dynamic-OQ C0 LF-Rosenberg differentiated glottal pulses + 2-corner
-      `PolyBLAMP4`, 5–24 Hz vocal jitter/shimmer, glottal-synced breath, soprano
-      register trim, and a 5-formant vocal tract that glides once per note between
-      the cue's two vowels (0.8 s); 'ah' is fitted to recorded C3 and C4 notes.
+      `PolyBLAMP4`. Each singer has their own vibrato speed and phase, 5–24 Hz pitch
+      jitter and entry (0–48 ms late); breath follows the left singer's glottis on
+      the left and the right singer's on the right. Soprano register trim, and a
+      5-formant vocal tract that glides once per note between the cue's two vowels
+      (0.8 s); 'ah', 'oo' and the closed-lip hum are fitted to recorded notes.
     - *Glass & Bronze/Celesta FM Bells (`tex 2, 3`)*: 8 acoustic profiles × 6
       radially-split beating modes, 48 kHz Carson-capped stereo FM shimmer, and
       resonant mallet TPT-BP excitation.

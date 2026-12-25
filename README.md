@@ -148,8 +148,8 @@ vector stroke typography, streamed to X11 one scanline at a time (`PutImage`).
     "Cuivré" wave-steepening core (`+ w2==7` reedy mode), swell-coupled filter,
     800–3,400 Hz lip-puff transient, and 3-stage bell-flare & bore formants.
   - *Cathedral Choir (`tex 6`)*: 4-singer quadrature SATB engine using dynamic-OQ
-    C0 LF-Rosenberg glottal pulses + 2-corner `PolyBLAMP4`, 5–24 Hz jitter/shimmer,
-    glottal-synced breath, and a 5-formant vocal tract morphed smoothly at 48 kHz.
+    C0 LF-Rosenberg glottal pulses + 2-corner `PolyBLAMP4`, separate vibrato,
+    jitter and entry per singer, glottal-synced breath, a closed-lip hum, and a 5-formant vocal tract morphed smoothly at 48 kHz.
   - *Breathy Concert Flute (`tex 8`)*: Chebyshev `H1..H4` jet-deflection bore
     with velocity overblow, diaphragm AM/pitch vibrato, overblown H2 chiff, and
     2-mode SSE TPT-SVF embouchure resonators.
