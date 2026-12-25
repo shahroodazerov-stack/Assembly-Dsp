@@ -86,7 +86,8 @@ scales up to 2560×1600.
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
 | <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
 | <kbd>,</kbd> or `+ Loop` | Looper: wait for your first phrase, close it so that it repeats, then start and end each new layer (see below) |
-| <kbd>.</kbd> | Stop the loop, or start it again from the top |
+| <kbd>.</kbd> | Stop the loop, or start it again from the top; with an empty loop, open the last saved one |
+| <kbd>;</kbd> | Save the loop, one WAV per layer |
 | <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
@@ -186,8 +187,11 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   layers you can change the cue, the second sound or switch to the drums; what is
   already in the loop keeps its sound. Notes that still ring when you end a phrase carry on across
   the seam until your next note. The loop holds up to two minutes and eight layers
-  (more go into the eighth). It lives until you empty it or close the app; to keep it, record
-  a take with <kbd>C</kbd> while it plays. The `.mid` file holds only what you play, not the loop.
+  (more go into the eighth). Press <kbd>;</kbd> to save it:
+  every layer becomes its own WAV of the same length, `./celluloid86-loop-NNN-1.wav` and so on, ready to
+  line up as tracks in a music program. With an empty loop, <kbd>.</kbd> opens the saved loop with the highest
+  number, so you can go on building it. It opens only files the app wrote. A take
+  with <kbd>C</kbd> holds the finished mix. The `.mid` file holds only what you play, not the loop.
 - **Your notes as MIDI:** open the `.mid` files in any music program, or turn them into
   sound again with `--render OUT.wav --midi FILE.mid --preset N --parts auto`, where N is the
   cue number stored as the track name. The cue is on channel 1, the second sound on 2
