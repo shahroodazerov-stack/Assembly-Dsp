@@ -113,6 +113,7 @@
 .equ VE4X,          16 * V_SIZE        /* voice -> dsp_e4x (must directly follow dsp_voices) */
 .equ VE4X_HP,       VE4X + 384         /* body-radiation high-pass state, 2 x (L, R) */
 .equ VE4X_LP,       VE4X + 400         /* bowed-body low-pass state, 2 x (L, R) */
+.equ VE4X_BR,       VE4X               /* brass: gain, bass roll-off coefficient */
 .equ VE4X_WD,       VE4X               /* bowed strings: wood modes, 8-wide a1, a2, a3, m1, then ic1, ic2 for L and R */
 .equ VE4_PAMP,      0
 .equ VE4_BEAT_A,    32
@@ -710,10 +711,13 @@ p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
 p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
-p2_fl_hiss:  .long 0x3F000000  /* broadband breath, added after the filter */
+p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
-p1_br_mute_g: .long 0x40800000  /* mute: bass roll-off moves to ~600 Hz ... */
-p1_br_mute_l: .long 0x3EA3D70A  /* ... and the top closes, leaving a 1-2 kHz nasal peak */
+p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
+p1_br_dyn1:   .float 1.9         /* brightness against loudness: x (1.9 - 0.9 x) */
+p1_br_dyn2:   .float 0.9
+p1_br_tb_n0:  .float 57.0
+p1_br_tb_lo:  .float -1.15
 fe_spk_org: .long 0x40000000  /* organ speech time at C4 relative to the preset attack */
 p2_bl_reg:   .float 0.0055       /* C4: above it the ringing upper modes shrink as 1/f^2 */
 p2_bl_dkt:   .float 0.75
@@ -723,7 +727,6 @@ p2_bl_c7:    .float 5.48
 p2_bl_c7g:   .float .3
 p2_bl_lift:  .long 0x3FACCCCD
 p2_bl_hold:  .long 0x3EB851EC  /* bell prime left after the strike energy has gone */
-p1_br_gn:    .float 0.0417       /* muted brass makeup gain per semitone below C4 */
 ch_spk_c3:    .float 12.0
 ch_spk_k:     .float 2.7
 ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than the cue's attack */
@@ -731,7 +734,6 @@ fe_spk_slow:  .float 0.9
 fe_spk_slow_k: .float 1.6666667
 p1_br_spk_hi: .float 10.0       /* low brass speaks at most ~1.4x slower than the cue's attack: more reads as a silent key */
 p1_br_spk_lo: .float -18.0      /* treble brass speaks at most ~2x faster than the cue's attack */
-p1_br_steep: .float 0.0015    /* brass steepening lost per semitone above C2 */
 p1_rad_kt:   .long 0x3CA3D70A  /* deeper roll-off per semitone below C4 */
 p1_rad_mk:   .long 0x3D4CCCCD  /* makeup per semitone below C4 */
 p1_e4_dir_k: .long 0xC0D00000  /* piano prompt sound: 2^(-6.5 t) = 0.22 s at C4 */
@@ -794,18 +796,8 @@ p1_br_side_p2: .long 0X3F510069
 p1_br_sub_slp: .long 0X42C80000
 p1_br_tr_r8: .long 0X3F7F7FA0
 p1_br_nz_hp: .long 0X3DCB9E5B
-p1_br_reg_n0: .long 0X42100000
-p1_br_reg_inv: .long 0X3CE38E39
-p1_br_f0_lo: .long 0X43B40000
-p1_br_f0_sp: .long 0X43E60000
-p1_br_k0: .long 0X3F1B26CA
-p1_br_g0_sp: .long 0XBE800000
-p1_br_f1_lo: .long 0X448FC000
-p1_br_f1_sp: .long 0X446D8000
-p1_br_k1: .long 0X3F034835
-p1_br_hi_n0: .long 0X42900000
-p1_br_lp_lo: .long 0X45960000
-p1_br_lp_sp: .long 0X4592E000
+p2_fc_950: .long 0X446D8000
+p2_fc_4800: .long 0X45960000
 p1_br_penv_a: .long 0XBC75C28F
 p1_ch_tan3: .long 0X3EAAAAAB
 p1_ch_tan5: .long 0X3E0BC6A8
@@ -1032,11 +1024,11 @@ p1_str_body_gkm:
     /* Anchor 0: Contrabass (MIDI <= 30) — A0=62, B1-=112, B1+=168, BH=980 Hz */
     .long 0x3B84F83D, 0x3BF034CF, 0x3C3428A4, 0x3D838A78
     .long 0x3E800000, 0x3E86BCA2, 0x3E8E38E4, 0x3F308D3E
-    .long 0x3E1EA81D, 0x3DF8753C, 0x3DE4F32F, 0x3EAD7BBD
+    .float 0.8, 0.8, 0.5, 0.05
     /* Anchor 1: Violoncello (MIDI == 44) — A0=98, B1-=174, B1+=246, BH=1480 Hz */
     .long 0x3BD22DFC, 0x3C3A97F2, 0x3C83E874, 0x3DC70100
     .long 0x3E638E39, 0x3E73CF3D, 0x3E800000, 0x3F2AAAAB
-    .long 0x3E1CAEDF, 0x3DEF927F, 0x3DDCDF57, 0x3EC8334F
+    .float 0.8, 0.8, 0.2, 0.02
     /* Anchor 2: Viola (MIDI == 56) — A0=218, B1-=358, B1+=432, BH=2180 Hz */
     .long 0x3C69C8AC, 0x3CBFFB75, 0x3CE7AF62, 0x3E131AC7
     .long 0x3E638E39, 0x3E73CF3D, 0x3E800000, 0x3F25294A
@@ -1088,6 +1080,24 @@ p1_str_g_in:     .float 0.388
 p1_str_g_out:    .float 0.228
 p1_str_g_out_o2: .float 0.25
 p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the bus keeps their bass mono */
+/* Brass instruments: B0 and B1 as f, k, 0, gain; low-pass; bass roll-off; gain, its note and slopes; trombone shift
+   per semitone; mute's roll-off factor; steepness note and loss per semitone. Fitted to 80 real horn and trumpet notes */
+.equ BRI_F0, 0
+.equ BRI_K0, 4
+.equ BRI_M0, 12
+.equ BRI_LP, 32
+.equ BRI_HP, 36
+.equ BRI_G, 40
+.equ BRI_GN0, 44
+.equ BRI_GLO, 48
+.equ BRI_GHI, 52
+.equ BRI_TBK, 56
+.equ BRI_MUTE, 60
+.equ BRI_SN0, 64
+.equ BRI_SK, 68
+.equ BRI_SIZE, 72
+p1_br_horn:      .float 551.6, 0.5196, 0, 1.04544, 4500, 0.41, 0, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, 0, 2, 47, 0.0145
+p1_br_tpt:       .float 1250, 0.3484, 0, 0.342198, 3840, 1.4475, 0, -0.617644, 20000, 0.199509, 3.1, 72, -0.025, -0.025, 0.0555556, 1.3, 55, 0.0171
 /* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
 p1_br_near:      .float 0.89
 p1_br_far:       .float 0.15
@@ -1390,8 +1400,6 @@ p2_fc_drn_gmax:    .long 0x3EC28F5C, 0x3EC28F5C, 0x3EC28F5C, 0x3EC28F5C  /* [0.3
 .equ p2_fc_16667, p1_inv006
 .equ p2_fc_45_f, fe_45
 .equ p2_fc_150_f, p1_e4_150
-.equ p2_fc_950, p1_br_f1_sp
-.equ p2_fc_4800, p1_br_lp_lo
 .equ p2_fc_n4, fe_n4
 .equ p2_fc_pi_48k, p1_br_pi_48k
 .equ p2_fc_inv255, fe_inv255
@@ -4235,41 +4243,37 @@ dsp_phys1_note_on:
     mov     eax, [rip + p1_br_tr_r8] ; mov [r12 + V384_TRANS_R8], eax
 
 
-    /* Register-adaptive 3-Stage Brass Bell Formants */
+    /* One fixed tone curve per instrument at every pitch, as in the recordings: peak near 450 Hz (horn), 1250 Hz (trumpet) */
+    lea     rsi, [rip + p1_br_horn] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lbri_hn ; add rsi, BRI_SIZE
+.Lbri_hn:
     vcvtsi2ss xmm5, xmm5, r13d
-    vsubss  xmm6, xmm5, [rip + p1_br_reg_n0] ; vmulss xmm6, xmm6, [rip + p1_br_reg_inv]
-    vxorps  xmm8, xmm8, xmm8 ; vmaxss xmm6, xmm6, xmm8 ; vminss xmm6, xmm6, [rbp - 128] /* r */
-    vsubss  xmm7, xmm5, [rip + p1_br_hi_n0] ; vmulss xmm7, xmm7, [rip + p1_br_reg_inv]
-    vmaxss  xmm7, xmm7, xmm8 ; vminss xmm7, xmm7, [rbp - 128]
-    vmovss  xmm0, [rbp - 128] ; vfnmadd231ss xmm0, xmm7, [rbp - 92] ; vmovaps xmm7, xmm0 /* hi_taper */
-
-    /* B0 Horn Resonance -> [r15 + V_AUX + 0..15] */
-    vmovss  xmm0, [rip + p1_br_f0_lo] ; vfmadd231ss xmm0, xmm6, [rip + p1_br_f0_sp]
-    vmulss  xmm0, xmm0, [rbp - 76] ; call dsp_tan_x
-    vmovss  xmm1, [rip + p1_br_k0] ; vaddss xmm2, xmm0, xmm1 ; vfmadd213ss xmm2, xmm0, [rbp - 128]
+    /* Gain: least at the note where the curve lets most through */
+    vsubss  xmm0, xmm5, [rsi + BRI_GN0] ; vmulss xmm1, xmm0, [rsi + BRI_GLO] ; vmulss xmm0, xmm0, [rsi + BRI_GHI]
+    vmaxss  xmm0, xmm0, xmm1 ; vaddss xmm0, xmm0, [rsi + BRI_G] ; vmovss [r15 + VE4X_BR - V_BIAS], xmm0
+    /* Notes below a trumpet's range move to a longer tube, down to a trombone at C2 */
+    vsubss  xmm0, xmm5, [rip + p1_br_tb_n0] ; vmulss xmm0, xmm0, [rsi + BRI_TBK]
+    vxorps  xmm1, xmm1, xmm1 ; vminss xmm0, xmm0, xmm1 ; vmaxss xmm0, xmm0, [rip + p1_br_tb_lo] ; call dsp_exp2
+    vmovaps xmm7, xmm0
+    vmulss  xmm0, xmm7, [rsi + BRI_HP] ; cmp DWORD PTR [rbx + PO_WAVE2], 7 ; jne .Lbri_nm ; vmulss xmm0, xmm0, [rsi + BRI_MUTE]
+.Lbri_nm:
+    vmovss  [r15 + VE4X_BR - V_BIAS + 4], xmm0
+    /* B0, B1 -> [r15 + V_AUX + 0..31], B1 gain k1_sc -> [r15 + V_ARP_PH] */
+    xor     ecx, ecx
+.Lbri_b:
+    vmulss  xmm0, xmm7, [rsi + rcx + BRI_F0] ; vmulss xmm0, xmm0, [rbp - 76] ; call dsp_tan_x
+    vaddss  xmm2, xmm0, [rsi + rcx + BRI_K0] ; vfmadd213ss xmm2, xmm0, [rbp - 128]
     vmovss  xmm3, [rbp - 128] ; vdivss xmm3, xmm3, xmm2
-    vmulss  xmm4, xmm0, xmm3 ; vmulss xmm5, xmm0, xmm4
-    vmovss  xmm2, [rbp - 36] ; vfmadd231ss xmm2, xmm6, [rip + p1_br_g0_sp]
-    vmulss  xmm2, xmm2, xmm1 ; vmulss xmm2, xmm2, xmm7
-    vmovss  [r15 + V_AUX + 0], xmm3 ; vmovss [r15 + V_AUX + 4], xmm4
-    vmovss  [r15 + V_AUX + 8], xmm5 ; vmovss [r15 + V_AUX + 12], xmm2
-
-    /* B1 Bell Brassiness -> [r15 + V_AUX + 16..28], k1_sc -> [r15 + V_ARP_PH] */
-    vmovss  xmm0, [rip + p1_br_f1_lo] ; vfmadd231ss xmm0, xmm6, [rip + p1_br_f1_sp]
-    vmulss  xmm0, xmm0, [rbp - 76] ; call dsp_tan_x
-    vmovss  xmm1, [rip + p1_br_k1] ; vaddss xmm2, xmm0, xmm1 ; vfmadd213ss xmm2, xmm0, [rbp - 128]
-    vmovss  xmm3, [rbp - 128] ; vdivss xmm3, xmm3, xmm2
-    vmulss  xmm4, xmm0, xmm3 ; vmulss xmm5, xmm0, xmm4
-    vmulss  xmm2, xmm1, xmm7                  /* k1_sc */
-    vmovss  [r15 + V_AUX + 16], xmm3 ; vmovss [r15 + V_AUX + 20], xmm4
-    vmovss  [r15 + V_AUX + 24], xmm5 ; vmovss [r15 + V_ARP_PH], xmm2
+    vmulss  xmm4, xmm0, xmm3 ; vmulss xmm5, xmm0, xmm4 ; vmovss xmm2, [rsi + rcx + BRI_M0]
+    vmovss  [r15 + rcx + V_AUX + 0], xmm3 ; vmovss [r15 + rcx + V_AUX + 4], xmm4
+    vmovss  [r15 + rcx + V_AUX + 8], xmm5 ; vmovss [r15 + rcx + V_AUX + 12], xmm2
+    add     ecx, 16 ; cmp ecx, 32 ; jb .Lbri_b
+    vmovss  [r15 + V_ARP_PH], xmm2
     /* Init B1 m1_1 at a=0.06 */
     vmovss  xmm0, [rbp - 116] ; vmovss xmm1, [rbp - 12] ; vfmadd231ss xmm0, xmm1, [rbp + 36]
     vmulss  xmm0, xmm0, xmm2 ; vmovss [r15 + V_AUX + 28], xmm0
 
     /* B2 Bell HF LP G -> [r15 + V_BODY + 8] */
-    vmovss  xmm0, [rip + p1_br_lp_lo] ; vfmadd231ss xmm0, xmm6, [rip + p1_br_lp_sp]
-    vmulss  xmm0, xmm0, [rbp - 76] ; call dsp_tan_x
+    vmulss  xmm0, xmm7, [rsi + BRI_LP] ; vmulss xmm0, xmm0, [rbp - 76] ; call dsp_tan_x
     vaddss  xmm1, xmm0, [rbp - 128] ; vdivss xmm0, xmm0, xmm1
     vmovss  [r15 + V_BODY + 8], xmm0
     jmp     .Lp1no_ok
@@ -5037,14 +5041,16 @@ dsp_phys1_osc_subblock:
     /* Dynamic shock steepening a_tgt + 6 kHz ramp */
     vmovss  xmm0, [r15 + V_VEL] ; vmulss xmm0, xmm0, [rip + p1_br_vel_sp] ; vaddss xmm0, xmm0, [rbp - 56]
     vmulss  xmm0, xmm0, [rdx + P1C_ENV1]
-    vmovss  xmm1, [rbp + 84] ; vfnmadd231ss xmm1, xmm0, [rbp - 108] ; vmulss xmm0, xmm0, xmm1
+    vmovss  xmm1, [rip + p1_br_dyn1] ; vfnmadd231ss xmm1, xmm0, [rip + p1_br_dyn2] ; vmulss xmm0, xmm0, xmm1
     vmovss  xmm1, [rbx + PO_DRV_G] ; vminss xmm1, xmm1, [rbp + 96]
     vmulss  xmm1, xmm1, [rip + p1_br_a_drv] ; vaddss xmm1, xmm1, [rbp - 12]
     vfmadd231ss xmm1, xmm0, [rbp - 48]
     /* Shorter horn, fewer cycles to steepen in: higher notes stay rounder */
-    movzx   eax, BYTE PTR [r15 + V_NOTE] ; vcvtsi2ss xmm2, xmm2, eax ; vsubss xmm2, xmm2, [rip + p1_br_reg_n0]
-    vmovss  xmm3, [rbp - 128] ; vfnmadd231ss xmm3, xmm2, [rip + p1_br_steep]
-    vmaxss  xmm3, xmm3, [rbp + 4] ; vminss xmm3, xmm3, [rbp - 128]
+    movzx   eax, BYTE PTR [r15 + V_NOTE] ; vcvtsi2ss xmm2, xmm2, eax ; lea r8, [rip + p1_br_horn]
+    cmp     DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lbr_hn ; add r8, BRI_SIZE
+.Lbr_hn:
+    vsubss  xmm2, xmm2, [r8 + BRI_SN0] ; vmovss xmm3, [rbp - 128] ; vfnmadd231ss xmm3, xmm2, [r8 + BRI_SK]
+    vmaxss  xmm3, xmm3, [rbp - 108] ; vminss xmm3, xmm3, [rbp - 128]
     vminss  xmm1, xmm1, [rip + p1_br_a_max] ; vmulss xmm1, xmm1, xmm3 ; vmaxss xmm1, xmm1, [rbp - 12]
     vmovss  xmm0, [r15 + V_STIFF_B] ; vmovss [r14 + BRS_ACUR], xmm0
     vmovss  [r15 + V_STIFF_B], xmm1
@@ -5068,10 +5074,6 @@ dsp_phys1_osc_subblock:
     vsqrtss xmm3, xmm3, xmm3
     vmovss  xmm2, [rbx + PO_OSC1_G] ; vfmadd231ss xmm2, xmm0, [rbp - 52]
     vdivss  xmm2, xmm2, xmm3 ; vmulss xmm2, xmm2, [rip + p1_br_out_trim]
-    cmp     DWORD PTR [rbx + PO_WAVE2], 7 ; jne .Lbr_gn
-    movzx   eax, BYTE PTR [r15 + V_NOTE] ; mov ecx, 60 ; sub ecx, eax ; jle .Lbr_gn
-    vcvtsi2ss xmm3, xmm3, ecx ; vmulss xmm3, xmm3, [rip + p1_br_gn] ; vfmadd231ss xmm2, xmm2, xmm3
-.Lbr_gn:
     vmovss [r14 + BRS_MIXG], xmm2
 
     xor     r13d, r13d
@@ -5601,8 +5603,9 @@ dsp_phys1_post_body:
     vmovss xmm7, [rip + p1_str_lpk] ; vfmadd213ss xmm6, xmm7, [rip + p1_str_lpb]
     vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8 ; vbroadcastss xmm8, xmm6
 .Lpb_nlp:
-    cmp eax, 5 ; jne .Lpb_nmute ; cmp DWORD PTR [rsi + 16], 7 ; jne .Lpb_nmute   /* PO_WAVE2 == 7: muted brass */
-    vbroadcastss xmm6, [rip + p1_br_mute_g] ; vmulps xmm5, xmm5, xmm6
+    cmp eax, 5 ; jne .Lpb_nmute                /* brass: corner and gain set per note */
+    vbroadcastss xmm4, [rdi + VE4X_BR] ; vbroadcastss xmm5, [rdi + VE4X_BR + 4]
+    cmp DWORD PTR [rsi + 16], 7 ; jne .Lpb_nmute   /* PO_WAVE2 == 7: muted brass */
     vaddps xmm4, xmm4, xmm4 ; vbroadcastss xmm8, [rip + p1_br_mute_l]
 .Lpb_nmute:
     vmovq xmm6, QWORD PTR [rdi + VE4X_LP] ; vmovq xmm7, QWORD PTR [rdi + VE4X_LP + 8]
@@ -6605,6 +6608,7 @@ dsp_phys2_osc_subblock:
     vaddss xmm3, xmm12, xmm12
     vmovss xmm2, [rbp - 64] ; vsubss xmm2, xmm2, xmm3 ; vmulss xmm2, xmm2, [rbp + 104]
     vmaxss xmm2, xmm2, [rbp - 124] ; vminss xmm2, xmm2, [rbp - 128]
+    vmulss xmm1, xmm1, xmm2 ; vmulss xmm2, xmm13, [rbp + 96] ; vminss xmm2, xmm2, [rbp - 128] /* thinner still above C5 */ ; vmovss [rsp + 200], xmm2
     vmulss xmm1, xmm1, xmm2 ; vmovss [rsp + 160], xmm1 /* b2 */
 
     /* b3 = (0.22+1.15*v_ov)*p2*(0.40+0.60*fp_s)*reg_warm*nyq(3*dt1,0.36,0.44) */
@@ -6644,7 +6648,8 @@ dsp_phys2_osc_subblock:
     vmaxss xmm1, xmm1, [rbp + 72] ; vminss xmm1, xmm1, [rbp - 128] /* hi_nz */
     vmovss xmm2, [rbp - 4] ; vfmadd231ss xmm2, xmm8, [rip + p2_fc_58]
     vmovss xmm3, [rbp - 128]  ; vfmadd231ss xmm3, xmm5, [rbp - 116]
-    vmulss xmm2, xmm2, xmm3 ; vmulss xmm2, xmm2, [rbx + PO_NOISE_G] ; vmulss xmm2, xmm2, xmm1 /* breath_base */
+    vmulss xmm2, xmm2, xmm3 ; vmulss xmm2, xmm2, [rbx + PO_NOISE_G]
+    vmulss xmm0, xmm2, [rip + p2_fl_hiss] ; vmovss [rsp + 196], xmm0 ; vmulss xmm2, xmm2, xmm1 /* breath_base */
     vmulss xmm3, xmm11, [rbx + PO_TRANS_G] ; vmulss xmm3, xmm3, [rip + p2_fc_240]
     vfmadd231ss xmm3, xmm2, [rbp - 12] ; vmulss xmm3, xmm3, xmm1 /* edge_burst */
     vmulss xmm0, xmm2, [rip + p2_fc_19] ; vmovss [rsp + 184], xmm0 /* air_bore_g */
@@ -6704,9 +6709,9 @@ dsp_phys2_osc_subblock:
     vaddps ymm14, ymm14, [rsp]         /* preL = tone + airL */
 
     vmovss xmm0, [rbx + PO_OSC2_G] ; vmulss xmm0, xmm0, [rbp - 96] ; call .Lp2_mix_o2
-    vmovss xmm0, [rbx + PO_SUB_G]  ; vmulss xmm0, xmm0, [rbp + 92] ; call .Lp2_mix_sub
+    vmovss xmm0, [rbx + PO_SUB_G]  ; vmulss xmm0, xmm0, [rbp + 92] ; vmulss xmm0, xmm0, [rsp + 200] ; call .Lp2_mix_sub
 .Lfl_st:
-    call .Lwhite8 ; vmovss xmm1, [rsp + 184] ; vmulss xmm1, xmm1, [rip + p2_fl_hiss] ; vbroadcastss ymm1, xmm1
+    call .Lwhite8 ; vbroadcastss ymm1, [rsp + 196]
     vmulps ymm0, ymm0, ymm1 ; mov rax, [rsp + 240] ; vmovups [rax + r13*4], ymm0
     vmovups [r14 + VR_PREL + r13*4], ymm14
     vmovups [r14 + VR_PRER + r13*4], ymm15
