@@ -13,7 +13,7 @@ RAW_BIN  := $(BUILD)/celluloid86.raw
 PACK_CM  := $(BUILD)/pack_cm
 OBJS     := $(BUILD)/main.o $(BUILD)/io.o $(BUILD)/dsp.o $(BUILD)/fx.o $(BUILD)/audio.o \
             $(BUILD)/presets.o $(BUILD)/preset_text.o $(BUILD)/font.o \
-            $(BUILD)/ui.o $(BUILD)/x11.o $(BUILD)/perform.o
+            $(BUILD)/ui.o $(BUILD)/x11.o $(BUILD)/perform.o $(BUILD)/drums.o
 
 .PHONY: all raw clean check run render shots demo-reel docs-assets
 all: $(BIN) $(RAW_BIN)
