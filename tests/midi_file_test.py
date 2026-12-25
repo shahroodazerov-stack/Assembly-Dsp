@@ -110,7 +110,7 @@ duo = lambda pan=0, vol=100: smf(track(prog(0, 0), (0, on(60)), (1920, off(60)))
                                  track((0, on(38, 120, 9)), (9, off(38, 9))))
 r, l, rt = stereo(duo(), "--parts", "auto", "--preset", "741")
 check("instruments pick the sounds", [v.split()[1:3] for v in r.stdout.splitlines()[:2]] == [["1:", "0736"], ["2:", "0737"]], r.stdout.split("\n")[:2])
-check("hard left pan", level(l, 67, 1) > 4 * level(rt, 67, 1) and level(rt, 60, 0.2) > 100)
+check("hard left pan", level(l, 67, 0.1, 0.2) > 10 * level(rt, 67, 0.1, 0.2) and level(rt, 60, 0.2) > 100)
 far = level(l, 67, 3.5) / level(rt, 67, 3.5)
 check("the room answers a hard-left player from both sides", 1 / 3 < far < 3, f"tail L/R {far:.1f}")
 

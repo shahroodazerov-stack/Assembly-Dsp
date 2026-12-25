@@ -1,5 +1,5 @@
 /* Reverb room check: each texture's tail must decay at the T60 it asks for, organ must sit in a
- * much longer room than piano, and echoes must reach the reverb. String, brass and choir
+ * much longer room than piano, echoes must reach the reverb, and no pure organ tone may drop out. String, brass and choir
  * sections must also sound wide with every effect off, and survive mono. Run by tests/run_checks.sh. */
 #include <math.h>
 #include <stdio.h>
@@ -61,6 +61,25 @@ static double section_corr(int tex, double *mono_loss)
     return lr / sqrt(ll * rr);
 }
 
+/* Pure tones, one second each, notes 51 to 63: spread in level (dB) that the room alone adds. */
+static double tone_spread(int preset)
+{
+    static _Alignas(32) float mix[2 * N], w48[2 * N], sh[2 * N];
+    double lo = 1e9, hi = -1e9;
+    for (int note = 51; note <= 63; note++) {
+        double e = 0, w = 2 * M_PI * 440 * pow(2, (note - 69) / 12.0) / 48000;
+        dsp_init(preset_get(preset));
+        for (int b = 0; b < 500; b++) {
+            for (int i = 0; i < N; i++) mix[i] = mix[i + N] = 0.1 * sin(w * (b * N + i));
+            fx_render_reverb_stage2(mix, w48, sh, fx_p_cur, N);
+            for (int i = 0; i < 2 * N; i++) e += (double)mix[i] * mix[i];
+        }
+        e = 10 * log10(e);
+        lo = fmin(lo, e); hi = fmax(hi, e);
+    }
+    return hi - lo;
+}
+
 int main(void)
 {
     int bad = 0;
@@ -76,6 +95,9 @@ int main(void)
     if (t[9] < 2 * t[0]) { puts("FAIL  organ room is not clearly longer than piano room"); bad++; }
     printf("reverb level: piano %.1f dB, organ %.1f dB\n", dist[0], dist[9]);
     if (dist[9] < dist[0] + 5) { puts("FAIL  organ does not sit clearly further back than piano"); bad++; }
+    double spread = tone_spread(3161); /* a soft organ: nearly pure tones */
+    printf("%s  organ tones vary by %.1f dB in the room\n", spread < 8 ? "PASS" : "FAIL", spread);
+    bad += !(spread < 8);
     static const int section[] = {1, 5, 6}; /* strings, brass, choir */
     for (int i = 0; i < 3; i++) {
         double loss, c = section_corr(section[i], &loss);

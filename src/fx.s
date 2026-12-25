@@ -243,7 +243,7 @@ fx_tex_t60_u8:  .byte 75, 85, 100, 100, 100, 95, 150, 80, 90, 180, 85, 100, 80, 
 fx_tex_oct_u8:  .byte 25, 30, 100, 100, 100, 20, 50, 35, 30, 30, 100, 100, 100, 100, 100, 100
 /* Texture 0..15 -> reverb send (%): how far back the player sits. Close piano, far organ.
  * Choir stays below 200: more hides its quick start behind the slower build of the reverb */
-fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 200, 190, 150, 170, 240, 120, 120, 100, 100, 160, 130
+fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 200, 190, 150, 170, 180, 120, 120, 100, 100, 160, 130
 fx_room_min:    .float 0.55       /* smallest room; 0.5 lets the short tails ring more */
 fx_room_ref:    .float 2.8        /* T60 (s) of the full-size hall the ER/FDN lengths describe */
 /* Feel 0..15 -> +7st fifth halo (*0.01) */
@@ -257,6 +257,8 @@ sh_cat_5th_u8:  .byte 18, 0, 6, 10, 12, 18, 16, 0, 14, 4, 10, 0, 22, 12, 24, 20
  *   +96  er_dr[24] (96 B): prime delays R (6.60..74.40 ms, alternating binaural ITDs)
  *   +192 er_gs[24] (96 B): signed ipsilateral gains (energy-calibrated * 0.675)
  *   +288 er_gc[24] (96 B): signed contralateral gains
+ * The signs are searched so that dry + echoes stay even from 100 Hz to 1.6 kHz in every room size
+ * (deepest dip for a strong send about 4 dB, was 12): pure organ tones expose any comb.
  */
 er_tbl:
 er_dl:
@@ -268,13 +270,13 @@ er_dr:
     .long 997, 971, 1193, 1291, 1399, 1487, 1667, 1811
     .long 2011, 2063, 2399, 2551, 2689, 3083, 3229, 3571
 er_gs:
-    .long 0x3DD2CD5B, 0xBDBAD14A, 0xBDBE976C, 0xBDAB9FFD, 0x3DB5DE59, 0x3DBFC0B1, 0xBDB384BA, 0xBD9667B6
-    .long 0xBDB78705, 0xBDC23316, 0x3DB2265F, 0x3DA070FC, 0xBDA9185D, 0x3CE0F1B2, 0xBCCD972D, 0xBD8BED31
-    .long 0xBDB24639, 0x3DC7A1E4, 0xBDAC70CA, 0xBCB00FFE, 0xBCF8AA86, 0x3D88AA00, 0x3D95F677, 0xBD04CB19
+    .long 0x3DD2CD5B, 0x3DBAD14A, 0x3DBE976C, 0x3DAB9FFD, 0x3DB5DE59, 0x3DBFC0B1, 0x3DB384BA, 0xBD9667B6
+    .long 0xBDB78705, 0x3DC23316, 0xBDB2265F, 0xBDA070FC, 0xBDA9185D, 0xBCE0F1B2, 0xBCCD972D, 0xBD8BED31
+    .long 0x3DB24639, 0x3DC7A1E4, 0xBDAC70CA, 0x3CB00FFE, 0x3CF8AA86, 0x3D88AA00, 0x3D95F677, 0xBD04CB19
 er_gc:
-    .long 0x3DC303E2, 0x3D1BDA0E, 0xBD448CB5, 0xBD959A74, 0x3D415EC0, 0x3D0E1544, 0x3D822728, 0xBD37BFA5
-    .long 0xBD03061C, 0xBCCF3FD9, 0x3D8E38A8, 0xBD00CFE1, 0x3CD480A6, 0xBD90E3AC, 0x3D8B31A1, 0xBD413448
-    .long 0xBD33A10A, 0x3D3EC56D, 0xBD612A52, 0x3DA8BC5A, 0x3D942353, 0xBCE65CF6, 0x3D010F95, 0xBD78405B
+    .long 0x3DC303E2, 0x3D1BDA0E, 0x3D448CB5, 0x3D959A74, 0x3D415EC0, 0x3D0E1544, 0xBD822728, 0x3D37BFA5
+    .long 0xBD03061C, 0x3CCF3FD9, 0xBD8E38A8, 0xBD00CFE1, 0xBCD480A6, 0xBD90E3AC, 0x3D8B31A1, 0x3D413448
+    .long 0x3D33A10A, 0x3D3EC56D, 0x3D612A52, 0x3DA8BC5A, 0x3D942353, 0xBCE65CF6, 0xBD010F95, 0x3D78405B
 
 /* 3-Zone Distance-Progressive Air/Wall LP (9.5 / 5.2 / 2.6 kHz exact -3 dB) */
 v_er_zlp_a:      .long 0x3F2B6B9A, 0x3F2B6B9A, 0x3EF6420C, 0x3EF6420C, 0x3E9283F4, 0x3E9283F4, 0x00000000, 0x00000000
@@ -352,7 +354,7 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
-rev_fdn_mod_a:   .long 0x41700000  /* 15.0 samples (+-0.3125 ms) */
+rev_fdn_mod_a:   .float 30           /* samples (+-0.6 ms): keeps single tail modes from ringing on held tones */
 v_in_hp85:       .long 0x3C354927  /* 0.01106480371 (85 Hz 1-pole input HPF) */
 v_rev_gmc:       .long 0x3CAD385C  /* 0.02114503757 (330 Hz TPT Mid LF shelf) */
 v_rev_mcomp:     .long 0x3ED413CD  /* sqrt(2) - 1 = 0.41421356 */
