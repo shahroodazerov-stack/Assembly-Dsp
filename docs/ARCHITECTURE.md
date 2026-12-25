@@ -199,7 +199,7 @@ denormal stalls.
 - **Playing response (`dsp_fe_note_on`, `dsp_trigger_voicing`):** every note draws its
   own touch (±6 % velocity, moving level, brightness and attack together), envelope
   timing (±6 %), intonation (up to ±3 cents for strings, brass, choir and flute;
-  ±0.5 cent for fixed-pitch instruments), scoop depth (±35 %) and LFO start phase.
+  ±0.5 cent for fixed-pitch instruments), scoop depth (±35 %, ±100 % for bowed, blown and sung notes) and LFO start phase.
   Vibrato depth and speed wander during a note, vibrato sets in sooner or later per
   note, and held brass and flute drift by about a cent. Replaying a loaded cue live keeps the reverb, release
   tails and random state; loading another cue fades the old one over 8 ms. A key
@@ -218,6 +218,9 @@ denormal stalls.
   strings, brass, choir and flute: louder and with more bow, lip or breath effort, over about 40 ms.
   **Piano ringing:** a held note falls fast at first, then its aftersound fades at about half
   the preset's decay rate (85 % from F5 up), about 35 dB down after 4 s at C4.
+  **Finding the pitch:** strings, brass, choir and flute start most notes a few cents flat and settle
+  within 50–130 ms, by a different amount per note (0 to twice the average); less above C4, and not
+  in legato or pizzicato.
   **Speaking time:** low organ pipes, horns, flutes (below C5) and voices speak more slowly than high ones. Around C4, brass
   and choir reach level in about 150 ms dry, as real players do; cues with an attack
   slower than 0.3–0.9 s fade out of this and keep their swell. Low brass speaks at most 1.4 times slower
