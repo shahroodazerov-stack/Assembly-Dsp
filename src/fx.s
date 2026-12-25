@@ -243,7 +243,7 @@ fx_tex_t60_u8:  .byte 75, 85, 100, 100, 100, 95, 150, 80, 90, 180, 85, 100, 80, 
 fx_tex_oct_u8:  .byte 25, 30, 100, 100, 100, 20, 50, 35, 30, 30, 100, 100, 100, 100, 100, 100
 /* Texture 0..15 -> reverb send (%): how far back the player sits. Close piano, far organ.
  * Choir stays below 200: more hides its quick start behind the slower build of the reverb */
-fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 200, 190, 150, 170, 200, 120, 120, 100, 100, 160, 130
+fx_tex_dist_u8: .byte 130, 190, 130, 130, 100, 150, 190, 150, 170, 200, 120, 120, 100, 100, 160, 130
 fx_room_min:    .float 0.55       /* smallest room; 0.5 lets the short tails ring more */
 fx_room_ref:    .float 2.8        /* T60 (s) of the full-size hall the ER/FDN lengths describe */
 /* Feel 0..15 -> +7st fifth halo (*0.01) */
@@ -682,6 +682,11 @@ dsp_fx_update_live:
     and eax, 15
     lea rcx, [rip + fx_tex_dist_u8]
     movzx edx, BYTE PTR [rcx + rax]
+    /* A trumpet points at the listener, so more of it comes direct than of a horn, which points away */
+    cmp eax, 5 ; jne .Lfxu_seat
+    cmp BYTE PTR [r12 + PR_WAVE1], 3 ; jne .Lfxu_seat
+    mov edx, 110
+.Lfxu_seat:
     vcvtsi2ss xmm1, xmm1, edx
     vmovss xmm2, [rip + fc_send_in]
     vdivss xmm2, xmm2, xmm1
