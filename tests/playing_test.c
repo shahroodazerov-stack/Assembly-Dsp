@@ -1,14 +1,16 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..10 = the check that failed. */
+ * Exit 0 = pass, 1..11 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
+extern void dsp_set_swell(int);
 extern unsigned char dsp_voices[];
 enum { N = 24000, V_SIZE = 512, V_GATE = 2, V_NOTE = 3 };
 static s16 a[2 * N], b[2 * N], gap[2 * 480];
 static const signed char zero[8];
 extern unsigned char *preset_get(int);
 extern int dsp_init(const void *);
+extern void drum_init(void), drum_hit(int note, int vel), drum_live(s16 *out, int frames);
 
 static int peak(const s16 *p, int n) {
     int m = 0;
@@ -79,8 +81,32 @@ static long touch(int tex, int note, int vel, int after) {
     dsp_note_off(note); dsp_render_block(b, 9600); dsp_render_block(b, 9600);
     return energy(b, 9600);
 }
+/* Percent by which leaning into a held note at full raises its energy. */
+static long swell(int tex) {
+    long e[2];
+    for (int w = 0; w < 2; w++) {
+        dsp_init(preset_get(tex)); dsp_note_on(0, 60, 70); dsp_render_block(a, N);
+        dsp_set_swell(127 * w); dsp_render_block(a, N); dsp_render_block(a, N); dsp_set_swell(0);
+        e[w] = energy(a, N);
+    }
+    return e[1] * 100 / (e[0] + 1);
+}
+/* Energy 0.5..0.9 s after a live rimshot over a silent cue: only the cue's room is left by then. */
+static long kit_room(int tex, int dry) {
+    unsigned char p[40], *q = preset_get(tex);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    if (dry) p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p); drum_init(); drum_hit(37, 110);
+    for (int n = 0; n < 42240; n += 384) drum_live(n < 23040 ? gap : a + 2 * (n - 23040), 384);
+    return energy(a, 19200);
+}
 static int run(void) {
+    static const unsigned char held_tex[] = {1, 5, 6, 8};
+    for (int i = 0; i < 4; i++) if (swell(held_tex[i]) < 200) return 11;                       /* strings, brass, choir, flute swell */
+    if (swell(0) > 105) return 11;                                                           /* a struck string cannot */
+    if (kit_room(0, 0) < 20 * kit_room(0, 1) || kit_room(9, 0) < 2 * kit_room(0, 0)) return 12; /* live drums ring in the cue's room, longest with the organ */
     if (touch(0, 60, 110, 0) < 100 * touch(0, 60, 30, 0) || touch(9, 60, 110, 0) > 4 * touch(9, 60, 30, 0)) return 10; /* touch: wide on piano, slight on organ */
+    if (touch(5, 36, 110, 0) > 400 * touch(5, 36, 30, 0)) return 10;                    /* soft low brass stays audible */
     if (touch(0, 96, 100, 1) < 50 * touch(0, 84, 100, 1) || touch(8, 72, 100, 1) * 1000 > touch(8, 72, 100, 0)) return 10; /* top piano keys have no damper; a flute stops with the breath */
     for (int tex = 5; tex < 7; tex++)                          /* brass and choir speak at once; slow cues still swell */
         if (early(tex, 50) < (tex == 5 ? 32 : 15) || early(tex, 110) > 5) return 9;

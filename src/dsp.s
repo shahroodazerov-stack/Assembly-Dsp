@@ -738,6 +738,18 @@ p1_e4_dir_k: .long 0xC0D00000  /* piano prompt sound: 2^(-6.5 t) = 0.22 s at C4 
 p1_e4_dir_r: .long 0x3A44A5B7  /* its loss per 8 samples */
 p1_e4_loss1: .long 0x3B1D4952  /* string loss per 8 samples: 0.30/s per kHz ... */
 p1_e4_loss2: .long 0x3CBC6A7F  /* ... + 0.06/s per kHz^2 (f in cycles/sample) */
+/* Organ registration: soft level, then what a big registration adds. Ranks 16', 8', 4', 2-2/3', 2', then the 8' pipe's H2, H3, H4, 4' H2, H5+ */
+p2_org_rk_s:       .float 0.75, 1, 0.05, 0.05, 0.04, 0, 0, 0
+p2_org_rk_f:       .float 0.15, 0, 0.15, 0.13, 0.16, 0, 0, 0
+p2_org_rk_c:       .float 0, 0, 0.3, 0.3, 0.3, 0, 0, 0
+p2_org_h_s:        .float 0.1, 0.55, 0.1, 0.5, 0.12
+p2_org_h_f:        .float 0.4, 0.05, 0.4, 0.5, 0.48
+p2_org_out:        .float 2.04, 1.5      /* output gain, extra for a big registration */
+/* Organ mixture: stop threshold, slope, gain per pipe, pipe harmonics H2 and H3 */
+p2_mxt_k:          .float 0.47, 2.5, 0.1, 0.40, 0.18
+p2_mxt_det:        .float 0.0005, -0.0008, 0.0009, -0.0006, 0.13, 0.57, 0.31, 0.83   /* detune (1 = 1731 cents), then start phase */
+p2_mxt_pan:        .float 1.3, 0.7, 1.3, 0.7, 1.3     /* pipes alternate left and right: [i] left, [i+1] right */
+p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,3,4,6, 2,2,3,4    /* C2.., C3.., C4.., C5.., C6.. as harmonics of 8' */
 p2_org_hi:         .float 0.07, 0.008, 0.03, 0.66     /* H5 gain base, +per wave2, H(n+1)/H(n) per wave2, base */
 p1_e4x_t0:   .float 0.0658, 2.40  /* strike point / 2, taper * PAMP scale */
 p1_e4x_t7:   .float 0.1070, 1.18  /* pluck point / 2, taper * PAMP scale */
@@ -782,6 +794,7 @@ p1_br_a_drv: .long 0X3D23D70A
 p1_br_a_max: .long 0X3F628F5C
 p1_br_aa_slope: .long 0XC1C80000
 p1_br_b0_k: .long 0X3E75C28F
+p1_br_lowk: .float 0.0354       /* 0.85 at C2, 0 at C4 */
 p1_br_det_cap: .long 0X3B9374BC
 p1_br_ln2: .long 0X3F317218
 p1_br_det_ras: .long 0X3F81EB85
@@ -970,6 +983,13 @@ fe_org_lvl:     .float 0.7735   /* level curve at vel 108 */
 .equ PNO_UNDAMPED, 90           /* F#6: from here up a real piano has no dampers */
 fe_undamped_r8: .float 0.9998333 /* 1 s: lets the strings' own decay lead, then frees the voice */
 
+/* Swell from the mod wheel or key pressure */
+.equ SWELL_TEX, 0x162           /* strings, brass, choir, flute */
+fc_swell_in:    .float 0.007874016
+fc_swell_sl:    .float 0.0277778
+fc_swell_g:     .float 0.8      /* +5 dB at full */
+fc_swell_oct:   .float 1.0
+
 /* Release fenv decay speedup: 0=1.0x, 1=1.5x, 2=2.0x, 3=2.5x */
 fe_tex_rfenv_m: .byte 3, 1, 0, 0, 1, 2, 1, 1, 1, 1, 1, 0, 2, 1, 0, 1
 
@@ -1071,9 +1091,9 @@ choir_vowels_5f:
     /* v4 /i/ */
     .long 0x3CA387C6,0x3E555555,0x3E111111, 0x3E18CE9C,0x3DBA2E8C,0xBD98AB4A, 0x3E466190,0x3D9D89D9,0x3D435903
     .long 0x3E668D0F,0x3D97B426,0xBD17B426, 0x3E8D69DF,0x3DAAAAAB,0x3CBF258C
-    /* v5 closed-lip hum: 300 Hz, little above it; fitted to recorded F3 and C#4 hums */
-    .long 0x3CAB92A6,0x3EE66666,0x3EA5E354, 0x3D3DCD6E,0x3E90624E,0x3CDD2F1B, 0x3DC09E09,0x3E23D70A,0x00000000
-    .long 0x3E27AF87,0x3E25E354,0xBB660807, 0x3E6310E1,0x3DF1A9FC,0x39BCBE62
+    /* v5 closed-lip hum: 320 Hz and a faint nasal murmur near 1.4 kHz; fitted to recorded hums at C3, G3 and C4 */
+    .long 0x3CAB92A6,0x3E99999A,0x3E8A3D71, 0x3D2E40F1,0x3E8F5C29,0x3B83126F, 0x3DC25C20,0x3EB33333,0x3D851EB8
+    .long 0x3E20D97C,0x3DF5C28F,0xBCA3D70A, 0x3E6A927F,0x3DF5C28F,0x3B449BA6
 
 /* --- 4-Byte Aligned Tables & Deduplicated Scalars --- */
 .balign 4
@@ -1450,6 +1470,10 @@ dsp_rng:        .zero 4
 dsp_bend_tgt:   .zero 4      /* pitch ratio - 1, so zeroed memory means no bend */
 dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
+    .globl dsp_swell_tgt
+dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
+dsp_swell_cur:  .zero 4
+dsp_swell_step: .zero 4
 dsp_trem_ph:    .zero 4
 .balign 8
 dsp_leg_old:    .zero 8      /* legato pair: the voice being left (0 = none) */
@@ -1942,8 +1966,13 @@ dsp_fe_note_on:
     vmulss xmm1, xmm1, xmm0
     /* Touch range: a real piano spans more than this curve, an organ pipe hardly answers touch at all. Level at vel 108 stays. */
     mov eax, [rbx + PO_TEXTURE]
-    test eax, eax ; jnz .Lno_tr_o
     vdivss xmm2, xmm0, [rdi - 36] ; vsqrtss xmm2, xmm2, xmm2 ; vminss xmm2, xmm2, [rdi - 128]
+    cmp eax, 5 ; jne .Lno_tr_st
+    vmaxss xmm2, xmm2, [rdi - 116] ; vdivss xmm1, xmm1, xmm2    /* brass: its tone already thins out when soft */
+.Lno_tr_st:
+    cmp eax, 1 ; ja .Lno_tr_o ; jb .Lno_tr_p
+    vsqrtss xmm2, xmm2, xmm2                /* strings: half the piano's extra range */
+.Lno_tr_p:
     vmulss xmm1, xmm1, xmm2
 .Lno_tr_o:
     cmp eax, 9 ; jne .Lno_tr_dn
@@ -2821,6 +2850,9 @@ dsp_fe_block_env:
     vmulss xmm3, xmm3, xmm2                 /* * plk_blend */
     vmulss xmm3, xmm3, [rsp + 16]           /* * drfa_cur */
     vmulss xmm3, xmm3, [r14 + FEB_VSCALE]   /* * voice_scale */
+    lea eax, [r13 + 1] ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_swell_cur]
+    vfmadd231ss xmm1, xmm0, [rip + dsp_swell_step] ; vmovss [rsp + 72], xmm1                /* swell */
+    vmulss xmm1, xmm1, [rip + fc_swell_g] ; vfmadd231ss xmm3, xmm3, xmm1
     vmovss xmm4, [rsp + 32]                 /* amp_prev */
     vsubss xmm5, xmm3, xmm4
     vmulss xmm5, xmm5, [rdi - 68]
@@ -2923,6 +2955,7 @@ dsp_fe_block_env:
     vfmadd231ss xmm0, xmm1, [r14 + FEB_LFO_ARR + r13*4]
 .Lbe_cut_na:
     vaddss xmm0, xmm0, [r15 + V_VEL_OCT]
+    vmovss xmm1, [rsp + 72] ; vfmadd231ss xmm0, xmm1, [rip + fc_swell_oct]
     vaddss xmm0, xmm0, [rsp + 24]
     cmp BYTE PTR [r15 + V_STAGE], 4
     jb .Lbe_cut_nrd
@@ -4741,7 +4774,7 @@ dsp_phys1_osc_subblock:
     vmaxss  xmm13, xmm13, [rip + p1_str_ros_hifl] ; vminss xmm13, xmm13, xmm10
 
     /* Dynamic bow pressure dyn = clamp(0.68*vel + 0.32*env1, 0, 1) -> xmm14 */
-    vmovss  xmm14, [r15 + V_VEL] ; vmulss xmm14, xmm14, [rip + p1_str_dyn_v]
+    vmovss  xmm14, [r15 + V_VEL] ; vmovss xmm1, [rip + dsp_swell_cur] ; vfmadd231ss xmm14, xmm1, [rbp - 108] ; vmulss xmm14, xmm14, [rip + p1_str_dyn_v]
     vmovss  xmm1, [rdx + P1C_ENV1] ; vfmadd231ss xmm14, xmm1, [rbp + 28]
     vmaxss  xmm14, xmm14, xmm9 ; vminss xmm14, xmm14, xmm10
 
@@ -5035,7 +5068,13 @@ dsp_phys1_osc_subblock:
     mov     eax, r12d ; shr eax, 3 ; vcvtsi2ss xmm10, xmm10, eax /* n8_f */
 
     /* Dynamic shock steepening a_tgt + 6 kHz ramp */
-    vmovss  xmm0, [r15 + V_VEL] ; vmulss xmm0, xmm0, [rip + p1_br_vel_sp] ; vaddss xmm0, xmm0, [rbp - 56]
+    movzx   eax, BYTE PTR [r15 + V_NOTE] ; mov ecx, 60 ; sub ecx, eax ; vcvtsi2ss xmm2, xmm2, ecx
+    vmulss  xmm2, xmm2, [rip + p1_br_lowk] ; vmaxss xmm2, xmm2, [rbp - 124] ; vminss xmm2, xmm2, [rbp - 36]
+    vmovss  xmm0, [r15 + V_VEL] ; 
+    vmovss  xmm1, [rip + dsp_swell_cur] ; vfmadd231ss xmm0, xmm1, [rbp - 108]    /* swell: up to +0.35 velocity of brassiness */
+    vmovss  xmm1, [rbp - 36] ; vsubss xmm1, xmm1, xmm0 ; vmaxss xmm1, xmm1, [rbp - 124]
+    vfmadd231ss xmm0, xmm1, xmm2                /* a long low horn is bright even when blown softly */
+    vmulss  xmm0, xmm0, [rip + p1_br_vel_sp] ; vaddss xmm0, xmm0, [rbp - 56]
     vmulss  xmm0, xmm0, [rdx + P1C_ENV1]
     vmovss  xmm1, [rbp + 84] ; vfnmadd231ss xmm1, xmm0, [rbp - 108] ; vmulss xmm0, xmm0, xmm1
     vmovss  xmm1, [rbx + PO_DRV_G] ; vminss xmm1, xmm1, [rbp + 96]
@@ -5226,7 +5265,8 @@ dsp_phys1_osc_subblock:
 
     /* Vocal effort eff = clamp(0.5*(env0+env1)*vel, 0, 1) -> ctx->ch_eff */
     vmovss  xmm0, [rdx + P1C_ENV0] ; vaddss xmm0, xmm0, [rdx + P1C_ENV1]
-    vmulss  xmm0, xmm0, [rbp - 120] ; vmulss xmm0, xmm0, [r15 + V_VEL]
+    vmovss  xmm2, [rip + dsp_swell_cur] ; vmulss xmm2, xmm2, [rbp - 108] ; vaddss xmm2, xmm2, [r15 + V_VEL]
+    vmulss  xmm0, xmm0, [rbp - 120] ; vmulss xmm0, xmm0, xmm2
     vxorps  xmm1, xmm1, xmm1 ; vmaxss xmm0, xmm0, xmm1 ; vminss xmm0, xmm0, [rbp - 128]
     vmovss  [r14 + CHS_EFF], xmm0 ; vmovss [rdx + P1C_CH_EFF], xmm0
 
@@ -6592,7 +6632,8 @@ dsp_phys2_osc_subblock:
     vmaxss xmm1, xmm1, [rbp + 28] ; vminss xmm13, xmm1, [rbp - 128] /* reg_warm */
 
     /* Chebyshev b2, b3, b4, norm_jet (with vel>64 breath-pressure overblow bloom!) */
-    vmovss xmm7, [r15 + V_VEL] ; vsubss xmm7, xmm7, [rbp - 120] ; vmaxss xmm7, xmm7, [rbp - 124] /* v_ov */
+    vmovss xmm7, [rip + dsp_swell_cur] ; vmulss xmm7, xmm7, [rbp - 108] ; vaddss xmm7, xmm7, [r15 + V_VEL]
+    vsubss xmm7, xmm7, [rbp - 120] ; vmaxss xmm7, xmm7, [rbp - 124] /* v_ov */
     vmovss xmm0, [rbp - 128]
     cmp DWORD PTR [rbx + PO_WAVE1], 6 ; jne .Lfl_wa ; vmovss xmm0, [rbp + 12]
 .Lfl_wa:
@@ -6852,12 +6893,23 @@ dsp_phys2_osc_subblock:
     vmovss xmm3, [rbx + PO_NOISE_G] ; vfmadd231ss xmm2, xmm3, [rbp - 60]
     vmulss xmm2, xmm2, xmm1 ; vmulss xmm2, xmm2, [rip + p2_fc_3125] ; vmovss [rsp + 192], xmm2 /* puff_g*kp */
 
+    /* Registration: a soft cue is one stopped 8' flute, a big one (osc2 mix above ~120) the principal chorus.
+       The upper ranks sit well below the 8' as in recorded organs, but flare up while the pipes speak. */
+    vmovss xmm0, [rbx + PO_ORG_MIX] ; vsubss xmm0, xmm0, [rip + p2_mxt_k] ; vmulss xmm0, xmm0, [rip + p2_mxt_k + 4]
+    vminss xmm0, xmm0, [rbp - 128] ; vmaxss xmm0, xmm0, [rbp - 124] ; vmovss [rsp + 196], xmm0
+    vbroadcastss ymm0, xmm0 ; vbroadcastss ymm1, xmm6
+    vmovups ymm2, [rip + p2_org_rk_s] ; vfmadd231ps ymm2, ymm0, [rip + p2_org_rk_f] ; vfmadd231ps ymm2, ymm1, [rip + p2_org_rk_c]
+    vmulps ymm3, ymm2, [rsp + 96] ; vmovaps [rsp + 96], ymm3 ; vmulps ymm3, ymm2, [rsp + 128] ; vmovaps [rsp + 128], ymm3
+    vmovups xmm2, [rip + p2_org_h_s] ; vfmadd231ps xmm2, xmm0, [rip + p2_org_h_f]
+    vmulps xmm2, xmm2, [rsp + 164] ; vmovups [rsp + 164], xmm2
+
     /* 1) Core 8' Principal Chebyshev H1..H4 */
     vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rsp + 164] ; call .Lp2_cheb4 ; vmovaps ymm4, ymm0
     /* Pipe harmonics H5..H12: wave2 sets their roll-off, reeds double them */
     vcvtsi2ss xmm7, xmm7, DWORD PTR [rbx + PO_WAVE2]
     vmovss xmm8, [rip + p2_org_hi] ; vfmadd231ss xmm8, xmm7, [rip + p2_org_hi + 4]   /* H5 gain */
     vfmadd231ss xmm8, xmm8, xmm10
+    vmovss xmm1, [rsp + 196] ; vmovss xmm2, [rip + p2_org_h_s + 16] ; vfmadd231ss xmm2, xmm1, [rip + p2_org_h_f + 16] ; vmulss xmm8, xmm8, xmm2
     vmulss xmm7, xmm7, [rip + p2_org_hi + 8] ; vaddss xmm7, xmm7, [rip + p2_org_hi + 12]
     call .Lp2_cheb_hi
     vbroadcastss ymm1, [rsp + 160] ; vmulps ymm14, ymm4, ymm1
@@ -6881,7 +6933,40 @@ dsp_phys2_osc_subblock:
     vfmadd231ps ymm15, ymm0, ymm2
     inc r12d ; cmp r12d, 5 ; jb .Lorg_rk
 
-    vmovss xmm0, [rbx + PO_OSC1_G] ; vmulss xmm0, xmm0, [rip + p2_fc_136] ; vbroadcastss ymm1, xmm0
+    /* Mixture: four small principal pipes per key, drawn by the big registrations (osc2 mix above ~120).
+       The set breaks back an octave or a fifth lower every octave up, so its pitch stays near 0.4-4 kHz. */
+    vmovss xmm0, [rsp + 196] ; vucomiss xmm0, [rbp - 124] ; jbe .Lorg_nmx
+    cmp DWORD PTR [rbx + PO_CAT], 13 ; je .Lorg_nmx          /* a calliope has no mixture */
+    vmulss xmm0, xmm0, [rip + p2_mxt_k + 8] ; vmovss [rsp + 196], xmm0
+    movzx eax, BYTE PTR [r15 + V_NOTE] ; xor ecx, ecx ; sub eax, 36 ; cmovs eax, ecx
+    mov ecx, 12 ; xor edx, edx ; div ecx ; mov ecx, 4 ; cmp eax, ecx ; cmova eax, ecx
+    lea rcx, [rip + p2_mxt_rank] ; lea rsi, [rcx + rax*4]
+    mov eax, [r15 + V_AGE] ; add eax, r13d ; vcvtsi2ss xmm0, xmm0, eax ; vbroadcastss ymm0, xmm0
+    vaddps ymm0, ymm0, [rip + v_ramp07] ; vbroadcastss ymm1, [r15 + V_INC1] ; vmulps ymm0, ymm0, ymm1
+    vmovaps [rsp], ymm0                               /* cycles of the 8' note since key-down */
+    xor r12d, r12d
+.Lorg_mx:
+    movzx eax, BYTE PTR [rsi + r12] ; vcvtsi2ss xmm8, xmm8, eax
+    lea rcx, [rip + p2_mxt_det] ; vbroadcastss ymm1, [rcx + r12*4]
+    vmovaps ymm0, [rsp] ; vmulps ymm0, ymm0, ymm1 ; vaddps ymm0, ymm0, [r14 + VR_PH1_8]   /* detuned 8' phase */
+    vbroadcastss ymm1, xmm8 ; vmulps ymm0, ymm0, ymm1 ; vbroadcastss ymm1, [rcx + r12*4 + 16] ; vaddps ymm0, ymm0, ymm1
+    call dsp_sin8
+    vmulss xmm8, xmm8, xmm12                          /* this pipe's phase increment */
+    vmovaps xmm2, xmm8 ; call .Lp2_nyq45 ; vbroadcastss ymm4, xmm2 ; vmulps ymm4, ymm4, ymm0
+    vaddps ymm9, ymm0, ymm0 ; vmulps ymm5, ymm9, ymm0 ; vsubps ymm5, ymm5, [rip + v_one]    /* T2 */
+    vaddss xmm2, xmm8, xmm8 ; call .Lp2_nyq44 ; vmulss xmm3, xmm3, [rip + p2_mxt_k + 12] ; vbroadcastss ymm3, xmm3
+    vfmadd231ps ymm4, ymm5, ymm3
+    vfmsub213ps ymm5, ymm9, ymm0                      /* T3 */
+    vmulss xmm2, xmm8, [rbp - 32] ; call .Lp2_nyq44 ; vmulss xmm3, xmm3, [rip + p2_mxt_k + 16] ; vbroadcastss ymm3, xmm3
+    vfmadd231ps ymm4, ymm5, ymm3
+    lea rcx, [rip + p2_mxt_pan]
+    vmovss xmm1, [rsp + 196] ; vmulss xmm2, xmm1, [rcx + r12*4 + 4] ; vmulss xmm1, xmm1, [rcx + r12*4]
+    vbroadcastss ymm1, xmm1 ; vbroadcastss ymm2, xmm2
+    vfmadd231ps ymm14, ymm4, ymm1 ; vfmadd231ps ymm15, ymm4, ymm2
+    inc r12d ; cmp r12d, 4 ; jb .Lorg_mx
+.Lorg_nmx:
+
+    vmovss xmm0, [rbx + PO_OSC1_G] ; vmovss xmm1, [rsp + 196] ; vmulss xmm1, xmm1, [rip + p2_org_out + 4] ; vaddss xmm1, xmm1, [rip + p2_org_out] ; vmulss xmm0, xmm0, xmm1 ; vbroadcastss ymm1, xmm0
     vmulps ymm14, ymm14, ymm1 ; vmulps ymm15, ymm15, ymm1
 
     /* 3) Narrowband wind-sheet air puff TPT-SVF */
@@ -7834,6 +7919,11 @@ dsp_render_block:
     /* Pitch bend: ~12 ms slew, ramped linearly per 8-sample sub-block */
     vmovss xmm0, [rip + dsp_bend_tgt] ; vsubss xmm0, xmm0, [rip + dsp_bend_cur]
     vmulss xmm0, xmm0, [rip + fc_poly_a96] ; vmulss xmm0, xmm0, [rip + fc_inv12] ; vmovss [rip + dsp_bend_step], xmm0
+    /* Swell: same ramp, a third of the speed, as bow and breath take time */
+    vmovss xmm0, [rip + dsp_swell_tgt] ; vsubss xmm0, xmm0, [rip + dsp_swell_cur]
+    mov eax, [rip + p_base + 4] ; mov edx, SWELL_TEX ; bt edx, eax ; jc .Lrb_sw ; vxorps xmm0, xmm0, xmm0 ; mov DWORD PTR [rip + dsp_swell_cur], 0
+.Lrb_sw:
+    vmulss xmm0, xmm0, [rip + fc_poly_a96] ; vmulss xmm0, xmm0, [rip + fc_swell_sl] ; vmovss [rip + dsp_swell_step], xmm0
 
     lea rdi, [rip + mix_buf] ; xor eax, eax ; mov ecx, MIX_BUF_FRAMES * 2 ; rep stosd
     lea rbx, [rip + dsp_voices] ; xor eax, eax ; mov [rsp], eax ; mov DWORD PTR [rsp + 4], 16
@@ -7849,6 +7939,7 @@ dsp_render_block:
 .Lrb_vn: add rbx, V_SIZE ; dec DWORD PTR [rsp + 4] ; jnz .Lrb_vl
     mov eax, ebp ; shr eax, 3 ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_bend_cur]
     vfmadd231ss xmm1, xmm0, [rip + dsp_bend_step] ; vmovss [rip + dsp_bend_cur], xmm1
+    vmovss xmm1, [rip + dsp_swell_cur] ; vfmadd231ss xmm1, xmm0, [rip + dsp_swell_step] ; vmovss [rip + dsp_swell_cur], xmm1
     vcvtsi2ss xmm0, xmm0, ebp ; vmovss xmm1, [rip + dsp_trem_ph] ; vfmadd231ss xmm1, xmm0, [rip + p_base + PO_BIAS + PO_LFO_INC]
     vroundss xmm0, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm0 ; vmovss [rip + dsp_trem_ph], xmm1
     call .Lrb_flush
@@ -7939,6 +8030,11 @@ dsp_f16_unpack: vcvtph2ps ymm0, XMMWORD PTR [rsi] ; vmovaps [rdi], ymm0 ; add rs
 dsp_set_bend:
     sub edi, 8192 ; vcvtsi2ss xmm0, xmm0, edi ; vmulss xmm0, xmm0, [rip + fc_bend_oct] ; call dsp_exp2
     vsubss xmm0, xmm0, [rip + fc_1_f] ; vmovss [rip + dsp_bend_tgt], xmm0 ; vzeroupper ; ret
+
+/* dsp_set_swell(edi = 0..127): louder and brighter held strings, brass, choir and flute */
+.globl dsp_set_swell
+dsp_set_swell:
+    vcvtsi2ss xmm0, xmm0, edi ; vmulss xmm0, xmm0, [rip + fc_swell_in] ; vmovss [rip + dsp_swell_tgt], xmm0 ; ret
 
 .globl dsp_set_macros
 dsp_set_macros:

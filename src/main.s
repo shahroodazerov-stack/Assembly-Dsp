@@ -258,7 +258,8 @@ _start:
     cmp DWORD PTR [r12 + UI_PLAYING], 0 ; je .Ls_op
     mov edi, ebx ; mov esi, [r12 + UI_NOTE] ; mov edx, [r12 + UI_VOICING] ; lea rcx, [r12 + UI_MACROS]
     call dsp_trigger_voicing ; mov r13d, 48
-.Ls_pb: lea rdi, [rip + main_blk] ; mov esi, MAIN_BLK_FR ; call dsp_render_block ; dec r13d ; jnz .Ls_pb
+.Ls_pb: lea rdi, [rip + main_blk] ; mov esi, MAIN_BLK_FR ; call dsp_render_block
+    lea rdi, [rip + main_blk] ; mov esi, MAIN_BLK_FR ; call ui_meter ; dec r13d ; jnz .Ls_pb
 .Ls_op:
     mov r15, [rip + main_path] ; mov rdi, r15 ; call io_open_write ; test rax, rax ; js .Lerr ; mov r14d, eax
     mov edi, r14d ; lea rsi, [rip + .Lbmp_hdr] ; mov edx, 54 ; call io_write_all ; test rax, rax ; js .Ls_wf
@@ -387,7 +388,8 @@ main_export_cue_wav:
     mov [rsp], rbx ; lea rdi, [rip + main_exp_path] ; lea rsi, [rip + .Lfmt_exp] ; mov rdx, rsp ; call io_fmt
     push r12 ; push r12
     lea rdi, [rip + main_exp_path] ; mov esi, ebx ; mov edx, 288000 ; mov ecx, 201600 ; xor r8d, r8d ; mov r9d, 108
-    mov rbp, [rip + dsp_bend_tgt] ; and QWORD PTR [rip + dsp_bend_tgt], 0   /* the pitch wheel (target + current) stays out of exports */
-    call .Lrender_wav ; mov [rip + dsp_bend_tgt], rbp ; mov WORD PTR [rip + dsp_cur_preset], -1 ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret
+    mov rbp, [rip + dsp_bend_tgt] ; and QWORD PTR [rip + dsp_bend_tgt], 0   /* pitch wheel and swell (target + current) stay out of exports */
+    mov rax, [rip + dsp_swell_tgt] ; mov [rsp + 24], rax ; and QWORD PTR [rip + dsp_swell_tgt], 0
+    call .Lrender_wav ; mov [rip + dsp_bend_tgt], rbp ; mov rax, [rsp + 24] ; mov [rip + dsp_swell_tgt], rax ; mov WORD PTR [rip + dsp_cur_preset], -1 ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret
 
 .section .note.GNU-stack,"",@progbits

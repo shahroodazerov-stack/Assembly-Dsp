@@ -148,6 +148,12 @@ else
     fail "preset parity"; tail -n 3 "$OUT/parity.txt" | sed 's/^/      /'
 fi
 
+if python3 tests/ui_meter_test.py >"$OUT/ui_meter.txt" 2>&1; then
+    pass "level meter follows, holds and drops peaks"
+else
+    fail "level meter"; tail -n 3 "$OUT/ui_meter.txt" | sed 's/^/      /'
+fi
+
 # ---------------------------------------------------------------------------
 section "benchmark"
 if run_capture "--bench --preset 173 --seconds 2" "$OUT/bench.txt" 0 "$BIN" --bench --preset 173 --seconds 2; then
@@ -279,7 +285,7 @@ if gcc -O2 -nostdlib -static -ffreestanding -fno-stack-protector -Wl,-e,playing_
         -o "$OUT/playing_test" tests/playing_test.c build/*.o \
         >"$OUT/playing.log" 2>&1; then
     "$OUT/playing_test"; rc=$?
-    if [ "$rc" -eq 0 ]; then pass "live playing: repeats ring on, vary, never stack a key; tremolo, tremulant, legato, quick brass/choir starts, touch range and note endings work"; else fail "live playing check $rc (see tests/playing_test.c)"; fi
+    if [ "$rc" -eq 0 ]; then pass "live playing: repeats ring on, vary, never stack a key; tremolo, tremulant, legato, quick brass/choir starts, touch range, note endings, swells and live drums in the cue's room work"; else fail "live playing check $rc (see tests/playing_test.c)"; fi
 else
     fail "live playing test did not build"; sed -n '1,6p' "$OUT/playing.log" | sed 's/^/      /'
 fi
@@ -333,6 +339,14 @@ fi
 sed 's/^/      /' "$OUT/filter.txt"
 
 # ---------------------------------------------------------------------------
+section "CLAP plugin (tests/clap_test.py)"
+if python3 tests/clap_test.py >"$OUT/clap.txt" 2>&1; then
+    pass "plugin loads, plays, saves and runs in parallel"
+else
+    fail "CLAP plugin"
+fi
+sed 's/^/      /' "$OUT/clap.txt"
+
 section "MIDI file rendering (tests/midi_file_test.py)"
 if python3 tests/midi_file_test.py "$BIN" >"$OUT/midi_file.txt" 2>&1; then
     pass "MIDI songs render with correct timing, tracks and pedal"

@@ -19,6 +19,7 @@ src/audio.s        live audio pipe backend (aplay) with CLOEXEC exec handshake (
 src/ui.s           1280×800 studio console renderer + unified input dispatcher (Chunk 1, lazy)
 src/font.s         compact vector stroke typography (59 glyphs, 408 B) (Chunk 1, lazy)
 src/perform.s      live notes, sustain, raw MIDI input, WAV takes, sound slots (Chunk 1, lazy)
+src/clap.s         CLAP plugin: private engine image per instance, 64-tap resampler (build/celluloid86.clap only)
 src/drums.s        General MIDI drum kit: modal skins, plates and bars + noise + room (Chunk 1, lazy)
 src/x11.s          raw X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
@@ -152,7 +153,9 @@ denormal stalls.
       AM/pitch vibrato, constructive overblown H2 chiff, and 2-mode SSE TPT-SVF
       embouchure resonators.
     - *Cathedral Pipe Organ (`tex 9`)*: 8' Principal + 5 micro-detuned Werkprinzip
-      ranks with upper-rank mixture brilliance, speech chiff wind-puff, -4 c / 22 ms
+      ranks. Soft cues are one stopped 8' flute; big ones (osc2 mix above ~120) draw
+      the principal chorus and a 4-pipe mixture that breaks back every octave, with
+      levels set from recorded pipes. Speech chiff wind-puff, -4 c / 22 ms
       wind-chest scoop, and slow bellows breathing.
     - *Evolving Overtone Drone (`tex 14`)*: 6-partial C∞ crossfading
       choir partials + sweeping stereo formant filter (disjoint union layout,
@@ -201,10 +204,12 @@ denormal stalls.
   attack, a short slide (up to 1 semitone) and a 60 ms fade of the note being left.
   Chords and pedalled notes keep full attacks.
   **Touch range:** velocity 20 to 127 spans about 30 dB on piano and 3 dB on organ, 20 dB
-  or more elsewhere.
+  or more elsewhere. Low brass keeps its overtones when soft, so C2 spans about 15 dB.
   **Note endings:** `fe_tex_rel` scales each preset's release: flute, choir, organ and brass stop 1.7–2.5
   times sooner, harp rings 1.8 times longer. Piano keys from F♯6 up have no damper, as on a real
   piano, so they ring on after release.
+  **Swell:** `dsp_set_swell` (mod wheel or key pressure, whichever is stronger) leans into held
+  strings, brass, choir and flute: louder and with more bow, lip or breath effort, over about 40 ms.
   **Speaking time:** low organ pipes, horns and voices speak more slowly than high ones. Around C4, brass
   and choir reach level in about 150 ms dry, as real players do; cues with an attack
   slower than 0.3–0.9 s fade out of this and keep their swell. Low brass speaks at most 1.4 times slower
@@ -288,6 +293,9 @@ All UI code lives in **Chunk 1** (`0x600000`, `12,777 B` raw / `5,930 B` packed,
 - **Studio console (`src/ui.s`):** static box, label and hit tables. One hit table
   serves click, hover and wheel. Colours are a 3-byte palette (chrome + 16 feel
   accents); secondary text keeps at least 4.5:1 contrast.
+- **Level and scope:** `ui_meter` reads each block just before it goes to the player,
+  after the drum kit is mixed in. It keeps a falling peak per
+  channel and one peak held for 1.5 s.
 - **Hover hints:** `ui_hover` records the action and index under the pointer; `.Lhints`
   maps each action to a line shown at the top left.
 - **Cue list:** `ui_list` holds the visible cue ids: one feel, the whole library
