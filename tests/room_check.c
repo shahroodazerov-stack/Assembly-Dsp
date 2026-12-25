@@ -152,8 +152,8 @@ int main(void)
     spread = tone_spread(3, 84, 108);
     printf("%s  high bell tones vary by %.1f dB in the room\n", spread < 6 ? "PASS" : "FAIL", spread);
     bad += !(spread < 6);
-    static const int repeated[][2] = {{149, 72}, {805, 81}, {256, 84}}; /* two horns, a piano */
-    for (int i = 0; i < 3; i++) {
+    static const int repeated[][2] = {{149, 72}, {805, 81}, {256, 84}, {1477, 84}}; /* two horns, a piano, a high horn */
+    for (int i = 0; i < 4; i++) {
         spread = repeat_spread(repeated[i][0], repeated[i][1]);
         printf("%s  cue %d repeats note %d within %.1f dB\n", spread < 4 ? "PASS" : "FAIL", repeated[i][0], repeated[i][1], spread);
         bad += !(spread < 4);
