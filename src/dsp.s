@@ -1053,9 +1053,9 @@ choir_vowels_5f:
     /* v1 /o/ */
     .long 0x3CF3F484,0x3E44EC4F,0x3E3D0BD1, 0x3D61307A,0x3E088889,0xBDB9AF73, 0x3E2CE9CB,0x3DA3D70A,0x3D2A64C3
     .long 0x3E511ABA,0x3D97B426,0xBD11A2B4, 0x3E80ADFD,0x3DAAAAAB,0x3CBF258C
-    /* v2 /a/: 615 1180 2900 3050 3930 Hz, fitted to recorded C3 and C4 'ah' notes */
-    .long 0x3D24DEEC,0x3E6B851F,0x3E91EB85, 0x3D9E2B31,0x3DCCCCCD,0xBE23D70A, 0x3E425C20,0x3DA3D70A,0x3CF5C28F
-    .long 0x3E4C69B8,0x3D8F5C29,0xBD9FBE77, 0x3E83B210,0x3D99999A,0x3D6D9168
+    /* v2 /a/: 615 1143 2900 3000 3857 Hz, fitted to recorded C3 and C4 'ah' notes over 2 s */
+    .long 0x3D24DEEC,0x3EC28F5C,0x3E4CCCCD, 0x3D99358E,0x3DCCCCCD,0xBE428F5C, 0x3E425C20,0x3DCCCCCD,0x3B03126F
+    .long 0x3E490FDB,0x3D958106,0xBDA5E354, 0x3E813FD3,0x3D99999A,0x3DCCCCCD
     /* v3 /e/ */
     .long 0x3D0761B7,0x3E3DA12F,0x3E39D648, 0x3DF29D5F,0x3DCCCCCD,0xBD9FBE77, 0x3E2CE9CB,0x3DA3D70A,0x3D4B295E
     .long 0x3E57CE75,0x3D97B426,0xBD23D70A, 0x3E8761B7,0x3DAAAAAB,0x3CDA740E
@@ -1104,7 +1104,7 @@ p1_str_ph_slot:  .long V_PH1, V_PH2, V_PH3, V_PH4, V_ARP_PH
 
 /* Choir category -> (va | vb<<4), 0=u 1=o 2=a 3=e 4=i: each note glides from va to vb.
    Matches the cue texts: hummed cues stay closed, 'ah' cues sing 'ah'. */
-p1_cat_vowel_ab: .byte 0x21,0x10,0x55,0x55,0x31,0x23,0x32,0x30,0x21,0x40,0x55,0x22,0x43,0x34,0x22,0x21
+p1_cat_vowel_ab: .byte 0x21,0x00,0x55,0x55,0x31,0x23,0x32,0x00,0x21,0x40,0x55,0x22,0x43,0x34,0x22,0x21
 
 
 /* --- phys2 tables --- */
@@ -5447,9 +5447,9 @@ dsp_phys1_pre_filter:
     lea     rcx, [rip + p1_cat_vowel_ab]
     movzx   eax, BYTE PTR [rcx + rax]
     mov     edx, eax ; and eax, 15 ; shr edx, 4
-    /* From A#5 up sopranos open 'oo' and 'oh' to 'ah': the pitch is past those vowels' formants,
-     * whose outputs otherwise cancel and leave near-silent notes around D6. */
-    cmp     BYTE PTR [r15 + V_NOTE], 82 ; jb .Lpf_vow
+    /* From G#5 up sopranos open 'oo' and 'oh' to 'ah': the pitch is past those vowels' formants,
+     * whose outputs otherwise cancel and leave near-silent notes from A5 to D6. */
+    cmp     BYTE PTR [r15 + V_NOTE], 80 ; jb .Lpf_vow
     mov     ecx, 2 ; cmp eax, ecx ; cmovb eax, ecx ; cmp edx, ecx ; cmovb edx, ecx
     cmp     eax, 5 ; cmove eax, ecx ; cmp edx, 5 ; cmove edx, ecx    /* a hum opens too */
 .Lpf_vow:
