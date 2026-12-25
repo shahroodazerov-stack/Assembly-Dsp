@@ -718,7 +718,7 @@ p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
 p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
-p1_str_lps:  .float 0.25        /* ... opened this much for the softest bowing */
+p1_str_lps:  .float 0.63, -.046, -.32, .25   /* ... opened this much for the softest bowing around C3 and C4, less per semitone away from E3 (closed from C5 up), least and most */
 p1_str_lpc:  .float 0.015       /* darker around a cello's lowest string */
 p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#6 */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
@@ -5857,7 +5857,9 @@ dsp_phys1_post_body:
     vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8
     cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpb_pz
     vcvtsi2ss xmm7, xmm7, r9d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lpc]
-    vsubss xmm7, xmm8, [rdi + V_BIAS + V_VEL] ; vfmadd132ss xmm7, xmm8, [rip + p1_str_lps] ; vmulss xmm6, xmm6, xmm7 ; vminss xmm6, xmm6, xmm8      /* soft notes keep their treble */
+    movzx r11d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; sub r11d, 52 ; mov r9d, r11d ; neg r9d ; cmovs r9d, r11d ; vcvtsi2ss xmm12, xmm12, r9d
+    vmulss xmm12, xmm12, [rip + p1_str_lps + 4] ; vaddss xmm12, xmm12, [rip + p1_str_lps] ; vmaxss xmm12, xmm12, [rip + p1_str_lps + 8] ; vminss xmm12, xmm12, [rip + p1_str_lps + 12]
+    vsubss xmm7, xmm8, [rdi + V_BIAS + V_VEL] ; vfmadd132ss xmm7, xmm8, xmm12 ; vmulss xmm6, xmm6, xmm7 ; vminss xmm6, xmm6, xmm8      /* soft notes keep their treble */
     vbroadcastss xmm8, xmm6 ; jmp .Lpb_nlp
 .Lpb_pz:                                       /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
     vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm]
