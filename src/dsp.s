@@ -782,6 +782,7 @@ p1_br_a_drv: .long 0X3D23D70A
 p1_br_a_max: .long 0X3F628F5C
 p1_br_aa_slope: .long 0XC1C80000
 p1_br_b0_k: .long 0X3E75C28F
+p1_br_lowk: .float 0.0354       /* 0.85 at C2, 0 at C4 */
 p1_br_det_cap: .long 0X3B9374BC
 p1_br_ln2: .long 0X3F317218
 p1_br_det_ras: .long 0X3F81EB85
@@ -1942,8 +1943,13 @@ dsp_fe_note_on:
     vmulss xmm1, xmm1, xmm0
     /* Touch range: a real piano spans more than this curve, an organ pipe hardly answers touch at all. Level at vel 108 stays. */
     mov eax, [rbx + PO_TEXTURE]
-    test eax, eax ; jnz .Lno_tr_o
     vdivss xmm2, xmm0, [rdi - 36] ; vsqrtss xmm2, xmm2, xmm2 ; vminss xmm2, xmm2, [rdi - 128]
+    cmp eax, 5 ; jne .Lno_tr_st
+    vmaxss xmm2, xmm2, [rdi - 116] ; vdivss xmm1, xmm1, xmm2    /* brass: its tone already thins out when soft */
+.Lno_tr_st:
+    cmp eax, 1 ; ja .Lno_tr_o ; jb .Lno_tr_p
+    vsqrtss xmm2, xmm2, xmm2                /* strings: half the piano's extra range */
+.Lno_tr_p:
     vmulss xmm1, xmm1, xmm2
 .Lno_tr_o:
     cmp eax, 9 ; jne .Lno_tr_dn
@@ -5035,7 +5041,11 @@ dsp_phys1_osc_subblock:
     mov     eax, r12d ; shr eax, 3 ; vcvtsi2ss xmm10, xmm10, eax /* n8_f */
 
     /* Dynamic shock steepening a_tgt + 6 kHz ramp */
-    vmovss  xmm0, [r15 + V_VEL] ; vmulss xmm0, xmm0, [rip + p1_br_vel_sp] ; vaddss xmm0, xmm0, [rbp - 56]
+    movzx   eax, BYTE PTR [r15 + V_NOTE] ; mov ecx, 60 ; sub ecx, eax ; vcvtsi2ss xmm2, xmm2, ecx
+    vmulss  xmm2, xmm2, [rip + p1_br_lowk] ; vmaxss xmm2, xmm2, [rbp - 124] ; vminss xmm2, xmm2, [rbp - 36]
+    vmovss  xmm0, [r15 + V_VEL] ; vmovss xmm1, [rbp - 36] ; vsubss xmm1, xmm1, xmm0 ; vmaxss xmm1, xmm1, [rbp - 124]
+    vfmadd231ss xmm0, xmm1, xmm2                /* a long low horn is bright even when blown softly */
+    vmulss  xmm0, xmm0, [rip + p1_br_vel_sp] ; vaddss xmm0, xmm0, [rbp - 56]
     vmulss  xmm0, xmm0, [rdx + P1C_ENV1]
     vmovss  xmm1, [rbp + 84] ; vfnmadd231ss xmm1, xmm0, [rbp - 108] ; vmulss xmm0, xmm0, xmm1
     vmovss  xmm1, [rbx + PO_DRV_G] ; vminss xmm1, xmm1, [rbp + 96]

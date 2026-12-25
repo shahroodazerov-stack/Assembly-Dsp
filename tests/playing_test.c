@@ -81,6 +81,7 @@ static long touch(int tex, int note, int vel, int after) {
 }
 static int run(void) {
     if (touch(0, 60, 110, 0) < 100 * touch(0, 60, 30, 0) || touch(9, 60, 110, 0) > 4 * touch(9, 60, 30, 0)) return 10; /* touch: wide on piano, slight on organ */
+    if (touch(5, 36, 110, 0) > 400 * touch(5, 36, 30, 0)) return 10;                    /* soft low brass stays audible */
     if (touch(0, 96, 100, 1) < 50 * touch(0, 84, 100, 1) || touch(8, 72, 100, 1) * 1000 > touch(8, 72, 100, 0)) return 10; /* top piano keys have no damper; a flute stops with the breath */
     for (int tex = 5; tex < 7; tex++)                          /* brass and choir speak at once; slow cues still swell */
         if (early(tex, 50) < (tex == 5 ? 32 : 15) || early(tex, 110) > 5) return 9;
