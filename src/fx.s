@@ -257,8 +257,8 @@ sh_cat_5th_u8:  .byte 18, 0, 6, 10, 12, 18, 16, 0, 14, 4, 10, 0, 22, 12, 24, 20
  *   +96  er_dr[24] (96 B): prime delays R (6.60..74.40 ms, alternating binaural ITDs)
  *   +192 er_gs[24] (96 B): signed ipsilateral gains (energy-calibrated * 0.675)
  *   +288 er_gc[24] (96 B): signed contralateral gains
- * The signs are searched so that dry + echoes stay even from 100 Hz to 1.6 kHz in every room size
- * (deepest dip for a strong send about 4 dB, was 12): pure organ tones expose any comb.
+ * The signs are searched so that dry + echoes stay even from 100 Hz to 6 kHz in every room size
+ * and in mono: pure organ tones and high bells expose any comb.
  */
 er_tbl:
 er_dl:
@@ -270,13 +270,13 @@ er_dr:
     .long 997, 971, 1193, 1291, 1399, 1487, 1667, 1811
     .long 2011, 2063, 2399, 2551, 2689, 3083, 3229, 3571
 er_gs:
-    .long 0x3DD2CD5B, 0x3DBAD14A, 0x3DBE976C, 0x3DAB9FFD, 0x3DB5DE59, 0x3DBFC0B1, 0x3DB384BA, 0xBD9667B6
-    .long 0xBDB78705, 0x3DC23316, 0xBDB2265F, 0xBDA070FC, 0xBDA9185D, 0xBCE0F1B2, 0xBCCD972D, 0xBD8BED31
-    .long 0x3DB24639, 0x3DC7A1E4, 0xBDAC70CA, 0x3CB00FFE, 0x3CF8AA86, 0x3D88AA00, 0x3D95F677, 0xBD04CB19
+    .float -0.102930747, 0.0912194997, 0.0930622518, 0.0838012472, 0.0888030007, -0.0936292484, 0.0876554996, -0.0734400004
+    .float 0.0896129981, -0.0948240012, -0.0869872496, -0.0783405006, -0.0825660005, -0.0274589993, -0.0250965003, 0.0683235005
+    .float 0.0870480016, 0.0974767506, 0.0841995031, -0.0214920007, 0.0303547494, 0.0667304993, -0.0732240006, 0.0324202515
 er_gc:
-    .long 0x3DC303E2, 0x3D1BDA0E, 0x3D448CB5, 0x3D959A74, 0x3D415EC0, 0x3D0E1544, 0xBD822728, 0x3D37BFA5
-    .long 0xBD03061C, 0x3CCF3FD9, 0xBD8E38A8, 0xBD00CFE1, 0xBCD480A6, 0xBD90E3AC, 0x3D8B31A1, 0x3D413448
-    .long 0x3D33A10A, 0x3D3EC56D, 0x3D612A52, 0x3DA8BC5A, 0x3D942353, 0xBCE65CF6, 0xBD010F95, 0x3D78405B
+    .float 0.0952222496, -0.03804975, -0.0479857512, -0.0730485022, 0.0472095013, 0.0346882492, -0.0635512471, 0.0448605008
+    .float 0.0319882482, -0.0252989996, 0.0694440007, -0.0314482488, -0.0259402506, -0.0707467496, 0.0679657534, 0.0471689999
+    .float 0.0438547507, -0.0465749986, -0.0549720004, -0.0823905021, -0.0723330006, -0.0281204991, 0.0315090008, 0.0606082492
 
 /* 3-Zone Distance-Progressive Air/Wall LP (9.5 / 5.2 / 2.6 kHz exact -3 dB) */
 v_er_zlp_a:      .long 0x3F2B6B9A, 0x3F2B6B9A, 0x3EF6420C, 0x3EF6420C, 0x3E9283F4, 0x3E9283F4, 0x00000000, 0x00000000
@@ -354,7 +354,7 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
-rev_fdn_mod_a:   .float 30           /* samples (+-0.6 ms): keeps single tail modes from ringing on held tones */
+rev_fdn_mod_a:   .float 20           /* samples (+-0.4 ms): keeps single tail modes from ringing on held tones */
 v_in_hp85:       .long 0x3C354927  /* 0.01106480371 (85 Hz 1-pole input HPF) */
 v_rev_gmc:       .long 0x3CAD385C  /* 0.02114503757 (330 Hz TPT Mid LF shelf) */
 v_rev_mcomp:     .long 0x3ED413CD  /* sqrt(2) - 1 = 0.41421356 */
