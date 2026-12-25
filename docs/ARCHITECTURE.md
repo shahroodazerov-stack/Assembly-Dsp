@@ -205,6 +205,8 @@ denormal stalls.
   **Note endings:** `fe_tex_rel` scales each preset's release: flute, choir, organ and brass stop 1.7–2.5
   times sooner, harp rings 1.8 times longer. Piano keys from F♯6 up have no damper, as on a real
   piano, so they ring on after release.
+  **Swell:** `dsp_set_swell` (mod wheel or key pressure, whichever is stronger) leans into held
+  strings, brass, choir and flute: louder and with more bow, lip or breath effort, over about 40 ms.
   **Speaking time:** low organ pipes, horns and voices speak more slowly than high ones. Around C4, brass
   and choir reach level in about 150 ms dry, as real players do; cues with an attack
   slower than 0.3–0.9 s fade out of this and keep their swell. Low brass speaks at most 1.4 times slower
