@@ -85,6 +85,7 @@ Rain, wind and surf cues drop their second oscillator and sub so mostly noise is
 left, and the arp tempo follows the phrase, from slow mourning to racing fury.
 Sub Pulse and Warm Bass draw on sine, triangle, square and saw oscillators, as analog
 monosynths do, and speak at once. Harp harmonics are nearly pure tones.
+Scenes swing twice as far on these three textures, which have few audible controls.
 
 The feel shifts each archetype across cutoff, resonance, drive, envelope,
 detune, chorus, LFO, filter-env, and FX space: AWE/HOPE/MIRTH/TRIUMPH lift air

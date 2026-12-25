@@ -922,7 +922,7 @@ _EXACT_ARCH_BYTE_OVERRIDES = [
          chorus=48, fenv=64,  fenv_dec=236, glide=44, vel=136),
     # 7 Plucked Harp — golden pluck, undamped ring to silence
     dict(cutoff=208, reso=26, drive=16, attack=4,  release=130, reverb=184, delay=0,  shimmer=20,
-         detune=28,  mix=108, sub=24, noise=16, decay=238, sustain=0,  lfo_rate=108, lfo_depth=0,
+         detune=28,  mix=108, sub=24, noise=16, decay=214, sustain=0,  lfo_rate=108, lfo_depth=0,
          chorus=0, fenv=168, fenv_dec=152, glide=0,  vel=200),
     # 8 Breathy Flute — solo player: 70 ms onset, ~5.4 Hz vibrato, no ensemble chorus
     dict(cutoff=198, reso=38, drive=10, attack=24, release=44,  reverb=174, delay=0,  shimmer=16,
@@ -1534,6 +1534,8 @@ MOD_ALIAS = {"fenv": "fenv_b", "fenv_dec": "fenvs_b", "vel": "vel_b"}
 
 # Smooth coherent scene-character variation (16-step triangle ±9, pure integer)
 TRI16 = [0, 3, 6, 8, 9, 8, 6, 3, 0, -3, -6, -8, -9, -8, -6, -3]
+# Sub, harp and bass have few audible controls, so their scenes swing twice as far.
+WIDE_SCENE_TEX = 1 << 4 | 1 << 7 | 1 << 13
 SCN_AX = [0, 2, 2, 4, 4, 4, 4, 0, 9, 0, 12, 2, 4, 12, 9, 9, 9, 0, 4, 9, 2]
 SCN_MULT = [14, 10, 12, 10, 14, 16, 14, 14, 8, 10, 10, 8, 12, 10, 12, 14, 14, 14, 14, 12, 10]
 
@@ -1595,7 +1597,7 @@ GUARDS = [
     # Tex 13 Warm Bass
     (1 << 13, 16, 10,  30),  # analog bass speaks at once
     (1 << 13, 10, 132, 255),
-    (1 << 13, 12,  0, 184),
+    (1 << 13, 12, 112, 184),  # floor keeps high notes audible
     (1 << 13, 11,  0,  20),
     (1 << 13, 24,  0,  80),
     (1 << 13, 25,  0,  40),
@@ -1632,7 +1634,7 @@ GUARDS = [
     # Tex 7 Plucked Harp
     (1 << 7, 16,   3,  12),
     (1 << 7, 18,   0,   0),  # plucked string: never holds
-    (1 << 7, 12, 136, 240),
+    (1 << 7, 12, 100, 240),
     (1 << 7, 10,  14,  44),
     (1 << 7, 11,   0,  28),
     (1 << 7, 13,   0,  76),
@@ -1712,7 +1714,7 @@ CUE_VOICES = {
     (0, 1): dict(attack=(84, 104)), (12, 1): dict(attack=(100, 124)),
     (2, 1): _SOLO, (10, 1): _SOLO,
     (4, 1): dict(cutoff=(165, 172)), (9, 1): dict(cutoff=(165, 176)),
-    (13, 1): dict(attack=(3, 4), decay=(64, 84), sustain=(0, 0), chorus=(0, 20)),  # pizzicato
+    (13, 1): dict(attack=(3, 4), decay=(110, 126), mix=(220, 240), sustain=(0, 0), chorus=(0, 20)),  # pizzicato
     # Glass / FM bells
     (4, 2): dict(decay=(140, 176)),  # worn music box
     (11, 2): dict(drive=(130, 170), decay=(110, 150)),
@@ -1733,7 +1735,7 @@ CUE_VOICES = {
     (1, 5): dict(wave2=(7, 7)),
     (4, 5): dict(wave2=(7, 7), reverb=(205, 235), attack=(40, 48)),  # marching, two streets away
     (9, 5): dict(wave2=(7, 7), attack=(40, 48)),  # sly, tongued
-    (7, 5): dict(attack=(20, 28), decay=(76, 96), sustain=(100, 130)),  # clipped
+    (7, 5): dict(attack=(20, 28), decay=(76, 96), sustain=(140, 165)),  # clipped
     (11, 5): dict(drive=(130, 190)),
     (12, 5): dict(attack=(96, 120)),  # veiled
     (14, 5): dict(reverb=(220, 240)),
@@ -1743,13 +1745,16 @@ CUE_VOICES = {
     (3, 6): dict(_HUM, reverb=(40, 90)),
     (7, 6): dict(noise=(190, 220)),  # whispering
     (11, 6): dict(drive=(180, 230)),
-    (13, 6): dict(attack=(28, 38), decay=(76, 96), sustain=(90, 120)),
+    (13, 6): dict(attack=(28, 38), decay=(76, 96), sustain=(140, 165)),
     (14, 6): dict(wave2=(2, 2)), (15, 6): dict(wave2=(2, 2)),  # sung 'ah'
     # Harp
     (11, 7): dict(decay=(100, 130), reverb=(30, 140)),
     (1, 7): _HARMONICS, (7, 7): dict(_HARMONICS, decay=(150, 172)), (9, 7): _HARMONICS,
     (3, 7): dict(cutoff=(112, 126), decay=(176, 196)),  # lullaby
     (10, 7): dict(cutoff=(108, 122)),  # snow
+    (2, 7): dict(cutoff=(104, 126)),  # quiet tears
+    (8, 7): dict(cutoff=(118, 136), detune=(70, 110)),  # silk
+    (12, 7): dict(cutoff=(100, 126), attack=(16, 24)),  # feathers: soft finger pads
     (13, 7): dict(decay=(144, 168)),  # quick runs, damped
     # Flute
     (2, 8): dict(lfo_depth=(10, 40)), (14, 8): dict(lfo_depth=(10, 40)),  # straight tone
@@ -1831,7 +1836,7 @@ def simulate_preset(idx: int, cat_quad: list[int]) -> list[int]:
         nib = max(0, min(15, round(c_delta / 8.0) + 8))
         val += (nib - 8) * 8
         tri = TRI16[(scene + ph + SCN_AX[r9]) & 15]
-        val += (tri * SCN_MULT[r9]) >> 3
+        val += ((tri * SCN_MULT[r9]) >> 3) << (WIDE_SCENE_TEX >> tex & 1)
         rec[PARAM_PR_OFFS[r9]] = max(0, min(255, val))
     rec[5] = a["engine"]
     rec[39] = a["penv"]
@@ -2055,7 +2060,9 @@ def emit_presets(cat_quad) -> str:
     A("    add edx, r13d ; add edx, r8d ; and edx, 15")
     A("    movsx edx, BYTE PTR [rbp + (pr_tri16 - pr_arch_tbl) + rdx]")
     A("    movzx ecx, BYTE PTR [rbp + (pr_scn_mult - pr_arch_tbl) + r9]")
-    A("    imul edx, ecx ; sar edx, 3 ; add eax, edx")
+    A("    imul edx, ecx ; sar edx, 3")
+    A(f"    mov ecx, {WIDE_SCENE_TEX:#x} ; bt ecx, r14d ; jnc .Lpg_sc ; add edx, edx")
+    A(".Lpg_sc: add eax, edx")
     A("    xor ecx, ecx ; mov edx, 255 ; call io_clamp")
     A("    movzx ecx, BYTE PTR [rsi + r9] ; mov [rbx + rcx], al")
     A("    inc r9d ; cmp r9d, 21 ; jb .Lpg_p")
