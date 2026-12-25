@@ -219,6 +219,8 @@ denormal stalls.
   strings, brass, choir and flute: louder and with more bow, lip or breath effort, over about 40 ms.
   **Piano ringing:** a held note falls fast at first, then its aftersound fades at about half
   the preset's decay rate (85 % from F5 up), about 35 dB down after 4 s at C4.
+  **Plucked strings:** harp and plucked bass lose their first energy fast and their last slowly:
+  the decay rate falls with the level, to 30 % (harp) or 11 % (bass) of its start.
   **Finding the pitch:** strings, brass, choir and flute start most notes a few cents flat and settle
   within 50–130 ms, by a different amount per note (0 to twice the average); less above C4, and not
   in legato or pizzicato.
