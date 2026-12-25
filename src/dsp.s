@@ -718,6 +718,7 @@ p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
 p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
+p1_str_lps:  .float 0.6        /* ... opened this much for the softest bowing */
 p1_str_lpc:  .float 0.015       /* darker around a cello's lowest string */
 p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#6 */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
@@ -960,7 +961,7 @@ p1_br_eq_trim:  .long 0x3F266666  /* 0.65 (Brass EQ trim; preserves p1_078 for C
 p2_fc_96:       .long 0x3F75C28F  /* 0.96 (Bells gain; decoupled from fc_drn_trim!) */
 p1_ch_rt_slp:   .long 0x3CD4FDF4  /* 0.026 (Choir soprano register taper slope) */
 p1_ch_rt_lo:    .long 0x3EE147AE  /* 0.44 (Choir soprano floor -> aligns C6 dead-on w/ C5/C3!) */
-p1_str_bite: .float 0.42, 0.75, 1.05, 0.15   /* treble span and base: bowed, plucked. Recorded bowed strings gain only 0 to 9 dB of treble from soft to loud */
+p1_str_bite: .float -0.7, 1.6, 1.05, 0.15   /* treble span and base: bowed, plucked. Recorded bowed strings gain only 0 to 9 dB of treble from soft to loud */
 p1_str_2pi:     .long 0x40C90FDB  /* 6.2831853 (2*pi for exact 1/n Helmholtz derivative norm) */
 p1_str_wmin:    .long 0x3CB43958  /* 0.022 (bass floor on 2*pi*dt -> warm contrabass C2) */
 p2_fl_ov_min:   .float 0.44
@@ -2095,8 +2096,10 @@ dsp_fe_note_on:
     cmp DWORD PTR [rbx + PO_TEXTURE], 9 ; jne .Lno_vo_dn
     vmulss xmm1, xmm1, [rdi - 96]           /* organ: same small share of touch as its level */
 .Lno_vo_dn:
-    cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; jne .Lno_vo_nfl
-    vmulss xmm2, xmm1, [rdi - 116] ; vmaxss xmm1, xmm1, xmm2     /* flute: when soft, breath pressure sets the tone, not the filter */
+    cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; je .Lno_vo_fl
+    cmp DWORD PTR [rbx + PO_TEXTURE], 1 ; jne .Lno_vo_nfl ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lno_vo_nfl
+.Lno_vo_fl:
+    vmulss xmm2, xmm1, [rdi - 116] ; vmaxss xmm1, xmm1, xmm2     /* flute, bowed strings: when soft, breath or bow sets the tone, not the filter */
 .Lno_vo_nfl:
     vmovss [r15 + V_VEL_OCT], xmm1
 
@@ -5850,7 +5853,9 @@ dsp_phys1_post_body:
 .Lpb_nhi:
     vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8
     cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpb_pz
-    vcvtsi2ss xmm7, xmm7, r9d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lpc] ; vbroadcastss xmm8, xmm6 ; jmp .Lpb_nlp
+    vcvtsi2ss xmm7, xmm7, r9d ; vfnmadd231ss xmm6, xmm7, [rip + p1_str_lpc]
+    vsubss xmm7, xmm8, [rdi + V_BIAS + V_VEL] ; vfmadd132ss xmm7, xmm8, [rip + p1_str_lps] ; vmulss xmm6, xmm6, xmm7 ; vminss xmm6, xmm6, xmm8      /* soft notes keep their treble */
+    vbroadcastss xmm8, xmm6 ; jmp .Lpb_nlp
 .Lpb_pz:                                       /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
     vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm] ; vminss xmm6, xmm6, [rip + v_one] ; vbroadcastss xmm8, xmm6
     vbroadcastss xmm6, [rip + p1_pz_g] ; vmulps xmm4, xmm4, xmm6
