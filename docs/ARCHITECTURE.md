@@ -216,8 +216,8 @@ denormal stalls.
   **Swell:** `dsp_set_swell` (mod wheel or key pressure, whichever is stronger) leans into held
   strings, brass, choir and flute: louder and with more bow, lip or breath effort, over about 40 ms.
   **Piano ringing:** a held note falls fast at first, then its aftersound fades at about half
-  the preset's decay rate (85 % in the top octaves), about 35 dB down after 4 s at C4.
-  **Speaking time:** low organ pipes, horns, flutes and voices speak more slowly than high ones. Around C4, brass
+  the preset's decay rate (85 % from F5 up), about 35 dB down after 4 s at C4.
+  **Speaking time:** low organ pipes, horns, flutes (below C5) and voices speak more slowly than high ones. Around C4, brass
   and choir reach level in about 150 ms dry, as real players do; cues with an attack
   slower than 0.3–0.9 s fade out of this and keep their swell. Low brass speaks at most 1.4 times slower
   than the cue's attack, so no key seems silent. The three horns start
