@@ -72,12 +72,13 @@ with tempfile.TemporaryDirectory() as d:
     good = h[1] < h[0] - 8 and h[2] < h[0] - 20
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir 'oo' C4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
-    # Organ: recorded upper stops sit ~20 dB below the 8' pipe, a flute's even partials lower still.
+    # Organ: a soft flute's even partials lie far below its fundamental; in a full chorus the octaves
+    # (H2, H4) stand level with it and the odd partials stay well under.
     # Only a big registration draws the mixture, which gives a low C2 its pipes at H12 and H16.
     soft, big = held(521, 60), held(2825, 60)
-    good = soft[1] < soft[0] - 15 and soft[3] < soft[0] - 20 and big[1] < big[0] - 5
+    good = soft[1] < soft[0] - 15 and soft[3] < soft[0] - 20 and min(big[1], big[3]) > big[0] - 12 and big[2] < big[0] - 8 and big[4] < big[0] - 16
     ok &= good
-    print(f"{'PASS' if good else 'FAIL'}  organ C4: soft H2 {soft[1] - soft[0]:.1f}, H4 {soft[3] - soft[0]:.1f}, big H2 {big[1] - big[0]:.1f} dB from H1")
+    print(f"{'PASS' if good else 'FAIL'}  organ C4: soft H2 {soft[1] - soft[0]:.1f}, H4 {soft[3] - soft[0]:.1f}, big H2-H5 {' '.join(f'{v - big[0]:.1f}' for v in big[1:5])} dB from H1")
     soft, big = held(521, 36), held(2825, 36)
     good = big[11] > big[0] - 18 and soft[11] < soft[0] - 35
     ok &= good

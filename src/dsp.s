@@ -742,16 +742,16 @@ p1_e4_loss1: .long 0x3B1D4952  /* string loss per 8 samples: 0.30/s per kHz ... 
 p1_e4_loss2: .long 0x3CBC6A7F  /* ... + 0.06/s per kHz^2 (f in cycles/sample) */
 /* Organ registration: soft level, then what a big registration adds. Ranks 16', 8', 4', 2-2/3', 2', then the 8' pipe's H2, H3, H4, 4' H2, H5+ */
 p2_org_rk_s:       .float 0.75, 1, 0.05, 0.05, 0.04, 0, 0, 0
-p2_org_rk_f:       .float 0.15, 0, 0.15, 0.13, 0.16, 0, 0, 0
-p2_org_rk_c:       .float 0, 0, 0.3, 0.3, 0.3, 0, 0, 0
+p2_org_rk_f:       .float 0.15, 0, 1.2, 0.05, 0.81, 0, 0, 0
+p2_org_rk_c:       .float 0, 0, 0.1, 0.3, 0.1, 0, 0, 0
 p2_org_h_s:        .float 0.1, 0.55, 0.1, 0.5, 0.12
-p2_org_h_f:        .float 0.4, 0.05, 0.4, 0.5, 0.48
+p2_org_h_f:        .float 0.7, -0.43, 0.5, 0.1, -0.07
 p2_org_out:        .float 2.04, 1.5      /* output gain, extra for a big registration */
 /* Organ mixture: stop threshold, slope, gain per pipe, pipe harmonics H2 and H3 */
-p2_mxt_k:          .float 0.47, 2.5, 0.1, 0.40, 0.18
+p2_mxt_k:          .float 0.47, 2.5, 0.16, 0.40, 0.18
 p2_mxt_det:        .float 0.0005, -0.0008, 0.0009, -0.0006, 0.13, 0.57, 0.31, 0.83   /* detune (1 = 1731 cents), then start phase */
 p2_mxt_pan:        .float 1.3, 0.7, 1.3, 0.7, 1.3     /* pipes alternate left and right: [i] left, [i+1] right */
-p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,3,4,6, 2,2,3,4    /* C2.., C3.., C4.., C5.., C6.. as harmonics of 8' */
+p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,4,6,8, 2,2,3,4    /* C2.., C3.., C4.., C5.., C6.. as harmonics of 8' */
 p2_org_hi:         .float 0.07, 0.008, 0.03, 0.66     /* H5 gain base, +per wave2, H(n+1)/H(n) per wave2, base */
 p1_e4x_t0:   .float 0.0658, 2.40  /* strike point / 2, taper * PAMP scale */
 p1_e4x_t7:   .float 0.1070, 1.18  /* pluck point / 2, taper * PAMP scale */
@@ -6899,7 +6899,7 @@ dsp_phys2_osc_subblock:
     vmulss xmm2, xmm2, xmm1 ; vmulss xmm2, xmm2, [rip + p2_fc_3125] ; vmovss [rsp + 192], xmm2 /* puff_g*kp */
 
     /* Registration: a soft cue is one stopped 8' flute, a big one (osc2 mix above ~120) the principal chorus.
-       The upper ranks sit well below the 8' as in recorded organs, but flare up while the pipes speak. */
+       As in recorded choruses the octave ranks stand level with the 8' and the quint stays far below. */
     vmovss xmm0, [rbx + PO_ORG_MIX] ; vsubss xmm0, xmm0, [rip + p2_mxt_k] ; vmulss xmm0, xmm0, [rip + p2_mxt_k + 4]
     vminss xmm0, xmm0, [rbp - 128] ; vmaxss xmm0, xmm0, [rbp - 124] ; vmovss [rsp + 196], xmm0
     vbroadcastss ymm0, xmm0 ; vbroadcastss ymm1, xmm6
