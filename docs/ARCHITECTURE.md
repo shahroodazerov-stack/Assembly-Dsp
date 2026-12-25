@@ -145,6 +145,7 @@ denormal stalls.
       the left and the right singer's on the right. Soprano register trim, and a
       5-formant vocal tract that glides once per note between the cue's two vowels
       (0.8 s); 'ah', 'oo' and the closed-lip hum are fitted to recorded notes.
+      Hums below C4 blend into a brighter chest voice.
     - *Glass & Bronze/Celesta FM Bells (`tex 2, 3`)*: 8 acoustic profiles × 6
       radially-split beating modes, 48 kHz Carson-capped stereo FM shimmer, and
       resonant mallet TPT-BP excitation.
