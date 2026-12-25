@@ -271,13 +271,13 @@ static long slur(void) {
     }
     return sum / 6;
 }
-/* Two held notes: the first gives way to the second, then comes back. */
+/* Two held notes: the first gives way to the second by no more than 3 dB or so, then comes back. */
 static int duet(void) {
     dsp_init(preset_get(6 * 256 + 7 * 16 + 5));
     const float *duck = (const float *)(dsp_voices + 480);
     dsp_note_on(0, 60, 85); dsp_render_block(a, N); dsp_note_on(0, 64, 85);
     dsp_render_block(a, 9600);
-    if (*duck < 0.6f) return 0;
+    if (*duck < 0.2f || *duck > 0.35f) return 0;
     dsp_render_block(a, N); dsp_render_block(a, N); dsp_render_block(a, N);
     return *duck < 0.02f && held(60) == 1;
 }

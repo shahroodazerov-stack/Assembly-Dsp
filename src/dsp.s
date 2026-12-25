@@ -770,11 +770,11 @@ ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than t
 st_fill_v:    .float 0.75       /* only below this velocity, */
 st_fill_k:    .float 0.9        /* and this much per unit of velocity below it */
 st_fill_t:    .float 4.1666667e-5  /* 1 / (0.5 s * 48000) */
-leg_dk:       .float 0.75      /* 12 dB */
+leg_dk:       .float 0.29      /* 3 dB */
 leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
 leg_dk_up:    .float 0.0011105 /* 150 ms */
 st_swell:     .float 0.10       /* per semitone above F#3, up to F#4, and per unit of fill */
-br_fill_v:    .float 1.06       /* a trumpet swells by this minus the velocity, at most br_fill_max */
+br_fill_v:    .float 1.08       /* a trumpet swells by this minus the velocity, at most br_fill_max */
 br_fill_max:  .float 0.28
 br_fill_t:    .float 1.6666667  /* 0.5 s / 0.3 s */
 st_heave:     .float 0.06       /* slow level wander per semitone below C4 */
@@ -3053,7 +3053,7 @@ dsp_fe_block_env:
 .Lbe_fill_st:
     vmulss xmm1, xmm1, xmm1 ; vfmadd213ss xmm1, xmm1, [rdi - 128] ; vdivss xmm0, xmm0, xmm1 ; vfnmadd231ss xmm3, xmm3, xmm0
 .Lbe_nfill:
-    /* Slurred: one player cannot hold two notes, so the old one gives way, and comes back if its key is still down after 0.3 s */
+    /* Slurred: one player cannot hold two notes, so the old one gives way a little until its key goes up, and comes back if that takes over 0.3 s */
     cmp BYTE PTR [r15 + V_STAGE], 4 ; jae .Lbe_dk_g                  /* released: as it is */
     vxorps xmm0, xmm0, xmm0 ; vmovss xmm1, [rip + leg_dk_up] ; lea rax, [r15 - V_BIAS] ; cmp rax, [rip + dsp_leg_duck] ; jne .Lbe_dk_s
     mov rax, [rip + dsp_leg_new] ; cmp DWORD PTR [rax + 4], LEG_AGE + 14400 ; ja .Lbe_dk_s
@@ -8208,6 +8208,7 @@ dsp_note_on:
     mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0 ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0xBF800000
     cmp DWORD PTR [rip + p_base + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lon_lsu ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0
 .Lon_lsu:
+    mov eax, [rip + leg_dk] ; mov [r15 + V_BIAS + V_DUCK], eax          /* both 3 dB down make one player's level */
     /* Attack 3x faster, within 30..90 ms */
     cmp DWORD PTR [r15 + 116], 0 ; je .Lon_lat
     vmovss xmm0, [r15 + 100] ; vmulss xmm0, xmm0, [rbp + DC_3] ; vmaxss xmm0, xmm0, [rip + fc_leg_a90] ; vminss xmm0, xmm0, [rip + fc_leg_a30] ; vmovss [r15 + 100], xmm0

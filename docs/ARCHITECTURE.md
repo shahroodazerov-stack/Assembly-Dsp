@@ -208,9 +208,9 @@ denormal stalls.
   **Legato:** on strings, brass, choir and flute, a note played while exactly one other
   within an octave has been held for 0.1 s takes over from it: no bow, tongue or breath burst, a 30–90 ms
   attack, a short slide (up to 1 semitone) and a 60 ms fade of the note being left.
-  Chords and pedalled notes keep full attacks. The new note goes straight to its held level, and the old one gives way by
-  12 dB (`V_DUCK`), so the melody does not swell at each change. If its key is still down after 0.3 s it comes back; a drone
-  under a melody gives way only to the first note.
+  Chords and pedalled notes keep full attacks. The new note goes straight to its held level, and both start
+  3 dB down (`V_DUCK`), so the melody does not swell at each change. If the old key is still down after 0.3 s that note comes
+  back, so chords built one note at a time stay whole; a drone under a melody gives way only to the first note.
   **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over half a second or more
   (`V_FILL`, up to 6 dB lower at velocity 30 at the start). Not on pizzicato, slurred notes or cues that swell slowly.
   From F♯3 up they start as loud as before but swell to a higher level (`st_swell`), up to 4 dB more at velocity 30 from F♯4 up.
