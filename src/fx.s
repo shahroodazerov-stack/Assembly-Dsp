@@ -104,6 +104,7 @@ fc_1248:        .float 1248.0
 fc_00001:       .float 0.0001
 fc_000001:      .float 0.00001
 fc_inv96:       .float 0.0104166667
+fc_send_in:     .float 0.00238037   /* fc_hall_in at the piano's send of 130% */
 fc_hall_in:     .float 0.0000183105 /* s16 -> hall input: 0.6, so a choked hat still stops clearly */
 fc_pan8:        .float 0.0165286   /* 1 - exp(-8/480): 10 ms glide in 8-frame steps */
 fc_slew96:      .float 0.000991277 /* 0.09516258 / 96 (tau = 20 ms) */
@@ -469,8 +470,11 @@ fx_rev_act:     .zero 4
 fx_rev_qcnt:    .zero 4
 .balign 32
 fx_glue_zero_end:
+fx_send_g:      .zero 4                 /* s16 -> hall input for fx_send_ptr: the same seat whatever the cue's own send is */
 fx_hall_only:   .zero 4                 /* 1 = reverb without the dry sound (dsp_fx_add_hall) */
 .balign 8
+.globl fx_send_ptr
+fx_send_ptr:    .zero 8                 /* s16 stereo that only the room hears, one frame per rendered frame; 0 = none */
 fx_room_lock:   .zero 8                 /* f32 T60, HF ratio of a shared room; 0 = off. Survives dsp_fx_init */
 
 .balign 32
@@ -696,6 +700,9 @@ dsp_fx_update_live:
     lea rcx, [rip + fx_tex_dist_u8]
     movzx edx, BYTE PTR [rcx + rax]
     vcvtsi2ss xmm1, xmm1, edx
+    vmovss xmm2, [rip + fc_send_in]
+    vdivss xmm2, xmm2, xmm1
+    vmovss [rip + fx_send_g], xmm2
     vmulss xmm1, xmm1, [rip + sh_c001]
     vmulss xmm1, xmm1, [rbx + FP_REV_MIX]
     vmovss [rbx + FP_REV_MIX], xmm1
@@ -1016,6 +1023,12 @@ dsp_render_fx:
 
 .Lskip_wet:
 .Lwet_merged:
+    mov rax, [rip + fx_send_ptr]
+    test rax, rax
+    jz .Lsend_n
+    lea rax, [rax + r13*4]
+    mov [rip + fx_send_ptr], rax
+.Lsend_n:
     /* ======== STAGE 3 & 4: Abbey Road/Sterling Mastering Console + Noise-Shaped TPDF ======== */
     call fx_render_master_stage34
     mov rsp, [rsp + SF_OLDRSP]
@@ -2787,6 +2800,18 @@ fx_render_reverb_stage2:
     vmovq QWORD PTR [rsp + 56], xmm0    /* spill clean dry [L, R] */
     vaddss xmm6, xmm6, [r13 + r10*4]
     vaddss xmm7, xmm7, [r13 + MIX_BUF_R_OFFSET + r10*4]
+    mov rax, [rip + fx_send_ptr]
+    test rax, rax
+    jz .Lrev_nosend
+    vmovd xmm0, [rax + r10*4]
+    vpmovsxwd xmm0, xmm0
+    vcvtdq2ps xmm0, xmm0
+    vbroadcastss xmm1, [rip + fx_send_g]
+    vmulps xmm0, xmm0, xmm1
+    vaddss xmm6, xmm6, xmm0
+    vmovshdup xmm0, xmm0
+    vaddss xmm7, xmm7, xmm0
+.Lrev_nosend:
     vmovss [rdi + r8*4], xmm6
     vmovss [rsi + r8*4], xmm7
 

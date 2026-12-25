@@ -92,8 +92,8 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
 
 /* Render one block to the player and the running take -> eax = 0 when the player is gone */
 .Laud_block:
-    push rbx ; lea rbx, [rip + x11_audio_buf] ; mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call dsp_render_block
-    push rax ; mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call drum_mix ; pop rsi
+    push rbx ; lea rbx, [rip + x11_audio_buf] ; mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call drum_live
+    mov esi, X11_AUDIO_FRAMES
     mov rdi, rbx ; call audio_live_write ; test eax, eax ; jz .Lab_r
     mov rdi, rbx ; mov esi, X11_AUDIO_FRAMES ; call perf_rec_write ; inc DWORD PTR [r12 + UI_TICK] ; mov eax, 1
 .Lab_r: pop rbx ; ret
