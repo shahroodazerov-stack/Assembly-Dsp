@@ -47,6 +47,8 @@
 .equ EXP_H,         28
 .equ REC_X,         760
 .equ REC_W,         74
+.equ SONG_X,        676
+.equ SONG_W,        74
 .equ STAT_X,        974
 .equ STAT_Y,        10
 .equ STAT_W,        284
@@ -141,6 +143,26 @@
 .equ HB_Y,          80
 .equ HB_W,          620
 .equ HB_H,          640
+.equ SG_X,          HB_X+32
+.equ SG_W,          HB_W-64
+.equ SG_Y,          166
+.equ SG_ROWS,       11
+.equ SG_PITCH,      30
+.equ SG_MY,         530
+.equ SG_MW,         180
+.equ SG_MP,         188
+.equ SG_BY,         662
+.equ SG_BH,         36
+.equ SG_GOW,        150
+.equ SG_CLW,        100
+.equ NR_getcwd,     79
+.equ NR_access,     21
+.equ NR_getdents64, 217
+.equ NR_newfstatat, 262
+.equ O_DIRECTORY,   0x10000
+.equ F_BUF,         131072             /* ponytail: directory entries beyond 128 KB or 512 rows are not listed */
+.equ F_MAX,         512
+.equ P_MAX,         1024
 
 .equ F_DISP,  0
 .equ F_ITAL,  1
@@ -245,6 +267,7 @@
     str S_hl "1 to 8" ; str S_hm "Select a macro"
     str S_hn "- or =" ; str S_ho "Lower or raise it (0 resets it)"
     str S_hp "R" ; str S_hq "Reset all macros"
+    str S_ig "O" ; str S_ih "Turn a MIDI song into a WAV"
     str S_hr "P" ; str S_hs "Export WAV"
     str S_ht "Mouse wheel" ; str S_hu "Scroll cues or move a macro"
     str S_hv "Double-click" ; str S_hw "Reset one macro"
@@ -254,14 +277,20 @@
     str S_i3 "F2 to F9" ; str S_i4 "Recall a saved sound (or click it)"
     str S_i5 "Shift + F2 to F9" ; str S_i6 "Save this sound (or right-click)"
     str S_REC "Rec" ; str S_RECT "%u:%2" ; str S_SLOT "Sound saved" ; str S_TAKE "Saved celluloid86-take-%3.wav" ; str S_TAKEBAD "Cannot write here"
-    str S_SLOTS "My sounds" ; str S_FSLOT "F%u" ; str S_HFULL "F%u: %s / click to recall, right-click to replace"
+    str S_SLOTS "My sounds" ; str S_FSLOT "F%u" ; str S_HFULL "F%u: %s / right-click to replace"
     str S_HEMPTY "F%u is empty / click to save this sound" ; str S_MIDI "MIDI on" ; str S_NOMIDI "No MIDI"
-.equ N_HELP, 24
+.equ N_HELP, 25
+    str S_SONG "Song" ; str S_STITLE "Turn a MIDI song into a WAV" ; str S_SSOUND "Sounds" ; str S_SM0 "This cue" ; str S_SM1 "One per instrument" ; str S_SM2 "My sounds"
+    str S_SD0 "Every instrument plays %s" ; str S_SD1 "Each channel gets a fitting sound from this cue's feel and scene"
+    str S_SD2 "F2 plays the first channel, F3 the next. Empty slots are chosen for you"
+    str S_SGO "Make WAV" ; str S_SCAN "Cancel" ; str S_SCLOSE "Close" ; str S_SPCT "Making WAV %u%%" ; str S_SOK "Saved %s" ; str S_SBAD "Cannot read or save this song" ; str S_SCXL "Cancelled"
+    str S_SNONE "No MIDI files here. Open a folder that has some" ; str S_SHINT "The WAV is saved beside the song"
 .Lellip: .asciz "..."
 .Lkeycap_w: .byte 38,39,40,41,42,43,44,45        /* X keycodes */
 .Lkeycap_b: .byte 25,26,28,29,30
 .Lus: .ascii "1234567890-=\0\0qwertyuiop[]\0\0asdfghjkl;'\0\0\0zxcvbnm,./\0\0\0 "   /* keycodes 10..65 */
 .equ N_US, . - .Lus
+.Lfold: .ascii "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo-ouuuuyty"    /* U+00C0..U+00FF without accents */
 
 .macro rgb3 v
     .byte (\v) & 0xFF, ((\v) >> 8) & 0xFF, ((\v) >> 16) & 0xFF
@@ -302,6 +331,7 @@ ui_accents:
     .word SIDEBAR_W, 0, UI_WIDTH-SIDEBAR_W, TOPBAR_H-1, P_INK2
     .word SIDEBAR_W, TOPBAR_H-1, UI_WIDTH-SIDEBAR_W, 1, P_BDR
     .word HELP_X, HELP_Y, HELP_W, HELP_H, B_BTN
+    .word SONG_X, EXP_Y, SONG_W, EXP_H, B_BTN
     .word REC_X, EXP_Y, REC_W, EXP_H, B_BTN
     .word EXP_X, EXP_Y, EXP_W, EXP_H, B_BTN
     .word STAT_X, STAT_Y, STAT_W, STAT_H, B_PANEL
@@ -337,6 +367,7 @@ ui_accents:
     .word S_SLOTS, 19, SLOT_Y-9, (P_MUTED<<8)|F_LBL
     .word S_HELP, HELP_X+14, HELP_Y+21, (P_IDIM<<8)|F_UI
     .word S_F1, HELP_X+HELP_W-26, HELP_Y+21, (P_MUTED<<8)|F_LBL
+    .word S_SONG, SONG_X+SONG_W/2, 29, (P_IDIM<<8)|F_UI|T_CTR
     .word S_EXPORT, EXP_X+EXP_W/2, 29, (P_IDIM<<8)|F_UI|T_CTR
     .word S_LR, METER_X+METER_W/2, VIS_Y+23, (P_MUTED<<8)|F_LBL|T_CTR
     .word S_ADSR, 280, 402, (P_FAINT<<8)|F_LBL
@@ -357,6 +388,7 @@ ui_accents:
 /* Hit grid shared by click, hover and wheel: x, y, cell w, cell h, pitch x, pitch y, cols, rows, action, dir */
 .equ ONE, 4096
 .Lhits:
+    .word SONG_X, EXP_Y, SONG_W, EXP_H, ONE, ONE, 1, 1, 27, 0
     .word REC_X, EXP_Y, REC_W, EXP_H, ONE, ONE, 1, 1, 21, 0
     .word EXP_X, EXP_Y, EXP_W, EXP_H, ONE, ONE, 1, 1, 6, 0
     .word HELP_X, HELP_Y, HELP_W, HELP_H, ONE, ONE, 1, 1, 17, 0
@@ -382,13 +414,20 @@ ui_accents:
     .word VOICE_X0, VOICE_Y, VOICE_W, VOICE_H, VOICE_PITCH, ONE, 4, 1, 10, 0
     .word KEY_X0, KEY_Y0, 14*KEY_W, KEY_H, ONE, ONE, 1, 1, 11, 0
 .equ N_HIT, (. - .Lhits) / 20
+.Lshits:                               /* the song panel's own controls */
+    .word SG_X, SG_Y, SG_W, SG_PITCH, ONE, SG_PITCH, 1, SG_ROWS, 28, 0
+    .word SG_X, SG_MY, SG_MW, SG_BH, SG_MP, ONE, 3, 1, 29, 0
+    .word SG_X, SG_BY, SG_GOW, SG_BH, ONE, ONE, 1, 1, 30, 0
+    .word SG_X+SG_W-SG_CLW, SG_BY, SG_CLW, SG_BH, ONE, ONE, 1, 1, 31, 0
+.equ N_SHIT, (. - .Lshits) / 20
 
 .Lact_jt:
     .word .La0-.La0, .La1-.La0, .La2-.La0, .La3-.La0, .La4-.La0, .La5-.La0
     .word .La6-.La0, .La7-.La0, .La8-.La0, .La9-.La0, .La10-.La0, .La11-.La0
     .word .La12-.La0, .La13-.La0, .La14-.La0, .La15-.La0, .La16-.La0, .La17-.La0
     .word .La18-.La0, .La19-.La0, .La20-.La0, .La21-.La0, .La22-.La0, .La23-.La0
-    .word .La24-.La0, .La25-.La0, .La26-.La0
+    .word .La24-.La0, .La25-.La0, .La26-.La0, .La27-.La0, .La28-.La0, .La29-.La0
+    .word .La30-.La0, .La31-.La0
 
 .Lmini_x:    .word 286, 308, 330, 352, 412, 456
 .Lmini_par:  .byte PR_ATTACK, PR_DECAY, PR_SUSTAIN, PR_RELEASE, PR_CUTOFF, PR_RESO
@@ -400,13 +439,13 @@ ui_accents:
 .macro kc act, dir
     .byte 0x80 | (\act<<1) | \dir
 .endm
-.equ N_KC, 38
+.equ N_KC, 39
 .Lkc_k: .byte 38,25,39,26,40,41,28,42,29,43,30,44,45
         .byte 113,114,111,116,65,36,52,53,27,55,33
-        .byte 112,117,110,115,57,34,35,61,67,20,21,19,56,58
+        .byte 112,117,110,115,57,34,35,61,67,20,21,19,56,58,32
 .Lkc_v: .byte 0,1,2,3,4,5,6,7,8,9,10,11,12
         kc 0,0 ; kc 0,1 ; kc 1,0 ; kc 1,1 ; kc 2,0 ; kc 2,0 ; kc 3,0 ; kc 3,1 ; kc 4,0 ; kc 5,0 ; kc 6,0
-        kc 12,0 ; kc 12,1 ; kc 13,0 ; kc 13,1 ; kc 14,0 ; kc 15,0 ; kc 15,1 ; kc 16,0 ; kc 17,0 ; kc 18,0 ; kc 18,1 ; kc 19,0 ; kc 24,0 ; kc 26,0
+        kc 12,0 ; kc 12,1 ; kc 13,0 ; kc 13,1 ; kc 14,0 ; kc 15,0 ; kc 15,1 ; kc 16,0 ; kc 17,0 ; kc 18,0 ; kc 18,1 ; kc 19,0 ; kc 24,0 ; kc 26,0 ; kc 27,0
 
 .section .bss
 .balign 16
@@ -428,13 +467,26 @@ ui_qlen:        .space 4
 ui_query:       .space QUERY_MAX + 4
 .globl ui_smode, ui_help
 ui_smode:       .space 1              /* 1 = typing in the search box */
-ui_help:        .space 1              /* 1 = shortcut sheet open */
+ui_help:        .space 1              /* 1 = shortcut sheet open, 2 = song panel */
 ui_view:        .space 1              /* cue list: 0 feel or search, 1 favourites, 2 similar sounds */
 ui_hslot:       .space 1              /* hovered sound slot + 1 */
 ui_ktxt:        .space 256            /* keycode -> search character, 0 = none */
 ui_kcap:        .space 256            /* keycode -> printed key cap */
 ui_tmp:         .space 256
 ui_tmp2:        .space 208
+.globl ui_spath, ui_sout, ui_sparts
+ui_fdir:        .space P_MAX          /* folder shown in the song panel */
+ui_spath:       .space P_MAX + 256    /* song to render, its WAV, its part list ("" = one cue) */
+ui_sout:        .space P_MAX + 256
+ui_sparts:      .space 64
+ui_stat:        .space 144
+.balign 4
+ui_fent:        .space F_MAX * 4      /* offsets of names in ui_fbuf; the byte before a name is 1 for folders */
+ui_fcnt:        .space 4
+ui_fsel:        .space 4
+ui_ftop:        .space 4
+ui_fmode:       .space 4              /* 0 this cue, 1 one per instrument, 2 the sound slots */
+ui_fbuf:        .space F_BUF
 
 .section .text
 
@@ -755,10 +807,13 @@ ui_text_ex:
     call preset_get ; mov rdi, rax ; lea rsi, [rip + ui_tmp2] ; mov [rsp+8], rsi ; call preset_build_name ; mov ebx, S_HFULL
 .Ld_he: mov edi, ebx ; mov rsi, rsp ; call .Lfmt ; lea rdi, [rip + ui_tmp]
 .Ld_hs:
-    mov esi, HERO_X ; mov edx, 30 ; mov ecx, (P_MUTED<<8)|F_UI|T_CLIP ; mov r9d, REC_X-14 ; call ui_text_ex
+    mov esi, HERO_X ; mov edx, 30 ; mov ecx, (P_MUTED<<8)|F_UI|T_CLIP ; mov r9d, SONG_X-14 ; call ui_text_ex
 
     mov eax, [r12 + UI_EXPORT_CUE] ; mov ebx, S_SAVED ; cmp DWORD PTR [rip + perf_msg], 2 ; jne .Ld_sf ; mov eax, [rip + perf_take] ; mov ebx, S_TAKE
 .Ld_sf: mov [rsp], rax ; mov edi, ebx ; mov rsi, rsp ; call .Lfmt
+    mov eax, [r12 + UI_SONG_MSG] ; or eax, [r12 + UI_SONG_PCT] ; jz .Ld_ss ; mov eax, [rip + perf_msg] ; or eax, [r12 + UI_EXPORT_FLASH] ; jnz .Ld_ss
+    call .Lsong_text ; mov ebx, S_SAVED ; jmp .Ld_st
+.Ld_ss:
     mov ebx, S_TAKEBAD ; mov r14d, P_HOT ; mov eax, [rip + perf_msg] ; cmp eax, 3 ; je .Ld_st
     mov ebx, S_SAVED ; mov r14d, P_OK ; cmp eax, 2 ; je .Ld_st ; mov ebx, S_SLOT ; cmp eax, 1 ; je .Ld_st
     mov ebx, S_SAVED ; mov eax, [r12 + UI_EXPORT_FLASH] ; cmp eax, 1 ; je .Ld_st
@@ -769,7 +824,7 @@ ui_text_ex:
 .Ld_st:
     mov edi, STAT_X+14 ; mov esi, 21 ; mov edx, 6 ; mov ecx, 6 ; lea r8d, [r14 + BX_CH] ; call .Lbox
     lea rdi, [rip + ui_tmp] ; cmp ebx, S_SAVED ; je .Ld_s2 ; mov esi, ebx ; call .Lui_str ; mov rdi, rax
-.Ld_s2: mov esi, STAT_X+28 ; mov edx, 29 ; mov ecx, r14d ; shl ecx, 8 ; or ecx, F_UI ; call ui_text_ex
+.Ld_s2: mov esi, STAT_X+28 ; mov edx, 29 ; mov ecx, r14d ; shl ecx, 8 ; or ecx, F_UI|T_CLIP ; mov r9d, STAT_X+STAT_W-6 ; call ui_text_ex
     mov r14d, P_MUTED ; cmp DWORD PTR [rip + perf_rec_on], 0 ; je .Ld_rc ; mov r14d, P_HOT
 .Ld_rc:
     mov edi, REC_X+14 ; mov esi, 21 ; mov edx, 6 ; mov ecx, 6 ; lea r8d, [r14 + BX_CH] ; call .Lbox
@@ -1001,12 +1056,15 @@ ui_text_ex:
 
     /* 9. Hover outline, then the shortcut sheet on top */
     cmp BYTE PTR [rip + ui_help], 0 ; jne .Ld_hp
+.Ld_ho:
     lea r8, [rip + ui_hov] ; movzx r15d, WORD PTR [r8+6] ; test r15d, r15d ; jz .Ld_end
     movzx ebx, WORD PTR [r8] ; movzx r13d, WORD PTR [r8+2] ; movzx r14d, WORD PTR [r8+4] ; mov r8d, P_IDIM ; call .Lframe ; jmp .Ld_end
 .Ld_hp:
     mov rdi, [rbp + US_FB] ; mov ecx, UI_WIDTH*UI_HEIGHT
 .Ld_dm: mov eax, [rdi] ; shr eax, 2 ; and eax, 0x3F3F3F ; stosd ; dec ecx ; jnz .Ld_dm
     mov edi, HB_X ; mov esi, HB_Y ; mov edx, HB_W ; mov ecx, HB_H ; mov r8d, BX_CH|(P_BDRHI<<5)|P_PAN ; call .Lbox
+    cmp BYTE PTR [rip + ui_help], 2 ; jne .Ld_hs1 ; call .Ldraw_song ; jmp .Ld_ho
+.Ld_hs1:
     mov edi, S_HELP ; mov esi, HB_X+32 ; mov edx, HB_Y+46 ; mov ecx, (P_IVORY<<8)|F_ITAL ; call .Ltxt_s
     xor ebx, ebx
 .Ld_hl:
@@ -1015,6 +1073,123 @@ ui_text_ex:
     lea edi, [rbx*2 + SP_HELP+1] ; mov esi, HB_X+200 ; mov edx, r15d ; mov ecx, (P_IDIM<<8)|F_UI ; call .Ltxt_s
     inc ebx ; cmp ebx, N_HELP ; jb .Ld_hl
 .Ld_end: add rsp, 64 ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; ret
+
+/* Song panel: folder, files, sound choice, progress */
+.Ldraw_song:
+    push rbx ; push r14 ; push r15 ; sub rsp, 16
+    mov edi, S_STITLE ; mov esi, SG_X ; mov edx, HB_Y+46 ; mov ecx, (P_IVORY<<8)|F_ITAL ; call .Ltxt_s
+    lea rdi, [rip + ui_fdir] ; call io_strlen ; lea rsi, [rip + ui_fdir] ; lea rcx, [rax - 70] ; test rcx, rcx ; jle .Lds_p ; add rsi, rcx   /* the end of a long path matters most */
+.Lds_p: call .Lplain ; mov esi, SG_X ; mov edx, HB_Y+73 ; mov ecx, (P_MUTED<<8)|F_UI|T_CLIP ; mov r9d, SG_X+SG_W ; call .Ltxt_t
+    mov edi, SG_X ; mov esi, SG_Y ; mov edx, SG_W ; mov ecx, SG_ROWS*SG_PITCH ; mov r8d, B_WELL ; call .Lbox
+    xor ebx, ebx
+.Lds_l:
+    mov eax, [rip + ui_ftop] ; add eax, ebx ; cmp eax, [rip + ui_fcnt] ; jae .Lds_e
+    imul r15d, ebx, SG_PITCH ; add r15d, SG_Y ; mov r14d, (P_IDIM<<8)|F_UI|T_CLIP
+    push rax ; push rax ; cmp eax, [rip + ui_fsel] ; jne .Lds_n ; mov r14d, (P_IVORY<<8)|F_UI|T_CLIP
+    mov edi, SG_X ; mov esi, r15d ; mov edx, SG_W ; mov ecx, SG_PITCH ; mov r8d, B_SEL ; call .Lbox
+.Lds_n: pop rax ; pop rax ; call .Lfname ; push rsi ; push rsi ; call .Lplain ; pop rsi ; pop rsi
+    cmp BYTE PTR [rsi - 1], 0 ; je .Lds_f ; mov WORD PTR [rdi], '/' ; and r14d, 0xFF ; or r14d, P_ACC<<8
+.Lds_f: mov esi, SG_X+14 ; lea edx, [r15 + 20] ; mov ecx, r14d ; mov r9d, SG_X+SG_W-10 ; call .Ltxt_t
+    inc ebx ; cmp ebx, SG_ROWS ; jb .Lds_l
+.Lds_e:
+    mov ecx, [rip + ui_fcnt] ; mov ebx, ecx ; sub ecx, SG_ROWS ; jle .Lds_b                   /* scroll position */
+    imul eax, [rip + ui_ftop], SG_ROWS*SG_PITCH-BAR_THUMB-4 ; call .Ldiv_u
+    lea esi, [rax + SG_Y+2] ; mov edi, SG_X+SG_W-6 ; mov edx, 4 ; mov ecx, BAR_THUMB ; mov r8d, P_ACC ; call .Lbox ; jmp .Lds_s
+.Lds_b: test ebx, ebx ; jz .Lds_m ; lea eax, [rbx - 1] ; call .Lfname ; cmp BYTE PTR [rsi - 1], 0 ; je .Lds_s       /* folders sort first */
+.Lds_m: imul edx, ebx, SG_PITCH ; add edx, SG_Y+30 ; cmp edx, SG_Y+SG_ROWS*SG_PITCH-6 ; ja .Lds_s
+    mov edi, S_SNONE ; mov esi, HB_X+HB_W/2 ; mov ecx, (P_MUTED<<8)|F_UI|T_CTR ; call .Ltxt_s
+.Lds_s:
+    mov edi, S_SSOUND ; mov esi, SG_X ; mov edx, SG_MY-10 ; mov ecx, (P_MUTED<<8)|F_LBL ; call .Ltxt_s
+    xor ebx, ebx
+.Lds_o:
+    imul r15d, ebx, SG_MP ; add r15d, SG_X ; mov r8d, B_BTN ; mov r14d, (P_IDIM<<8)|F_UI|T_CTR
+    cmp ebx, [rip + ui_fmode] ; jne .Lds_o1 ; mov r8d, BX_CH|P_ACC ; mov r14d, (P_DARK<<8)|F_UI|T_CTR
+.Lds_o1: mov edi, r15d ; mov esi, SG_MY ; mov edx, SG_MW ; mov ecx, SG_BH ; call .Lbox
+    lea edi, [rbx + S_SM0] ; lea esi, [r15 + SG_MW/2] ; mov edx, SG_MY+23 ; mov ecx, r14d ; call .Ltxt_s
+    inc ebx ; cmp ebx, 3 ; jb .Lds_o
+    lea rdi, [rbp + US_CURPR] ; lea rsi, [rip + ui_tmp2] ; mov [rsp], rsi ; call preset_build_name
+    mov edi, [rip + ui_fmode] ; add edi, S_SD0 ; mov rsi, rsp ; call .Lfmt ; mov esi, SG_X ; mov edx, SG_MY+60 ; mov ecx, (P_MUTED<<8)|F_UI ; call .Ltxt_t
+
+    mov ebx, [r12 + UI_SONG_PCT] ; mov edi, S_SHINT ; mov ecx, (P_FAINT<<8)|F_UI ; mov eax, ebx ; or eax, [r12 + UI_SONG_MSG] ; jnz .Lds_t
+    mov esi, SG_X ; mov edx, SG_MY+90 ; call .Ltxt_s ; jmp .Lds_g
+.Lds_t: call .Lsong_text ; mov ecx, r14d ; shl ecx, 8 ; or ecx, F_UI|T_CLIP ; mov esi, SG_X ; mov edx, SG_MY+90 ; mov r9d, SG_X+SG_W ; call .Ltxt_t
+    test ebx, ebx ; jz .Lds_g
+    mov edi, SG_X ; mov esi, SG_MY+104 ; mov edx, SG_W ; mov ecx, 8 ; mov r8d, B_WELL ; call .Lbox
+    imul eax, ebx, SG_W-4 ; mov ecx, 100 ; call .Ldiv_u ; mov edx, eax ; mov edi, SG_X+2 ; mov esi, SG_MY+106 ; mov ecx, 4 ; mov r8d, P_ACC ; call .Lbox
+.Lds_g:
+    mov edi, S_SCAN ; mov r8d, B_BTN ; mov r14d, (P_IDIM<<8)|F_CUE|T_CTR ; test ebx, ebx ; jnz .Lds_g2
+    mov edi, S_SGO ; mov r14d, (P_FAINT<<8)|F_CUE|T_CTR ; push rdi ; push rdi ; call .Lfsong ; pop rdi ; pop rdi ; mov r8d, B_BTN ; jc .Lds_g2      /* dim until a song is selected */
+    mov r8d, BX_CH|P_ACC ; mov r14d, (P_DARK<<8)|F_CUE|T_CTR
+.Lds_g2: mov ebx, edi ; mov edi, SG_X ; mov esi, SG_BY ; mov edx, SG_GOW ; mov ecx, SG_BH ; call .Lbox
+    mov edi, ebx ; mov esi, SG_X+SG_GOW/2 ; mov edx, SG_BY+24 ; mov ecx, r14d ; call .Ltxt_s
+    mov edi, SG_X+SG_W-SG_CLW ; mov esi, SG_BY ; mov edx, SG_CLW ; mov ecx, SG_BH ; mov r8d, B_BTN ; call .Lbox
+    mov edi, S_SCLOSE ; mov esi, SG_X+SG_W-SG_CLW/2 ; mov edx, SG_BY+23 ; mov ecx, (P_IDIM<<8)|F_UI|T_CTR ; call .Ltxt_s
+    add rsp, 16 ; pop r15 ; pop r14 ; pop rbx ; ret
+
+/* .Lsong_text: progress or result of the song render -> ui_tmp, r14d = colour */
+.Lsong_text:
+    sub rsp, 16 ; mov r14d, P_ACC ; mov edi, S_SPCT ; mov eax, [r12 + UI_SONG_PCT] ; dec eax ; mov [rsp], rax ; jns .Lsx_f
+    mov eax, [r12 + UI_SONG_MSG] ; mov r14d, P_MUTED ; mov edi, S_SCXL ; cmp eax, 2 ; ja .Lsx_f
+    mov r14d, P_HOT ; mov edi, S_SBAD ; je .Lsx_f ; mov r14d, P_OK ; mov edi, S_SOK
+    lea rcx, [rip + ui_sout] ; mov rax, rcx
+.Lsx_b: mov dl, [rcx] ; inc rcx ; cmp dl, '/' ; cmove rax, rcx ; test dl, dl ; jnz .Lsx_b ; mov [rsp], rax
+.Lsx_f: mov rsi, rsp ; call .Lfmt ; add rsp, 16 ; lea rsi, [rip + ui_tmp]
+/* .Lplain(rsi = UTF-8 name) -> ui_tmp in characters the font has, rdi = its end */
+.Lplain:
+    lea rdi, [rip + ui_tmp] ; lea rcx, [rdi + 200]
+.Lpn_l: lodsb ; cmp al, 0x80 ; jb .Lpn_a ; cmp al, 0xC0 ; jb .Lpn_l ; mov dl, al ; mov al, '?' ; cmp dl, 0xC3 ; jne .Lpn_a
+    movzx edx, BYTE PTR [rsi] ; sub edx, 0x80 ; cmp edx, 64 ; jae .Lpn_a ; lea r8, [rip + .Lfold] ; mov al, [r8 + rdx]
+.Lpn_a: mov [rdi], al ; test al, al ; jz .Lpn_r ; inc rdi ; cmp rdi, rcx ; jb .Lpn_l ; mov BYTE PTR [rdi], 0
+.Lpn_r: ret
+
+/* .Lfname(eax = row) -> rsi = name. .Lfsong -> rsi = selected song, CF = none selected */
+.Lfsong: mov eax, [rip + ui_fsel] ; cmp eax, [rip + ui_fcnt] ; jae .Lfs_n ; call .Lfname ; cmp BYTE PTR [rsi - 1], 0 ; jne .Lfs_n ; clc ; ret
+.Lfs_n: stc ; ret
+.Lfname: lea rcx, [rip + ui_fent] ; mov eax, [rcx + rax*4] ; lea rsi, [rip + ui_fbuf] ; add rsi, rax ; ret
+
+/* .Lfscan: list ui_fdir: "..", folders, then MIDI files, each sorted without case */
+.Lfscan:
+    push rbx ; push r12 ; push r13 ; push r14 ; push r15 ; lea r15, [rip + ui_fbuf] ; xor r13d, r13d ; xor ebx, ebx
+    mov [rip + ui_fsel], ebx ; mov [rip + ui_ftop], ebx ; mov [rip + ui_fcnt], ebx
+    mov DWORD PTR [r15], 0x2E2E01 ; cmp BYTE PTR [rip + ui_fdir + 1], 0 ; je .Lfn_o         /* row "..", not at "/" */
+    mov DWORD PTR [rip + ui_fent], 1 ; inc r13d
+.Lfn_o:
+    lea rdi, [rip + ui_fdir] ; mov esi, O_DIRECTORY ; mov eax, NR_open ; syscall ; test eax, eax ; js .Lfn_x ; mov r12d, eax ; mov ebx, 8
+.Lfn_r:
+    lea rsi, [r15 + rbx] ; mov edx, F_BUF ; sub edx, ebx ; mov edi, r12d ; mov eax, NR_getdents64 ; syscall
+    test rax, rax ; jle .Lfn_s ; add ebx, eax ; jmp .Lfn_r
+.Lfn_s: mov r14d, 8
+.Lfn_l:
+    cmp r14d, ebx ; jae .Lfn_c ; cmp r13d, F_MAX ; jae .Lfn_c
+    lea rsi, [r15 + r14 + 19] ; movzx eax, WORD PTR [r15 + r14 + 16] ; push rax ; push rax ; cmp BYTE PTR [rsi], '.' ; je .Lfn_n
+    mov edi, r12d ; lea rdx, [rip + ui_stat] ; xor r10d, r10d ; mov eax, NR_newfstatat ; syscall ; test eax, eax ; js .Lfn_n
+    mov ecx, [rip + ui_stat + 24] ; and ecx, 0xF000 ; lea rdi, [r15 + r14 + 19] ; mov BYTE PTR [rdi - 1], 1 ; cmp ecx, 0x4000 ; je .Lfn_k
+    mov BYTE PTR [rdi - 1], 0 ; cmp ecx, 0x8000 ; jne .Lfn_n ; call io_strlen ; cmp eax, 5 ; jb .Lfn_n
+    mov ecx, [rdi + rax - 4] ; or ecx, 0x20202020 ; cmp ecx, 0x64696D2E ; je .Lfn_k                              /* ".mid" */
+    cmp ecx, 0x6964696D ; jne .Lfn_n ; cmp BYTE PTR [rdi + rax - 5], '.' ; jne .Lfn_n                              /* ".midi" */
+.Lfn_k: /* insertion sort */
+    lea r8, [rip + ui_fent] ; mov r9d, r13d ; inc r13d ; lea r10d, [r14 + 19]
+.Lfn_i: test r9d, r9d ; jz .Lfn_p ; mov r11d, [r8 + r9*4 - 4] ; cmp r11d, 1 ; je .Lfn_p
+    lea rsi, [r15 + r11] ; lea rdi, [r15 + r10] ; mov al, [rdi - 1] ; cmp al, [rsi - 1] ; jne .Lfn_t
+.Lfn_q: movzx eax, BYTE PTR [rsi] ; movzx ecx, BYTE PTR [rdi] ; lea edx, [rax - 'A'] ; cmp edx, 26 ; jae .Lfn_1 ; or eax, 32
+.Lfn_1: lea edx, [rcx - 'A'] ; cmp edx, 26 ; jae .Lfn_2 ; or ecx, 32
+.Lfn_2: inc rsi ; inc rdi ; test eax, eax ; jz .Lfn_p ; cmp eax, ecx ; je .Lfn_q
+.Lfn_t: jbe .Lfn_p ; mov [r8 + r9*4], r11d ; dec r9d ; jmp .Lfn_i
+.Lfn_p: mov [r8 + r9*4], r10d
+.Lfn_n: pop rax ; pop rax ; add r14d, eax ; jmp .Lfn_l
+.Lfn_c: mov edi, r12d ; call io_close
+.Lfn_x: mov [rip + ui_fcnt], r13d ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; ret
+
+/* Append "/" + name rsi to the folder and store it at rdi -> CF = too long, rdi = end */
+.Lfjoin:
+    push rsi ; push rdi ; mov rdi, rsi ; call io_strlen ; mov ecx, eax ; lea rdi, [rip + ui_fdir] ; call io_strlen ; pop rdi
+    lea edx, [rax + rcx + 2] ; cmp edx, P_MAX ; ja .Lfj_x
+    lea rsi, [rip + ui_fdir] ; cmp eax, 1 ; je .Lfj_c ; cmp rdi, rsi ; je .Lfj_a
+.Lfj_c: push rcx ; mov ecx, eax ; rep movsb ; pop rcx ; cmp eax, 1 ; je .Lfj_n ; jmp .Lfj_s
+.Lfj_a: add rdi, rax
+.Lfj_s: mov BYTE PTR [rdi], '/' ; inc rdi
+.Lfj_n: pop rsi ; rep movsb ; mov BYTE PTR [rdi], 0 ; clc ; ret
+.Lfj_x: pop rsi ; stc ; ret
 
 /* Copy string esi to ui_tmp, replacing each lone US character by the cap printed on that key */
 .Lkeys:
@@ -1085,7 +1260,7 @@ ui_render_band:
 /* Run action eax (esi=dir, r9d=col, r10d=row, r13d/r14d=pointer) on an up-to-date list */
 .Ldo_act:
     push rax ; push rsi ; push r9 ; push r10 ; call .Lsync ; pop r10 ; pop r9 ; pop rsi ; pop rax
-    mov DWORD PTR [r12 + UI_EXPORT_FLASH], 0 ; mov DWORD PTR [rip + perf_msg], 0
+    mov DWORD PTR [r12 + UI_EXPORT_FLASH], 0 ; mov DWORD PTR [rip + perf_msg], 0 ; mov DWORD PTR [r12 + UI_SONG_MSG], 0
     lea rcx, [rip + .Lact_jt] ; movzx edx, WORD PTR [rcx + rax*2] ; lea rcx, [rip + .La0] ; add rcx, rdx ; call rcx
 .Lapply: push rax ; call .Lsync ; pop rax ; ret
 
@@ -1158,6 +1333,49 @@ ui_render_band:
 
 .La21: call perf_rec_toggle ; jmp .La_y
 .La22: lea eax, [r9 + r10*4] ; jmp perf_slot
+.La27: /* open the song panel in the last folder used, at first the one the app started in */
+    mov BYTE PTR [rip + ui_help], 2 ; mov QWORD PTR [rip + ui_hov], 0 ; lea rdi, [rip + ui_fdir] ; cmp BYTE PTR [rdi], 0 ; jne .Lrescan
+    mov esi, P_MAX ; mov eax, NR_getcwd ; syscall ; cmp BYTE PTR [rip + ui_fdir], '/' ; je .Lrescan ; mov WORD PTR [rip + ui_fdir], '/'
+.Lrescan: /* list the folder and select its first song, if any */
+    call .Lfscan ; xor edi, edi
+.Lrs_f: cmp edi, [rip + ui_fcnt] ; jae .La_y ; mov eax, edi ; call .Lfname ; mov eax, edi ; cmp BYTE PTR [rsi - 1], 0 ; je .Lfmove ; inc edi ; jmp .Lrs_f
+.La28: mov eax, r10d ; add eax, [rip + ui_ftop] ; cmp eax, [rip + ui_fcnt] ; jae .La_n ; mov [rip + ui_fsel], eax
+    call .Lfsong ; jnc .La_y
+.Lfenter: /* open the selected folder */
+    mov eax, [rip + ui_fsel] ; cmp eax, [rip + ui_fcnt] ; jae .La_n ; call .Lfname ; cmp BYTE PTR [rsi], '.' ; je .Lfup
+    lea rdi, [rip + ui_fdir] ; call .Lfjoin ; jmp .Lrescan
+.Lfup: lea rdi, [rip + ui_fdir] ; call io_strlen
+.Lfu_l: dec eax ; jle .Lfu_r ; cmp BYTE PTR [rdi + rax], '/' ; jne .Lfu_l ; mov BYTE PTR [rdi + rax], 0 ; jmp .Lrescan
+.Lfu_r: mov BYTE PTR [rdi + 1], 0 ; jmp .Lrescan
+.La29: mov [rip + ui_fmode], r9d ; jmp .La_y
+.La30: /* start the selected song, or stop the running one */
+    cmp DWORD PTR [r12 + UI_SONG_PCT], 0 ; je .Lsgo ; mov DWORD PTR [r12 + UI_SONG_REQ], 2 ; jmp .La_y
+.La31: mov BYTE PTR [rip + ui_help], 0 ; mov QWORD PTR [rip + ui_hov], 0 ; jmp .La_y
+.Lsgo:
+    cmp DWORD PTR [r12 + UI_SONG_PCT], 0 ; jne .La_n ; call .Lfsong ; jc .La_n
+    push rbx ; sub rsp, 16 ; lea rdi, [rip + ui_spath] ; call .Lfjoin ; jc .Lsg_bad
+    lea rdi, [rip + ui_sparts] ; mov BYTE PTR [rdi], 0                       /* part list */
+    mov eax, [rip + ui_fmode] ; dec eax ; js .Lsg_o ; jnz .Lsg_sl ; mov DWORD PTR [rdi], 0x6F747561 ; mov BYTE PTR [rdi + 4], 0 ; jmp .Lsg_o
+.Lsg_sl: xor ebx, ebx
+.Lsg_sn: mov eax, ebx ; shl eax, 4 ; lea rcx, [rip + perf_slots] ; mov esi, [rcx + rax] ; dec esi ; cmp esi, PRESET_COUNT ; jae .Lsg_sc
+    mov edx, 1 ; call io_u64_pad ; mov rdi, rax
+.Lsg_sc: mov WORD PTR [rdi], ',' ; inc rdi ; inc ebx ; cmp ebx, 8 ; jb .Lsg_sn
+.Lsg_o: /* SONG-001.wav beside the song, never an existing file */
+    xor ebx, ebx
+.Lsg_on:
+    inc ebx ; cmp ebx, 999 ; ja .Lsg_bad ; lea rsi, [rip + ui_spath] ; lea rdi, [rip + ui_sout]
+.Lsg_cp: lodsb ; stosb ; test al, al ; jnz .Lsg_cp
+.Lsg_ex: dec rdi ; cmp BYTE PTR [rdi], '.' ; jne .Lsg_ex
+    mov BYTE PTR [rdi], '-' ; inc rdi ; mov esi, ebx ; mov edx, 3 ; call io_u64_pad ; mov DWORD PTR [rax], 0x7661772E ; mov BYTE PTR [rax + 4], 0
+    lea rdi, [rip + ui_sout] ; xor esi, esi ; mov eax, NR_access ; syscall ; test eax, eax ; jz .Lsg_on ; cmp eax, -2 ; jne .Lsg_bad
+    mov DWORD PTR [r12 + UI_SONG_REQ], 1 ; add rsp, 16 ; pop rbx ; jmp .La_y
+.Lsg_bad: mov DWORD PTR [r12 + UI_SONG_MSG], 2 ; add rsp, 16 ; pop rbx ; jmp .La_y
+
+/* Move the file selection to eax, clamped, and keep it in view */
+.Lfmove:
+    mov edx, [rip + ui_fcnt] ; dec edx ; js .La_n ; xor ecx, ecx ; call io_clamp ; mov [rip + ui_fsel], eax
+    mov ecx, eax ; lea eax, [rcx - SG_ROWS + 1] ; mov edx, ecx ; mov ecx, eax ; mov eax, [rip + ui_ftop] ; call io_clamp ; xor ecx, ecx ; cmp eax, ecx ; cmovl eax, ecx
+    mov [rip + ui_ftop], eax ; jmp .La_y
 
 /* ui_set_cue(r12, eax=cue): show any cue, dropping a search or sound filter that could hide it */
 .globl ui_set_cue
@@ -1167,7 +1385,7 @@ ui_set_cue:
 
 /* Find the control under (r13d, r14d): CF=1 none, else eax=action, esi=dir, r9d=col, r10d=row, r8=rect */
 .Lhit:
-    lea r11, [rip + .Lhits] ; mov edi, N_HIT
+    lea r11, [rip + .Lhits] ; mov edi, N_HIT ; cmp BYTE PTR [rip + ui_help], 2 ; jne .Lht_l ; lea r11, [rip + .Lshits] ; mov edi, N_SHIT
 .Lht_l:
     movzx ecx, WORD PTR [r11] ; mov eax, r13d ; sub eax, ecx ; js .Lht_n ; movzx ecx, WORD PTR [r11 + 8] ; call .Ldiv_u
     cmp ax, [r11 + 12] ; jae .Lht_n ; cmp dx, [r11 + 4] ; jae .Lht_n ; mov r9d, eax
@@ -1181,7 +1399,7 @@ ui_set_cue:
 .globl ui_click
 ui_click:
     push r12 ; push r13 ; push r14 ; mov r12, rdi ; mov r13d, esi ; mov r14d, edx
-    cmp BYTE PTR [rip + ui_help], 0 ; jne .Lck_h
+    cmp BYTE PTR [rip + ui_help], 1 ; je .Lck_h
     call .Lhit ; jc .Lck_o ; cmp eax, 16 ; je .Lck_a ; mov BYTE PTR [rip + ui_smode], 0
 .Lck_a: call .Ldo_act ; jmp .Lck_r
 .Lck_o: movzx eax, BYTE PTR [rip + ui_smode] ; mov BYTE PTR [rip + ui_smode], 0 ; jmp .Lck_r
@@ -1198,7 +1416,10 @@ ui_rclick:
 .globl ui_wheel
 ui_wheel:
     push r12 ; push r13 ; push r14 ; push rbx ; mov r12, rdi ; mov r13d, esi ; mov r14d, edx ; mov ebx, ecx
-    xor eax, eax ; cmp BYTE PTR [rip + ui_help], 0 ; jne .Lwh_r
+    xor eax, eax ; cmp BYTE PTR [rip + ui_help], 1 ; je .Lwh_r ; jb .Lwh_u
+    lea eax, [rbx + rbx*2] ; add eax, [rip + ui_ftop] ; mov edx, [rip + ui_fcnt] ; xor ecx, ecx ; sub edx, SG_ROWS ; cmovl edx, ecx ; call io_clamp
+    mov [rip + ui_ftop], eax ; call .La_y ; jmp .Lwh_r
+.Lwh_u:
     cmp r13d, CUE_X ; jl .Lwh_m ; cmp r14d, CUE_Y ; jl .Lwh_r ; cmp r14d, CUE_Y+CUE_H ; jge .Lwh_r
     call .Lsync ; lea eax, [rbx + rbx*2] ; add eax, [r12 + UI_LIST_SCROLL] ; call .Lscroll ; call .La_y ; jmp .Lwh_r
 .Lwh_m: call .Lhit ; mov ecx, 0 ; jc .Lwh_0 ; cmp eax, 9 ; jne .Lwh_0
@@ -1233,7 +1454,16 @@ ui_release: mov DWORD PTR [rdi + UI_DRAG_KNOB], -1 ; xor eax, eax ; ret
 .globl ui_key
 ui_key:
     push r12 ; mov r12, rdi ; mov edi, esi
-    cmp BYTE PTR [rip + ui_help], 0 ; je .Lk_s ; call .La17 ; jmp .Lkr
+    cmp BYTE PTR [rip + ui_help], 1 ; jb .Lk_s ; ja .Lk_g ; call .La17 ; jmp .Lkr
+.Lk_g: /* song panel */
+    mov DWORD PTR [r12 + UI_SONG_MSG], 0 ; lea rcx, [rip + .Lkr] ; push rcx ; mov eax, [rip + ui_fsel]
+    cmp esi, 9 ; je .La31 ; cmp esi, 32 ; je .La31 ; cmp esi, 22 ; je .Lfup
+    cmp esi, 36 ; jne .Lk_g1 ; call .Lfsong ; jc .Lfenter ; jmp .Lsgo
+.Lk_g1: dec eax ; cmp esi, 111 ; je .Lfmove ; add eax, 2 ; cmp esi, 116 ; je .Lfmove
+    add eax, SG_ROWS-2 ; cmp esi, 117 ; je .Lfmove ; sub eax, 2*SG_ROWS-2 ; cmp esi, 112 ; je .Lfmove
+    xor eax, eax ; cmp esi, 110 ; je .Lfmove ; mov eax, F_MAX ; cmp esi, 115 ; je .Lfmove
+    mov eax, [rip + ui_fmode] ; inc eax ; cmp esi, 114 ; je .Lk_g2 ; inc eax ; cmp esi, 113 ; jne .La_n       /* Left, Right: sound choice */
+.Lk_g2: mov ecx, 3 ; call .Ldiv_u ; mov [rip + ui_fmode], edx ; jmp .La_y
 .Lk_s:
     lea r8, [rip + ui_query] ; mov ecx, [rip + ui_qlen]
     cmp BYTE PTR [rip + ui_smode], 0 ; je .Lk_n

@@ -75,6 +75,7 @@ scales up to 2560×1600.
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
+| <kbd>O</kbd> or `Song` | Open the song panel: turn a MIDI file into a WAV (see below) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
 | Drag / wheel / double-click a macro | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
@@ -98,6 +99,29 @@ idle, `No audio player - export works` when no backend could start, and the
 result of the last WAV export, recording or sound slot until the next action. `Rec`
 counts the running time of a take, and the keyboard panel shows whether a MIDI
 port is connected.
+
+### Turning a MIDI song into a WAV
+
+Press <kbd>O</kbd> or click `Song`. The panel lists the folders and `.mid` / `.midi`
+files of the folder the app was started in. Pick a song and what plays it, then click
+`Make WAV`:
+
+| Sounds | Result | Same as |
+|---|---|---|
+| `This cue` | Every instrument plays the selected cue | `--midi` alone |
+| `One per instrument` | Each channel gets a fitting sound from the cue's feel and scene | `--parts auto` |
+| `My sounds` | The <kbd>F2</kbd> cue plays the first channel, <kbd>F3</kbd> the next, and so on. Empty slots and channels past the eighth are chosen for you | `--parts LIST` |
+
+- The current voicing and DNA tweaks apply to every part. A sound slot only lends its cue.
+- The result is saved beside the song as `SONG-001.wav`, `SONG-002.wav` and so on. It
+  never replaces a file.
+- You can close the panel and keep playing; the status field shows the progress. `Cancel`
+  stops the render and removes the unfinished file. Closing the app lets it finish.
+- Keys: <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>Return</kbd> opens a folder or starts the
+  song, <kbd>Backspace</kbd> goes up a folder, <kbd>←</kbd> <kbd>→</kbd> change the sounds,
+  <kbd>Esc</kbd> closes the panel.
+
+What a song file can contain is described under `--render FILE.wav --midi SONG.mid`.
 
 ### Playing live
 

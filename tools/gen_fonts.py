@@ -68,7 +68,7 @@ def oval(x0: int, y0: int, x1: int, y1: int):
         ('Q', x0, y0, mx, y0),
     ]
 
-# Unused punctuation (!"#$()*:;=?@[]^_`{|}~) emits 2-byte empty stub to preserve direct ASCII indexing.
+# Unused punctuation ("@\\^{|}~) emits 2-byte empty stub to preserve direct ASCII indexing.
 G: dict[str, tuple[int, list]] = {
     " ": (5, []),
     "%": (11, [[(9,2),(2,11)], oval(1,2,4,5), oval(7,8,10,11)]),
@@ -76,6 +76,8 @@ G: dict[str, tuple[int, list]] = {
     "'": (4, [[(2,1),(2,4)]]),
     "+": (9, [[(4,3),(4,10)], [(1,6),(8,6)]]),
     ",": (4, [[(2,11),(1,14)]]),
+    "_": (9, [[(0,13),(9,13)]]),
+    "?": (8, [[(1,3),('Q',1,1,4,1),('Q',7,1,7,4),('Q',7,6,4,7),(4,8)], [(4,11),(4,12)]]),
     "-": (7, [[(1,7),(6,7)]]),
     ".": (4, [[(2,11),(2,12)]]),
     "/": (7, [[(6,1),(1,12)]]),

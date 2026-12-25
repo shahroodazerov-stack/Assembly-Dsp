@@ -153,6 +153,9 @@ perf_rec_on:    .space 4               /* user wants to record */
 perf_rec_fd1:   .space 4
 perf_msg:       .space 4               /* note until the next key or click: 1 slot saved, 2 take saved, 3 take failed */
 perf_take:      .space 4               /* number of the last take */
+.balign 8
+.globl perf_prog
+perf_prog:      .space 8               /* 0, or where a song render counts: u64 frames done, frames expected */
 
 .section .text
 
@@ -163,6 +166,11 @@ perf_reset:
     lea rdi, [rip + perf_kn] ; mov eax, -1 ; mov ecx, PF_KEYS / 2 ; rep stosd
     lea rdi, [rip + perf_cnt] ; xor eax, eax ; mov ecx, 64 ; rep stosd
     mov [rip + perf_nheld], eax ; ret
+
+/* perf_quiet(r12): drop held keys, pedals and pitch bend, so an offline render starts clean. */
+.globl perf_quiet
+perf_quiet:
+    call .Lmidi_panic ; and QWORD PTR [rip + dsp_bend_tgt], 0 ; mov edi, -1 ; xor esi, esi ; jmp .Lpedal
 
 /* perf_init(r12): load the user slots. */
 .globl perf_init
@@ -448,6 +456,8 @@ perf_rec_write:
     mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
 .Lsr_m:
     mov ebx, MF_BLOCK ; cmp r13, rbx ; cmovb rbx, r13 ; sub r13, rbx
+    mov rax, [rip + perf_prog] ; test rax, rax ; jz .Lsr_p ; add [rax], rbx
+.Lsr_p:
     lea r15, [rip + perf_blk] ; mov rdi, r15 ; mov esi, ebx ; call dsp_render_block
     mov rdi, r15 ; mov esi, ebx ; cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; je .Lsr_x ; call perf_rec_write ; jmp .Lsr_l
 .Lsr_x: call .Lmix_add ; jmp .Lsr_l
@@ -640,6 +650,10 @@ perf_render_midi:
     shl rsi, 3 ; xor edi, edi ; mov edx, PROT_READ|PROT_WRITE ; mov r10d, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE
     mov r8, -1 ; xor r9d, r9d ; mov eax, NR_mmap ; syscall ; test rax, rax ; js .Lsg_e ; mov [rbp + SG_MIX], rax
 .Lsg_o:
+    mov rcx, [rip + perf_prog] ; test rcx, rcx ; jz .Lsg_np
+    mov eax, 1 ; cmp QWORD PTR [rbp + SG_PARTS], 0 ; je .Lsg_n1 ; popcnt eax, DWORD PTR [rbp + SG_USED]
+.Lsg_n1: imul rax, [rbp + SG_LEN] ; mov [rcx + 8], rax
+.Lsg_np:
     mov rdi, [rbp + SG_OUT] ; call io_open_write ; test eax, eax ; js .Lsg_e
     call .Lwav_begin ; js .Lsg_x ; cmp QWORD PTR [rbp + SG_PARTS], 0 ; jne .Lsg_en
     mov DWORD PTR [rbp + SG_MODE], SM_WAV ; mov edx, [rbp + SG_CUE] ; call .Lsong_load ; call .Lsong_play ; jc .Lsg_x ; jmp .Lsg_ok
