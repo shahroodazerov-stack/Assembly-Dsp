@@ -26,6 +26,7 @@
 .equ CP_OUT,     32
 .equ CP_NOUT,    44
 .equ CP_IN_EV,   48
+.equ CP_OUT_EV,  56
 .equ CE_TIME,    4
 .equ CE_SPACE,   8
 .equ CE_TYPE,    10
@@ -64,11 +65,15 @@
              .long .Lcl_save - .Lcl_exts, .Lcl_load - .Lcl_exts                                    /* state */
              .long .Lcl_a_count - .Lcl_exts, .Lcl_a_get - .Lcl_exts                                /* audio ports */
              .long .Lcl_n_count - .Lcl_exts, .Lcl_n_get - .Lcl_exts                                /* note ports */
-.equ CL_NEXTS, 12
+             .long cg_f_is - .Lcl_exts, cg_f_pref - .Lcl_exts, cg_f_create - .Lcl_exts, cg_f_destroy - .Lcl_exts, cg_f_scale - .Lcl_exts    /* gui: src/clap_ui.s */
+             .long cg_f_get - .Lcl_exts, cg_f_can - .Lcl_exts, cg_f_hints - .Lcl_exts, cg_f_adjust - .Lcl_exts, cg_f_set - .Lcl_exts
+             .long cg_f_parent - .Lcl_exts, cg_f_trans - .Lcl_exts, cg_f_title - .Lcl_exts, cg_f_show - .Lcl_exts, cg_f_hide - .Lcl_exts
+.equ CL_NEXTS, 27
 .Lcl_ext_ids: .asciz "clap.params" ; .byte 0
               .asciz "clap.state" ; .byte 6
               .asciz "clap.audio-ports" ; .byte 8
               .asciz "clap.note-ports" ; .byte 10
+              .asciz "clap.gui" ; .byte 12
               .byte 0
 .Lcl_factory_id: .asciz "clap.plugin-factory"
 .Lcl_id:     .asciz "org.celluloid86.celluloid86"
@@ -116,6 +121,7 @@ cl_hr:       .zero CL_HIST*4
 cl_kern:     .zero (CL_PHASES + 1)*CL_TAPS*4
 cl_blk:      .zero CL_BLOCK*4      /* engine output, s16 stereo */
 cl_text:     .zero 128
+.globl cl_val
 cl_val:      .zero CL_PARAMS*8     /* what the host set, f64 */
 cl_plugin:   .zero 12*8            /* clap_plugin */
 cl_fn:       .zero CL_NEXTS*8
@@ -156,11 +162,10 @@ cl_end:
 .Lstreq: mov al, [rdi] ; cmp al, [rsi] ; jne 1f ; inc rdi ; inc rsi ; test al, al ; jnz .Lstreq
 1:  ret
 
-/* create_plugin(factory, host, id): a private copy of this library's image */
-.Lcl_f_create:
-    ENTER
-    mov rdi, rdx ; lea rsi, [rip + .Lcl_id] ; call .Lstreq ; jne .Lcc_f
-    lea r14, [rip + __ehdr_start] ; lea r13, [rip + _end] ; sub r13, r14
+/* cl_image(r14 = the loaded library) -> rax = base of a private copy of it, 0 = refused */
+.globl cl_image
+cl_image:
+    push rbx ; push rbp ; push r13 ; push r15 ; lea r13, [rip + _end] ; lea rax, [rip + __ehdr_start] ; sub r13, rax
     xor edi, edi ; mov rsi, r13 ; mov edx, PROT_READ|PROT_WRITE ; mov r10d, MAP_ANON_PRIVATE ; mov r8, -1 ; xor r9d, r9d
     mov eax, NR_mmap ; syscall ; test rax, rax ; js .Lcc_f ; mov rbx, rax
     movzx r15d, WORD PTR [r14 + 56] ; mov rbp, [r14 + 32] ; add rbp, r14                      /* program headers */
@@ -170,21 +175,35 @@ cl_end:
     mov eax, [rbp + 4] ; test eax, 2 ; jnz .Lcc_n ; mov edx, PROT_READ ; test eax, 1 ; jz 1f ; mov edx, PROT_READ|PROT_EXEC
 1:  mov rdi, [rbp + 16] ; mov rsi, rdi ; add rsi, [rbp + 40] ; and rdi, -4096 ; sub rsi, rdi ; add rdi, rbx
     mov eax, NR_mprotect ; syscall ; test eax, eax ; js .Lcc_u
-.Lcc_n: add rbp, 56 ; dec r15d ; jnz .Lcc_s
-    lea rdi, [rip + .Lcl_desc] ; lea rsi, [rip + .Lcl_destroy] ; mov rdx, rbx
-    lea rax, [rip + .Lcl_wire] ; sub rax, r14 ; add rax, rbx ; call rax ; LEAVE_
+.Lcc_n: add rbp, 56 ; dec r15d ; jnz .Lcc_s ; mov rax, rbx ; jmp .Lcc_r
 .Lcc_u: mov rdi, rbx ; mov rsi, r13 ; mov eax, NR_munmap ; syscall
-.Lcc_f: xor eax, eax ; LEAVE_
+.Lcc_f: xor eax, eax
+.Lcc_r: pop r15 ; pop r13 ; pop rbp ; pop rbx ; ret
+
+/* cl_lib() -> rax = the loaded library this copy came from */
+.globl cl_lib
+cl_lib: lea rcx, [rip + .Lcl_desc] ; lea rdx, [rip + __ehdr_start] ; sub rcx, rdx ; mov rax, [rip + cl_plugin] ; sub rax, rcx ; ret
+
+/* create_plugin(factory, host, id) */
+.Lcl_f_create:
+    ENTER
+    mov rbp, rsi ; mov rdi, rdx ; lea rsi, [rip + .Lcl_id] ; call .Lstreq ; jne .Lcr_f
+    lea r14, [rip + __ehdr_start] ; call cl_image ; test rax, rax ; jz .Lcr_f
+    lea rdi, [rip + .Lcl_desc] ; lea rsi, [rip + .Lcl_destroy] ; mov rdx, rax ; mov rcx, rbp
+    lea rax, [rip + .Lcl_wire] ; sub rax, r14 ; add rax, rdx ; call rax ; LEAVE_
+.Lcr_f: xor eax, eax ; LEAVE_
 
 .Lcl_destroy:                      /* stays in the library: the copy cannot unmap itself */
-    mov rdi, [rdi + 8] ; lea rsi, [rip + _end] ; lea rax, [rip + __ehdr_start] ; sub rsi, rax ; mov eax, NR_munmap ; syscall ; ret
+    push rbx ; mov rbx, [rdi + 8] ; lea rdx, [rip + __ehdr_start] ; lea rax, [rip + cg_f_destroy] ; sub rax, rdx ; add rax, rbx ; call rax    /* a window left open */
+    mov rdi, rbx ; pop rbx ; lea rsi, [rip + _end] ; lea rax, [rip + __ehdr_start] ; sub rsi, rax ; mov eax, NR_munmap ; syscall ; ret
 
 /* ------------------------------------------------------------------ */
 /* Everything below runs in an instance's own copy                     */
 /* ------------------------------------------------------------------ */
 
-/* .Lcl_wire(rdi = descriptor, rsi = destroy, rdx = image base) -> rax = clap_plugin */
+/* .Lcl_wire(rdi = descriptor, rsi = destroy, rdx = image base, rcx = host) -> rax = clap_plugin */
 .Lcl_wire:
+    mov [rip + cg_host], rcx
     lea r8, [rip + cl_plugin] ; mov [r8], rdi ; mov [r8 + 8], rdx
     lea r9, [rip + .Lcl_plug] ; xor ecx, ecx
 1:  movsxd rax, DWORD PTR [r9 + rcx*4] ; add rax, r9 ; mov [r8 + rcx*8 + 16], rax ; inc ecx ; cmp ecx, 10 ; jb 1b
@@ -258,7 +277,7 @@ cl_end:
     mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0 ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
 1:  call dsp_is_active ; test eax, eax ; jnz 2f ; call drum_busy ; test eax, eax ; jnz 2f
     lea rdi, [rip + cl_blk] ; mov ecx, ebx ; rep stosd ; pop rbx ; ret
-2:  lea rdi, [rip + cl_blk] ; mov esi, ebx ; call drum_live ; pop rbx ; ret
+2:  lea rdi, [rip + cl_blk] ; mov esi, ebx ; call drum_live ; lea rsi, [rip + cl_blk] ; mov ecx, ebx ; pop rbx ; jmp cg_meter
 
 /* .Lrender(ebp = up to frame, r13d = from frame; r14, r15 = left, right): moves r13d */
 .Lrender:
@@ -304,7 +323,8 @@ cl_end:
     mov rax, [rbx + CP_OUT] ; mov QWORD PTR [rax + 24], 0 ; cmp DWORD PTR [rax + 16], 2 ; jb .Lpr_err ; mov rax, [rax] ; test rax, rax ; jz .Lpr_err
     mov r14, [rax] ; mov r15, [rax + 8] ; xor r13d, r13d ; mov [rsp], r13 ; mov [rsp + 8], r13
     call .Lfp_on ; xor eax, eax ; xchg eax, [rip + cl_sync] ; test eax, eax ; jz 1f ; call .Lapply_all
-1:  mov rdi, [rbx + CP_IN_EV] ; test rdi, rdi ; jz .Lpr_end ; call [rdi + 8] ; mov [rsp], eax
+1:  mov rsi, [rbx + CP_OUT_EV] ; call cg_drain
+    mov rdi, [rbx + CP_IN_EV] ; test rdi, rdi ; jz .Lpr_end ; call [rdi + 8] ; mov [rsp], eax
 .Lpr_e:
     mov esi, [rsp + 8] ; cmp esi, [rsp] ; jae .Lpr_end ; inc DWORD PTR [rsp + 8]
     mov rdi, [rbx + CP_IN_EV] ; call [rdi + 16] ; test rax, rax ; jz .Lpr_e ; mov [rsp + 16], rax
@@ -313,6 +333,7 @@ cl_end:
 .Lpr_end:
     mov ebp, [rbx + CP_FRAMES] ; call .Lrender
     call dsp_is_active ; mov ebx, eax ; call drum_busy ; or ebx, eax ; call .Lfp_off
+    mov [rip + cg_busy], ebx ; inc DWORD PTR [rip + cg_beat] ; or ebx, [rip + cg_open]                 /* an open window may start a note any time */
     mov eax, 4 ; mov ecx, 1 ; test ebx, ebx ; cmovnz eax, ecx ; LEAVE_
 .Lpr_err: xor eax, eax ; LEAVE_
 
@@ -333,8 +354,9 @@ cl_end:
 .Lev_go: and esi, 127 ; jmp perf_midi_msg
 .Lev_p: mov edi, [rax + CE_PARAM] ; movsd xmm0, [rax + CE_VALUE]            /* runs on */
 
-/* .Lset(edi = parameter, xmm0 = value) */
-.Lset:
+/* cl_set(edi = parameter, xmm0 = value) */
+.globl cl_set
+cl_set:
     cmp edi, CL_PARAMS ; jae .Lev_r
     lea rcx, [rip + .Lcl_min] ; maxsd xmm0, [rcx + rdi*8] ; lea rcx, [rip + .Lcl_max] ; minsd xmm0, [rcx + rdi*8]      /* not a number -> lowest */
     lea ecx, [rdi - CL_MACRO0] ; cmp ecx, 8 ; jb 1f ; cvtsd2si eax, xmm0 ; cvtsi2sd xmm0, eax
@@ -371,7 +393,10 @@ cl_end:
 .Lcopy: lodsb ; stosb ; test al, al ; jnz .Lcopy ; ret
 
 /* get_value(plugin, id, f64 *) */
-.Lcl_p_get: cmp esi, CL_PARAMS ; jae .Lcl_null ; lea rcx, [rip + cl_val] ; mov rax, [rcx + rsi*8] ; mov [rdx], rax ; mov eax, 1 ; ret
+.Lcl_p_get:
+    cmp esi, CL_PARAMS ; jae .Lcl_null
+    push rdx ; push rsi ; sub rsp, CL_PARAMS*8 ; mov rdi, rsp ; call cg_view ; mov rsi, [rsp + CL_PARAMS*8] ; mov rax, [rsp + rsi*8]
+    add rsp, CL_PARAMS*8 + 8 ; pop rdx ; mov [rdx], rax ; mov eax, 1 ; ret
 
 /* .Ltext(edi = parameter, esi = value): writes at most 100 bytes to rsp-independent rbp */
 .Ltext:
@@ -409,10 +434,10 @@ cl_end:
 /* flush(plugin, in events, out events): parameter changes while no audio runs */
 .Lcl_p_flush:
     ENTER
-    mov rbx, rsi ; mov rdi, rsi ; test rsi, rsi ; jz 3f ; call [rdi + 8] ; mov r14d, eax ; xor r13d, r13d
+    mov [rsp], rdx ; mov rbx, rsi ; mov rdi, rsi ; test rsi, rsi ; jz 3f ; call [rdi + 8] ; mov r14d, eax ; xor r13d, r13d
 1:  cmp r13d, r14d ; jae 3f ; mov rdi, rbx ; mov esi, r13d ; call [rdi + 16] ; inc r13d
     test rax, rax ; jz 1b ; cmp DWORD PTR [rax + CE_SPACE], 5 << 16 ; jne 1b ; call .Levent ; jmp 1b
-3:  LEAVE_
+3:  mov rsi, [rsp] ; call .Lfp_on ; call cg_drain ; call .Lfp_off ; LEAVE_
 
 /* ------------------------------------------------------------------ */
 /* State: magic, then every parameter as f64                           */
@@ -421,11 +446,11 @@ cl_end:
 .Lcl_save:                         /* (plugin, ostream) */
     ENTER
     sub rsp, 128 ; mov rbx, rsi ; movabs rax, CL_MAGIC ; mov [rsp], rax
-    lea rsi, [rip + cl_val] ; lea rdi, [rsp + 8] ; mov ecx, CL_PARAMS ; rep movsq ; call .Lstream ; add rsp, 128 ; LEAVE_
+    lea rdi, [rsp + 8] ; call cg_view ; call .Lstream ; add rsp, 128 ; LEAVE_
 .Lcl_load:                         /* (plugin, istream): all or nothing */
     ENTER
     sub rsp, 128 ; mov rbx, rsi ; call .Lstream ; test eax, eax ; jz 2f
-    movabs rax, CL_MAGIC ; cmp [rsp], rax ; mov eax, 0 ; jne 2f ; xor ecx, ecx ; lea rdx, [rip + cl_val]
+    movabs rax, CL_MAGIC ; cmp [rsp], rax ; mov eax, 0 ; jne 2f ; call cg_forget ; xor ecx, ecx ; lea rdx, [rip + cl_val]
 1:  lea rax, [rip + .Lcl_min] ; movsd xmm0, [rsp + rcx*8 + 8] ; maxsd xmm0, [rax + rcx*8] ; lea rax, [rip + .Lcl_max] ; minsd xmm0, [rax + rcx*8]
     movsd [rdx + rcx*8], xmm0 ; inc ecx ; cmp ecx, CL_PARAMS ; jb 1b
     mov DWORD PTR [rip + cl_sync], 1 ; mov eax, 1
