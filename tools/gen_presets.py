@@ -1702,6 +1702,8 @@ def _weather(ftype, cutoff, **kw):
 _GUSTS = dict(lfo_shape=(0, 0), lfo_rate=(36, 56), lfo_depth=(140, 158))  # 0.17-0.27 Hz swells
 _STEADY = dict(lfo_depth=(0, 24))
 _HARMONICS = dict(cutoff=(90, 104))  # touched at the node: nearly a pure tone
+_HORN = dict(wave1=(2, 2), wave2=(2, 2))
+_TRUMPET = dict(wave1=(3, 3), wave2=(2, 2))
 CUE_VOICES = {
     # Felt piano
     (1, 0): dict(detune=(64, 96)),  # detuned, damp
@@ -1731,14 +1733,16 @@ CUE_VOICES = {
     (10, 4): dict(wave1=(0, 0)),  # a settling room: bare sine
     (14, 4): dict(mix=(110, 140)),  # the earth: fuller octave
     (11, 4): dict(wave1=(2, 3), decay=(100, 116), sustain=(50, 80)),  # fists on a door
-    # Brass (wave2 7 = muted horn)
-    (1, 5): dict(wave2=(7, 7)),
-    (4, 5): dict(wave2=(7, 7), reverb=(205, 235), attack=(40, 48)),  # marching, two streets away
-    (9, 5): dict(wave2=(7, 7), attack=(40, 48)),  # sly, tongued
-    (7, 5): dict(attack=(20, 28), decay=(76, 96), sustain=(140, 165)),  # clipped
-    (11, 5): dict(drive=(130, 190)),
-    (12, 5): dict(attack=(96, 120)),  # veiled
-    (14, 5): dict(reverb=(220, 240)),
+    # Brass: wave1 picks the instrument (2 horn, 3 trumpet), wave2 7 = muted; only cues that say so are
+    (0, 5): _HORN, (3, 5): _HORN, (5, 5): _HORN, (8, 5): _HORN, (10, 5): _HORN,
+    (1, 5): dict(_HORN, wave2=(7, 7)), (2, 5): dict(_HORN, wave2=(7, 7)),  # a stopped-horn sigh
+    (12, 5): dict(_HORN, attack=(96, 120)),  # veiled
+    (14, 5): dict(_HORN, reverb=(220, 240)),
+    (6, 5): _TRUMPET, (13, 5): _TRUMPET, (15, 5): _TRUMPET,
+    (4, 5): dict(_TRUMPET, wave2=(7, 7), reverb=(205, 235), attack=(40, 48)),  # marching, two streets away
+    (9, 5): dict(_TRUMPET, wave2=(7, 7), attack=(40, 48)),  # sly, tongued
+    (7, 5): dict(_TRUMPET, attack=(20, 28), decay=(76, 96), sustain=(140, 165)),  # clipped
+    (11, 5): dict(_TRUMPET, drive=(130, 190)),
     # Choir
     (1, 6): dict(cutoff=(136, 152)), (4, 6): dict(cutoff=(124, 142)),
     (2, 6): {**_HUM, **_SOLO}, (10, 6): {**_HUM, **_SOLO},
