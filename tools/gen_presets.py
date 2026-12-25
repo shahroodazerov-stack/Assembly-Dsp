@@ -1738,7 +1738,7 @@ CUE_VOICES = {
     (13, 1): dict(attack=(3, 4), decay=(110, 126), mix=(220, 240), sustain=(0, 0), chorus=(0, 20)),  # pizzicato
     # Glass / FM bells
     (4, 2): dict(decay=(140, 176)),  # worn music box
-    (11, 2): dict(drive=(130, 170), decay=(110, 150)),
+    (11, 2): dict(drive=(130, 170), decay=(110, 150), reverb=(190, 215)),
     (3, 3): dict(decay=(140, 176)),  # music box
     (4, 3): dict(cutoff=(186, 200)),  # car radio: the dullest bells, but still struck metal
     **{(c, 3): dict(cutoff=(208, 224)) for c in (1, 2, 10)},
@@ -1746,13 +1746,14 @@ CUE_VOICES = {
     (9, 3): dict(cutoff=(208, 224), delay=(100, 140)),
     (11, 3): dict(drive=(190, 230), mix=(235, 250)),
     # Sub pulse
-    (6, 4): dict(wave1=(0, 0), decay=(84, 104), sustain=(0, 40)),  # war drum
+    (6, 4): dict(wave1=(0, 0), noise=(150, 200), cutoff=(190, 210), decay=(84, 104), sustain=(0, 40)),  # war drum
     (1, 4): dict(wave1=(0, 0)),  # just below hearing
     (2, 4): dict(wave1=(0, 1), decay=(128, 164), sustain=(60, 90)),  # heartbeat
     (3, 4): dict(wave1=(0, 1), decay=(118, 134), sustain=(60, 90)),
+    (13, 4): dict(wave1=(3, 4), cutoff=(182, 200)), (15, 4): dict(wave1=(3, 3), cutoff=(180, 196)),  # bopping; huge
     (10, 4): dict(wave1=(0, 0)),  # a settling room: bare sine
     (14, 4): dict(mix=(110, 140)),  # the earth: fuller octave
-    (11, 4): dict(wave1=(2, 3), decay=(100, 116), sustain=(50, 80)),  # fists on a door
+    (11, 4): dict(wave1=(3, 4), cutoff=(236, 255), reso=(80, 110), decay=(100, 116), sustain=(50, 80)),  # fists on a door
     # Brass: wave1 picks the instrument (2 horn, 3 trumpet), wave2 7 = muted; only cues that say so are
     (0, 5): dict(_HORN, detune=(18, 26)),  # a wide section
     (3, 5): dict(_HORN, attack=(28, 38)), (5, 5): dict(_HORN, attack=(28, 38)),
@@ -1799,8 +1800,12 @@ CUE_VOICES = {
     (2, 10): dict(cutoff=(120, 144)), (3, 10): dict(cutoff=(130, 150)),
     (7, 10): dict(cutoff=(112, 140)), (9, 10): dict(cutoff=(120, 144)),
     (1, 10): dict(cutoff=(110, 126)), (12, 10): dict(cutoff=(130, 150)),
-    (10, 10): dict(mix=(0, 10), sub=(0, 0)),  # thin
+    (10, 10): dict(mix=(0, 10), sub=(0, 0), cutoff=(186, 204)),  # thin shimmer
     (14, 10): dict(sub=(190, 220)),  # pedal weight
+    (0, 10): dict(cutoff=(236, 248), sub=(16, 40)), (6, 10): dict(cutoff=(238, 250), reso=(56, 76)),
+    (5, 10): dict(cutoff=(244, 255), reso=(56, 76), sub=(8, 32)),  # wide-open filters
+    (11, 10): dict(cutoff=(246, 255), reso=(100, 130), drive=(150, 200), noise=(70, 100)),  # wall of fire
+    (15, 10): dict(cutoff=(246, 255), reso=(70, 92)),
     # Noise texture (ftype 0/1 low-pass, 2 band, 3 high-pass)
     (0, 11): _weather(1, (132, 146), **_GUSTS),  # wind and distant thunder
     (1, 11): _weather(2, (160, 176)),  # scraping
@@ -1821,10 +1826,26 @@ CUE_VOICES = {
     (5, 13): _PLUCKED_BASS, (9, 13): _PLUCKED_BASS, (13, 13): _PLUCKED_BASS,
     (7, 13): dict(decay=(88, 104), sustain=(0, 0)),  # ticking
     (11, 13): dict(drive=(170, 215)),
-    # Drone / hybrid hit
-    (13, 14): dict(lfo_rate=(190, 204)),
-    (1, 14): dict(cutoff=(110, 126)), (3, 14): dict(cutoff=(118, 134)),
-    (6, 14): dict(sub=(200, 230)),
+    # Drone: sine, triangle and hollow waves (0, 1, 6) are nearly pure tones; saw, square, pulse and the
+    # stereo stack (2-5) carry overtones for the filter to shape.
+    # Filter type 4 lets a metallic edge through, so the soft feels leave it out.
+    (0, 14): dict(ftype=(0, 1), wave1=(5, 5), wave2=(0, 2), cutoff=(168, 184)),  # faint overtone choirs
+    (1, 14): dict(wave1=(5, 5), wave2=(3, 4), cutoff=(140, 154)),  # slow metallic breathing
+    (2, 14): dict(ftype=(0, 1), wave1=(1, 5), wave2=(1, 2), cutoff=(138, 154)),
+    (3, 14): dict(wave1=(0, 1), wave2=(0, 2), cutoff=(134, 148)),  # night-light
+    (4, 14): dict(ftype=(0, 1), wave1=(1, 2), wave2=(2, 3), cutoff=(144, 160)),
+    (5, 14): dict(wave1=(5, 5), wave2=(2, 3), cutoff=(188, 206)),  # lifting
+    (6, 14): dict(ftype=(0, 1), wave1=(2, 2), wave2=(2, 3), cutoff=(172, 188), sub=(200, 230)),  # deep heroic
+    (7, 14): dict(wave1=(3, 5), wave2=(1, 3), cutoff=(166, 182)),  # nervous
+    (8, 14): dict(ftype=(0, 1), wave1=(5, 5), wave2=(0, 2), cutoff=(162, 178)),  # soft upper fifths
+    (9, 14): dict(wave1=(0, 3), wave2=(3, 4), cutoff=(148, 164)),  # cryptic, shifting
+    (10, 14): dict(ftype=(0, 1), wave1=(1, 5), wave2=(0, 2), cutoff=(150, 166)),
+    (11, 14): dict(wave1=(3, 4), wave2=(2, 4), cutoff=(226, 244), reso=(110, 140), drive=(130, 180)),  # howling, grinding
+    (12, 14): dict(ftype=(0, 1), wave1=(5, 5), wave2=(0, 1), cutoff=(164, 180), sub=(0, 20)),  # weightless
+    (13, 14): dict(wave1=(2, 2), wave2=(1, 3), cutoff=(180, 198), lfo_rate=(190, 204)),  # rubbery wobble
+    (14, 14): dict(ftype=(0, 1), wave1=(5, 5), wave2=(0, 2), cutoff=(158, 174)),  # halo
+    (15, 14): dict(wave1=(4, 5), wave2=(2, 4), cutoff=(200, 218)),  # glowing
+    # Hybrid hit
     (2, 15): dict(reverb=(215, 235)), (3, 15): dict(cutoff=(140, 176)),
     (7, 15): dict(reverb=(0, 24)),  # silenced room
     (10, 15): dict(reverb=(210, 230)),
