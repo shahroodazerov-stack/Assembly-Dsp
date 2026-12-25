@@ -21,7 +21,6 @@
 .equ KC_SHIFT_L,    50
 .equ KC_SHIFT_R,    62
 .equ KC_RECORD,     54             /* C */
-.equ KC_IDEA,       31             /* I */
 .equ KC_F2,         68
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
@@ -295,7 +294,7 @@ perf_key_down:
 .Lkd_ui: mov eax, -1 ; ret
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
-    cmp esi, KC_RECORD ; je perf_rec_toggle ; cmp esi, KC_IDEA ; je perf_idea
+    cmp esi, KC_RECORD ; je perf_rec_toggle
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
 .Lkd_ped: mov edi, PD_SHIFT ; mov esi, 1 ; call perf_pedal_set

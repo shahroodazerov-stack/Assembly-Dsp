@@ -162,6 +162,16 @@ else
     fail "desktop password file"; grep -v '^ok' "$OUT/x11_auth.txt" | sed 's/^/      /'
 fi
 
+inst="$OUT/in st"                                # a folder with a space in its name
+if make -s install PREFIX="$inst" CLAPDIR="$inst/clap" >"$OUT/install.txt" 2>&1 &&
+   "$(sed -n 's/^Exec="\(.*\)" --ui$/\1/p' "$inst/share/applications/celluloid86.desktop")" --version >/dev/null &&
+   [ -f "$(sed -n 's/^Icon=//p' "$inst/share/applications/celluloid86.desktop")" ] && [ -f "$inst/clap/celluloid86.clap" ] &&
+   make -s uninstall PREFIX="$inst" CLAPDIR="$inst/clap" >>"$OUT/install.txt" 2>&1 && [ -z "$(find "$inst" -type f)" ]; then
+    pass "make install adds a working menu entry, make uninstall removes every file"
+else
+    fail "make install"; sed 's/^/      /' "$OUT/install.txt"
+fi
+
 # ---------------------------------------------------------------------------
 section "benchmark"
 if run_capture "--bench --preset 173 --seconds 2" "$OUT/bench.txt" 0 "$BIN" --bench --preset 173 --seconds 2; then

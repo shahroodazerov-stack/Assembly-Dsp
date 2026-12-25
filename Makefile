@@ -16,7 +16,7 @@ OBJS     := $(BUILD)/main.o $(BUILD)/io.o $(BUILD)/dsp.o $(BUILD)/fx.o $(BUILD)/
             $(BUILD)/presets.o $(BUILD)/preset_text.o $(BUILD)/font.o \
             $(BUILD)/ui.o $(BUILD)/x11.o $(BUILD)/perform.o $(BUILD)/drums.o $(BUILD)/layer.o $(BUILD)/idea.o
 
-.PHONY: all raw clap clean check run render shots demo-reel docs-assets
+.PHONY: all raw clap clean check run render shots demo-reel docs-assets install uninstall
 all: $(BIN) $(RAW_BIN) $(CLAP)
 
 raw: $(RAW_BIN)
@@ -53,6 +53,25 @@ $(BIN): $(OBJS) $(PACK_CM) src/stage0.s src/loader.s tools/pack.py
 
 run: $(RAW_BIN)
 	./$(RAW_BIN)
+
+# The program (the unpacked one, which opens at once), its entry in the applications menu, and the plugin.
+PREFIX   ?= $(HOME)/.local
+CLAPDIR  ?= $(HOME)/.clap
+APP      := $(PREFIX)/bin/celluloid86
+DESKTOP  := $(PREFIX)/share/applications/celluloid86.desktop
+ICON     := $(PREFIX)/share/icons/hicolor/scalable/apps/celluloid86.svg
+
+install: $(RAW_BIN) $(CLAP)
+	install -Dm755 $(RAW_BIN) "$(DESTDIR)$(APP)"
+	install -Dm755 $(CLAP) "$(DESTDIR)$(CLAPDIR)/celluloid86.clap"
+	install -Dm644 assets/celluloid86.svg "$(DESTDIR)$(ICON)"
+	install -d "$(DESTDIR)$(PREFIX)/share/applications"
+	printf '%s\n' '[Desktop Entry]' Type=Application 'Name=Celluloid 86' 'Comment=Film score synthesizer' \
+	  'Exec="$(APP)" --ui' 'Icon=$(ICON)' 'Categories=AudioVideo;Audio;Midi;' \
+	  StartupWMClass=Celluloid86 >"$(DESTDIR)$(DESKTOP)"
+
+uninstall:
+	rm -f "$(DESTDIR)$(APP)" "$(DESTDIR)$(CLAPDIR)/celluloid86.clap" "$(DESTDIR)$(ICON)" "$(DESTDIR)$(DESKTOP)"
 
 render: $(BIN)
 	./$(BIN) --render $(BUILD)/preview.wav --preset 173 --note 60 --duration 8

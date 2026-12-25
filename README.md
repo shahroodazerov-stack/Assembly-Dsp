@@ -270,9 +270,13 @@ See [docs/TESTING.md](docs/TESTING.md) for the complete verification matrix and 
 ```bash
 git clone https://github.com/shahroodazerov-stack/Assembly-Dsp.git
 cd Assembly-Dsp
-make
-./build/celluloid86
+make install
 ```
+
+This puts Celluloid 86 in your applications menu, the command in `~/.local/bin/celluloid86`
+and the plugin in `~/.clap/`. `make uninstall` removes them. To try it without installing,
+run `make run`. The packed `build/celluloid86` also works, but unpacks for about 5 seconds
+before its window opens.
 
 `make` builds both the 39.9 KiB packed binary (`build/celluloid86`) and the 107.1 KiB
 unpacked binary (`build/celluloid86.raw`).
@@ -287,11 +291,7 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 ### Use it in a music program
 
 `make` also builds `build/celluloid86.clap`, a CLAP instrument plugin for Linux music
-programs that support CLAP, with the same window. Copy it to `~/.clap/` and rescan plugins:
-
-```bash
-mkdir -p ~/.clap && cp build/celluloid86.clap ~/.clap/
-```
+programs that support CLAP, with the same window. `make install` copies it to `~/.clap/`. Then rescan plugins there.
 
 ### Live UI controls
 
@@ -309,6 +309,7 @@ mkdir -p ~/.clap && cp build/celluloid86.clap ~/.clap/
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take) |
+| <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | MIDI keyboard | Plugged-in USB/ALSA keyboards work with velocity, sustain pedal and mod wheel, and pads on channel 10 play a drum kit (see the manual) |
 | <kbd>O</kbd> or `MIDI song` | Turn a MIDI song into a WAV with one cue, one sound per instrument, or your own sounds |

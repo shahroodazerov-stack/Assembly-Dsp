@@ -20,11 +20,17 @@ packed) and `build/celluloid86.raw` (**`70,960` bytes**, 69.3 KiB unpacked) are
 self-contained static stripped x86-64 ELF executables with no libc and no dynamic
 section. Requires a Linux x86-64 CPU with **AVX2 + FMA + F16C**.
 
-To install manually:
+To install for your user:
 
 ```bash
-install -Dm755 build/celluloid86.raw ~/.local/bin/celluloid86   # opens at once; the packed file unpacks for seconds first
+make install       # menu entry, ~/.local/bin/celluloid86 and ~/.clap/celluloid86.clap
+make uninstall     # removes those files; your favourites, sounds and recordings stay
 ```
+
+`PREFIX` and `CLAPDIR` change the folders, for example
+`make && sudo make install PREFIX=/usr/local CLAPDIR=/usr/lib/clap`. The installed program is
+the unpacked one, which opens at once; the packed file unpacks for about 5 seconds first.
+Started from the menu, the program saves recordings and exports in your home folder.
 
 ## 2. Running the instrument
 
@@ -78,7 +84,7 @@ scales up to 2560×1600.
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
-| <kbd>I</kbd> | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
+| <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
@@ -173,7 +179,7 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
 
 ### Inside a music program (CLAP plugin)
 
-`make` builds `build/celluloid86.clap`. Copy it to `~/.clap/`, rescan plugins in your
+`make` builds `build/celluloid86.clap`. `make install` copies it to `~/.clap/`. Rescan plugins in your
 music program and add "Celluloid 86" as an instrument.
 
 - **Choosing a sound:** *Feel*, *Scene* and *Sound* together pick one of the 4,096

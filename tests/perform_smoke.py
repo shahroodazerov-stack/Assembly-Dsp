@@ -233,6 +233,11 @@ try:
     time.sleep(11); xdo("key", "F2"); time.sleep(0.3); size = os.path.getsize(pcm)
     send(0xB0, 64, 127, 0x90, 50, 100, 72, 90); time.sleep(0.5); send(0x99, 38, 100, 0xE0, 0, 96); time.sleep(0.5)
     send(0x80, 50, 0, 72, 0, 0xB0, 64, 0, 0xE0, 0, 64); time.sleep(1); xdo("key", "i"); time.sleep(0.4)
+    def at(x, y, *then):
+        xdo("mousemove", "--window", wid, x, y, *then); time.sleep(0.15)
+    two = os.path.join(tmp, "celluloid86-idea-002.mid"); once = not os.path.exists(two)
+    at(843, 24, "click", 1); time.sleep(0.3)
+    check("one press saves one file, and the button saves one too", once and os.path.exists(two) and not os.path.exists(two.replace("002", "003")))
     ev, _ = events("celluloid86-idea-001.mid")
     seen = [e[1:] for e in ev if e[1] != 0xFF]
     want = [(0xC0, 0), (0xC1, 48), (0x90, 72, 90), (0x91, 50, 100), (0x99, 38, 100), (0x89, 38, 0), (0xE0, 0, 96), (0x80, 72, 0), (0x81, 50, 0), (0xB0, 64, 0), (0xB1, 64, 0)]
@@ -263,8 +268,6 @@ try:
     check("a slot keeps the second sound", open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120] == slot(2, 0, 100)[:8])
 
     # The same from the window: L steps the sound, then the split (click, wheel) and the level (drag).
-    def at(x, y, *then):
-        xdo("mousemove", "--window", wid, x, y, *then); time.sleep(0.15)
     xdo("key", "F5"); time.sleep(0.2); at(677, 476, "click", 1, "click", 5)      # hidden without a second sound: nothing to hit
     xdo("key", "l"); xdo("key", "l"); at(677, 476, "click", 1); at(677, 476, "click", 5)
     at(752, 476, "mousedown", 1); at(777, 476); xdo("mouseup", 1); xdo("key", "shift+F9"); time.sleep(0.3)
