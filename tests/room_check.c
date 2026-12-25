@@ -120,6 +120,10 @@ int main(void)
     if (t[9] < 2 * t[0]) { puts("FAIL  organ room is not clearly longer than piano room"); bad++; }
     printf("reverb level: piano %.1f dB, organ %.1f dB\n", dist[0], dist[9]);
     if (dist[9] < dist[0] + 5) { puts("FAIL  organ does not sit clearly further back than piano"); bad++; }
+    tail_t60(6 * 256 + 5, 0); /* a trumpet cue */
+    double trumpet = 10 * log10(wet);
+    printf("%s  trumpet sits %.1f dB nearer than the horn\n", trumpet < dist[5] - 1.5 ? "PASS" : "FAIL", dist[5] - trumpet);
+    bad += !(trumpet < dist[5] - 1.5);
     double spread = tone_spread(3161, 51, 63); /* a soft organ: nearly pure tones */
     printf("%s  organ tones vary by %.1f dB in the room\n", spread < 8 ? "PASS" : "FAIL", spread);
     bad += !(spread < 8);
