@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as d:
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  organ C4: soft H2 {soft[1] - soft[0]:.1f}, H4 {soft[3] - soft[0]:.1f}, big H2 {big[1] - big[0]:.1f} dB from H1")
     soft, big = held(521, 36), held(2825, 36)
-    good = big[11] > big[0] - 30 and soft[11] < soft[0] - 35
+    good = big[11] > big[0] - 18 and soft[11] < soft[0] - 35
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  organ mixture C2: H12 big {big[11] - big[0]:.1f}, soft {soft[11] - soft[0]:.1f} dB from H1")
     # No high choir note may drop out: 'oo' and 'oh' formants used to cancel around D6.
