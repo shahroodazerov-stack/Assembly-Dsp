@@ -1711,11 +1711,13 @@ _TRUMPET = dict(wave1=(3, 3), wave2=(2, 2), detune=(2, 2), drive=(115, 130))
 _WIDE = dict(detune=(0, 255))  # a wide section keeps its spread
 CUE_VOICES = {
     # Felt piano
-    (1, 0): dict(detune=(64, 96)),  # detuned, damp
-    (3, 0): dict(reverb=(40, 80)),  # intimate wood
-    (9, 0): dict(cutoff=(128, 140)),  # muted
+    (1, 0): dict(detune=(64, 96), cutoff=(172, 185)),  # detuned, damp
+    # Below cutoff ~185 the hammer loses the partials a recorded piano keeps; only damp and muted go there
+    **{(c, 0): dict(cutoff=(190, 220)) for c in (2, 4, 7, 10)},
+    (3, 0): dict(cutoff=(185, 205), reverb=(40, 80)),  # intimate wood
+    (9, 0): dict(cutoff=(150, 162)),  # muted
     (11, 0): dict(cutoff=(224, 236), reverb=(20, 70)),  # hammered
-    (12, 0): dict(reverb=(200, 230)),  # out of focus
+    (12, 0): dict(reverb=(210, 220)),  # out of focus; 200 rings on middle C
     # Strings (lfo_shape 3 = bow tremolo at the LFO rate)
     (1, 1): _TREMOLO, (7, 1): _TREMOLO,
     (0, 1): dict(attack=(84, 104)), (12, 1): dict(attack=(100, 124)),
