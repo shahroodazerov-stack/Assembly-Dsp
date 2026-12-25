@@ -270,9 +270,13 @@ See [docs/TESTING.md](docs/TESTING.md) for the complete verification matrix and 
 ```bash
 git clone https://github.com/shahroodazerov-stack/Assembly-Dsp.git
 cd Assembly-Dsp
-make
-./build/celluloid86
+make install
 ```
+
+This puts Celluloid 86 in your applications menu, the command in `~/.local/bin/celluloid86`
+and the plugin in `~/.clap/`. `make uninstall` removes them. To try it without installing,
+run `make run`. The packed `build/celluloid86` also works, but unpacks for about 5 seconds
+before its window opens.
 
 `make` builds both the 39.9 KiB packed binary (`build/celluloid86`) and the 107.1 KiB
 unpacked binary (`build/celluloid86.raw`).
@@ -287,11 +291,7 @@ make docs-assets  # regenerate docs screenshots + demo audio (optional)
 ### Use it in a music program
 
 `make` also builds `build/celluloid86.clap`, a CLAP instrument plugin for Linux music
-programs that support CLAP, with the same window. Copy it to `~/.clap/` and rescan plugins:
-
-```bash
-mkdir -p ~/.clap && cp build/celluloid86.clap ~/.clap/
-```
+programs that support CLAP, with the same window. `make install` copies it to `~/.clap/`. Then rescan plugins there.
 
 ### Live UI controls
 
