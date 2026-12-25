@@ -14,7 +14,7 @@ CLAP     := $(BUILD)/celluloid86.clap
 PACK_CM  := $(BUILD)/pack_cm
 OBJS     := $(BUILD)/main.o $(BUILD)/io.o $(BUILD)/dsp.o $(BUILD)/fx.o $(BUILD)/audio.o \
             $(BUILD)/presets.o $(BUILD)/preset_text.o $(BUILD)/font.o \
-            $(BUILD)/ui.o $(BUILD)/x11.o $(BUILD)/perform.o $(BUILD)/drums.o $(BUILD)/layer.o
+            $(BUILD)/ui.o $(BUILD)/x11.o $(BUILD)/perform.o $(BUILD)/drums.o $(BUILD)/layer.o $(BUILD)/idea.o
 
 .PHONY: all raw clap clean check run render shots demo-reel docs-assets install uninstall
 all: $(BIN) $(RAW_BIN) $(CLAP)
