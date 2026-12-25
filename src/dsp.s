@@ -150,6 +150,7 @@
 .equ VF_ADAA_UP,    VF_WS_XPREV
 .equ VF_RES_TOL,    456 - VF_BIAS
 .equ VF_LR_SKEW,    460 - VF_BIAS
+.equ V_FILL,        476 - V_BIAS       /* bowed strings: how far a soft note starts below its full level */
 .equ VE_ARP_PEAK,   484 - VF_BIAS
 .equ P2_VE_ARP_PEAK,VE_ARP_PEAK
 .equ VE_AMP_PREV,   488 - VF_BIAS
@@ -760,6 +761,9 @@ fl_spk_hi:    .float 24.0       /* low flute speaks at most ~2.3x slower than th
 ch_spk_c3:    .float 12.0
 ch_spk_k:     .float 2.7
 ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than the cue's attack */
+st_fill_v:    .float 0.75       /* only below this velocity, */
+st_fill_k:    .float 1.0        /* and this much per unit of velocity below it */
+st_fill_t:    .float 5.952381e-5  /* 1 / (0.35 s * 48000) */
 fe_spk_slow:  .float 0.9
 fe_spk_slow_k: .float 1.6666667
 p1_br_spk_hi: .float 10.0       /* low brass speaks at most ~1.4x slower than the cue's attack: more reads as a silent key */
@@ -2187,7 +2191,12 @@ dsp_fe_note_on:
     vfnmadd231ss xmm1, xmm2, [rdi - 120]
     vmulss xmm1, xmm1, [rbx + PO_ATT_TAU]
     vmulss xmm1, xmm1, [rsp + 16]           /* * hum_env */
-    mov eax, [rbx + PO_TEXTURE]
+    mov eax, [rbx + PO_TEXTURE] ; cmp eax, 1 ; jne .Lno_fill ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lno_fill
+    vmovss xmm0, [rip + st_fill_v] ; vsubss xmm0, xmm0, xmm2 ; vmulss xmm0, xmm0, [rip + st_fill_k] ; vmaxss xmm0, xmm0, [rdi - 124]
+    vmovss xmm3, [rip + fe_spk_slow] ; vsubss xmm3, xmm3, [rbx + PO_ATT_TAU] ; vmulss xmm3, xmm3, [rip + fe_spk_slow_k]
+    vminss xmm3, xmm3, [rdi - 128] ; vmaxss xmm3, xmm3, [rdi - 124]     /* not where the cue swells slowly anyway */
+    vmulss xmm0, xmm0, xmm3 ; vmovss [r15 + V_FILL], xmm0
+.Lno_fill:
     cmp eax, 9 ; je .Lno_spk ; cmp eax, 6 ; je .Lno_spk ; cmp eax, 8 ; je .Lno_spk ; cmp eax, 5 ; jne .Lno_spk_dn
 .Lno_spk:                                   /* organ pipes and horns: longer air columns speak more slowly */
     vmovaps xmm4, xmm1 ; mov ecx, 60 ; sub ecx, r12d ; vcvtsi2ss xmm0, xmm0, ecx
@@ -2856,6 +2865,11 @@ dsp_fe_block_env:
     vxorps xmm1, xmm1, xmm1
 .Lbe_st_dn:
     vmovss [r15 + V_ENV], xmm1
+    /* A softly bowed string speaks at once but takes long to fill out: gain 1 - fill / (1 + (t / 0.35 s)^2) */
+    vmovss xmm2, [r15 + V_FILL] ; vucomiss xmm2, [rdi - 124] ; jbe .Lbe_nfill
+    vcvtsi2ss xmm3, xmm3, DWORD PTR [r15 + V_AGE] ; vmulss xmm3, xmm3, [rip + st_fill_t]
+    vfmadd213ss xmm3, xmm3, [rdi - 128] ; vdivss xmm2, xmm2, xmm3 ; vfnmadd231ss xmm1, xmm1, xmm2
+.Lbe_nfill:
     vmovss [r14 + FEB_ENV_ARR + r13*4], xmm1
     vmovss [rsp + 36], xmm1                 /* env_next */
 
@@ -8057,7 +8071,7 @@ dsp_note_on:
     mov rsi, [rip + dsp_leg_old] ; test rsi, rsi ; jz .Lon_end
     /* No new bow catch, tongue or breath burst; vibrato and section are already going */
     vmovss xmm0, [rip + fe_022] ; vmovss [r15 + 56], xmm0
-    mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0
+    mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0 ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0
     /* Attack 3x faster, within 30..90 ms */
     cmp DWORD PTR [r15 + 116], 0 ; je .Lon_lat
     vmovss xmm0, [r15 + 100] ; vmulss xmm0, xmm0, [rbp + DC_3] ; vmaxss xmm0, xmm0, [rip + fc_leg_a90] ; vminss xmm0, xmm0, [rip + fc_leg_a30] ; vmovss [r15 + 100], xmm0

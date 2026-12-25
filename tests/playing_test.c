@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..16 = the check that failed. */
+ * Exit 0 = pass, 1..17 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -181,7 +181,22 @@ static long slow_swing(void) {
     }
     return hi / (lo + 1);
 }
+/* How much a dry bowed note grows from its first 0.1..0.3 s to 0.7..1 s, energy ratio x100, summed over 8 notes. */
+static long fill(int vel) {
+    unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 1);
+    long early_e = 0, late_e = 0;
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p);
+    for (int k = 0; k < 8; k++) {
+        dsp_note_on(0, 60 + k, vel); dsp_render_block(a, N); dsp_render_block(b, N); dsp_note_off(60 + k);
+        early_e += energy(a + 2 * 4800, 9600); late_e += energy(b + 2 * 9600, 14400);
+        for (int i = 0; i < 130; i++) dsp_render_block(gap, 480);
+    }
+    return late_e * 100 / (early_e + 1);
+}
 static int run(void) {
+    if (fill(30) * 2 < fill(110) * 7) return 17;                                             /* a softly bowed note fills out slowly */
     if (start_spread() < 150) return 15;                                                     /* no two starts are alike */
     if (slow_swing() > 8) return 16;                                                         /* ... but short notes on slow cues stay even */
     if (pluck_tail() > 100) return 14;                                                       /* a plucked string fades slowly at the end */
