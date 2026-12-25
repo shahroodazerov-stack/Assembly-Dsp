@@ -709,9 +709,11 @@ p1_e4_sbk:   .float 11.3  /* soundboard corner: 48000 / 4250 Hz */
 p1_e4_reg:   .float 1.0  /* piano hammer brightness at C4 */
 p1_e4_knock: .long 0x42340000  /* hammer/keybed knock level */
 p1_wd_f:     .float 640, 860, 1090, 1390, 1710, 2230, 2790, 3540          /* violin wood modes, Hz: peaks and dips alternate */
-p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, .3, -.65, 1.0
+p1_wd_g:     .float -.65, 0.8, -.75, 0.5, -.65, 0, -.7, -.3
 p1_wd_k:     .float .08        /* 1/Q */
 p1_str_lpb:  .long 0x3E800000  /* bowed-body low-pass coefficient at C2 ... */
+p1_4pi2:     .float 39.4784
+p1_str_lph:  .float 34         /* the corner falls again as high notes climb: small strings drive few partials */
 p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
 p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
@@ -818,6 +820,7 @@ p1_br_a_max: .long 0X3F628F5C
 p1_br_aa_slope: .long 0XC1C80000
 p1_br_b0_k: .long 0X3E75C28F
 p1_br_lowk: .float 0.0354       /* 0.85 at C2, 0 at C4 */
+p1_br_tpt_gs:  .float 0.4
 p1_br_det_cap: .long 0X3B9374BC
 p1_br_ln2: .long 0X3F317218
 p1_br_det_ras: .long 0X3F81EB85
@@ -1144,7 +1147,7 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
 .equ BRI_SK, 68
 .equ BRI_SIZE, 72
 p1_br_horn:      .float 551.6, 0.5196, 0, 1.04544, 4500, 0.41, 0, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145
-p1_br_tpt:       .float 1450, .42, 0, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 60, .0145
+p1_br_tpt:       .float 1450, .42, 0, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 58, .0145
 /* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
 p1_br_near:      .float 0.89
 p1_br_far:       .float 0.15
@@ -5187,6 +5190,8 @@ dsp_phys1_osc_subblock:
     vmovss  [r14 + BRS_ESTP], xmm1
     vmovss  xmm0, [rbx + PO_OSC2_G] ; vmulss xmm1, xmm0, [rbp + 84]
     vmaxss  xmm1, xmm1, [rip + p1_br_gs_lo] ; vminss xmm1, xmm1, [rip + p1_br_gs_hi]
+    cmp     DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lbr_gs ; vmulss xmm1, xmm1, [rip + p1_br_tpt_gs]   /* a trumpet is one player: its unison beats less */
+.Lbr_gs:
     vmovss  [r14 + BRS_GSIDE], xmm1
     vmulss  xmm2, xmm1, xmm1 ; vmovss xmm3, [rbp - 128] ; vfmadd231ss xmm3, xmm2, [rip + p1_br_side_p2]
     vsqrtss xmm3, xmm3, xmm3
@@ -5727,9 +5732,13 @@ dsp_phys1_post_body:
     vbroadcastss xmm8, [rip + v_one]         /* bowed body: 2-pole low-pass, darker for larger instruments */
     cmp eax, 1 ; jne .Lpb_nlp
     movzx r10d, BYTE PTR [rdi + V_BIAS + V_NOTE] ; sub r10d, 36 ; vcvtsi2ss xmm6, xmm6, r10d
-    vmovss xmm7, [rip + p1_str_lpk] ; vfmadd213ss xmm6, xmm7, [rip + p1_str_lpb]
-    vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8 ; vbroadcastss xmm8, xmm6
-    cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lpb_nlp   /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
+    vmovss xmm7, [rip + p1_str_lpk] ; vfmadd213ss xmm6, xmm7, [rip + p1_str_lpb] ; vmovss xmm7, [rdi + V_BIAS + V_INC1] ; vmulss xmm7, xmm7, [rip + p1_str_lph] ; vsubss xmm7, xmm8, xmm7 ; vminss xmm6, xmm6, xmm7
+    vmaxss xmm6, xmm6, [rip + p1_020] ; vminss xmm6, xmm6, xmm8 ; vsubss xmm7, xmm8, xmm6 ; vbroadcastss xmm8, xmm6
+    cmp DWORD PTR [rsi + PO_BIAS + PO_SUSTAIN], 0 ; je .Lpb_pz
+    vmulss xmm7, xmm7, [rdi + V_BIAS + V_INC1] ; vmulss xmm7, xmm7, [rdi + V_BIAS + V_INC1] ; vmulss xmm7, xmm7, [rip + p1_4pi2]   /* what the filter takes from the fundamental is made up */
+    vmulss xmm6, xmm6, xmm6 ; vdivss xmm7, xmm7, xmm6 ; vbroadcastss xmm7, xmm7 ; vfmadd231ps xmm4, xmm4, xmm7 ; jmp .Lpb_nlp
+.Lpb_pz:
+    /* pizzicato: soft fingertip, two poles just above the fundamental, whose loss is made up */
     vmovss xmm6, [rdi + V_BIAS + V_INC1] ; vmulss xmm6, xmm6, [rip + p1_pz_lp] ; vmaxss xmm6, xmm6, [rip + p1_pz_lpm] ; vminss xmm6, xmm6, [rip + v_one] ; vbroadcastss xmm8, xmm6
     vbroadcastss xmm6, [rip + p1_pz_g] ; vmulps xmm4, xmm4, xmm6
 .Lpb_nlp:

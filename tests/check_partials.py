@@ -176,6 +176,11 @@ with tempfile.TemporaryDirectory() as d:
         f = 440 * 2 ** ((note - 69) / 12)
         start, later = (sum(v * v for v in pcm[a:a + 2880]) + 1 for a in (960, 24960))
         return 10 * math.log10(later / start), {k: peak_db(x, f * k) - peak_db(x, f) for k in (0.5, 2, 4)}
+    # Recorded violin C6: the octave lies about level with the fundamental, partial 4 14 dB under it.
+    drop, h = pluck(1841, 84)
+    good = h[4] < -17
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  violin C6: partial 4 {h[4]:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
