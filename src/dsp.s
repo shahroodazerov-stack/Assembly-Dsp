@@ -742,7 +742,8 @@ pl_slow:      .float 0.3, 0.11   /* how fast a plucked string fades at the end, 
 p1_pz_dkt:    .float 0.055
 p1_pz_lp:     .float 6.91152         /* fingertip corner over the note's frequency, times 2 pi */
 p1_pz_lpm:    .float .042           /* and its lowest corner: between a cello and a viola on the C below middle C */
-p1_hp_dec:    .float 2.0
+p1_hp_loss:   .float 91.7       /* harp: below C5 the string loss eases with pitch (1 / C5 in phase steps) */
+p1_hp_dec:    .float 2.0, 0.02, -.4
 p1_br_dyn1:   .float 1.9         /* brightness against loudness: x (1.9 - 0.9 x) */
 p1_br_dyn2:   .float 0.9
 p1_br_tb_n0:  .float 57.0
@@ -807,7 +808,7 @@ p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,4,6,8, 2,2,3,4    /* C2
 p2_org_hi:         .float 0.07, 0.008, 0.03, 0.66     /* H5 gain base, +per wave2, H(n+1)/H(n) per wave2, base */
 p1_e4_mid_k: .float 0.0625     /* gone 16 semitones away */
 p1_e4x_t0:   .float 0.0658, 2.40  /* strike point / 2, taper * PAMP scale */
-p1_e4x_t7:   .float 1.18  /* taper * PAMP scale of harp partials 9 and up */
+p1_e4x_t7:   .float 0.5  /* taper * PAMP scale of harp partials 9 and up */
 p1_e4_0095: .long 0X3DC28F5C
 p1_e4_0062: .long 0X3D7DF3B6
 p1_e4_0042: .long 0X3D2C0831
@@ -2305,7 +2306,10 @@ dsp_fe_note_on:
     vminss xmm1, xmm1, [rip + p2_bl_dkt]    /* a small bell's strike note rings as long as a middle one */
 .Lno_dkb:
     vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
-    vmovss xmm1, [rip + p1_hp_dec] ; cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; je .Lno_dkm   /* gut harp strings */
+    cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; jne .Lno_dknh
+    lea eax, [r12 - 60] ; vcvtsi2ss xmm1, xmm1, eax ; vminss xmm1, xmm1, [rdi - 124] ; vmulss xmm1, xmm1, [rip + p1_hp_dec + 4] ; vmaxss xmm1, xmm1, [rip + p1_hp_dec + 8]
+    vaddss xmm1, xmm1, [rdi - 128] ; vmulss xmm1, xmm1, [rip + p1_hp_dec] ; jmp .Lno_dkm   /* gut harp strings */
+.Lno_dknh:
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_dkp
     cmp DWORD PTR [rbx + PO_TEXTURE], 13 ; jne .Lno_dkpz
     vmovss xmm0, [rip + fe_u8_dec] ; vdivss xmm0, xmm0, [rsp + 16]   /* plucked bass: the hand damps every key alike */
@@ -4667,7 +4671,9 @@ dsp_phys1_osc_subblock:
     vmovss  xmm4, [r8 + 28]
     vmovss  xmm1, [r15 + V_VEL] ; vsubss xmm1, xmm1, [rbp - 92] ; vmaxss xmm1, xmm1, [rbp - 124]
     vmovss  xmm2, [rbp - 128] ; vfnmadd231ss xmm2, xmm1, [rbp + 36] ; vmulss xmm4, xmm4, xmm2
-    cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; jne .Le4_nd
+    cmp     DWORD PTR [rbx + PO_TEXTURE], 0 ; je .Le4_ndp
+    vmovss  xmm1, [r15 + V_INC1] ; vmulss xmm1, xmm1, [rip + p1_hp_loss] ; vminss xmm1, xmm1, [rbp - 128] ; vmulss xmm4, xmm4, xmm1 ; jmp .Le4_nd
+.Le4_ndp:
     cmp     BYTE PTR [r15 + V_STAGE], 4 ; jb .Le4_nd
     cmp     BYTE PTR [r15 + V_NOTE], PNO_UNDAMPED ; jae .Le4_nd
     vmulss  xmm4, xmm4, [rbp - 28]
