@@ -15,6 +15,10 @@
 .section .rodata.str,"a",@progbits
 .Lmaps: .asciz "/proc/self/maps"
 
+.section .rodata
+/* Gain per level step, 1/32768. Held sounds outlast a piano note, so they sit 3 dB lower; sub and bass, 4 dB higher. */
+.Llay_g: .short 327, 231, 327, 327, 518, 231, 231, 327, 327, 231, 327, 327, 327, 518, 327, 327
+
 .section .bss
 .balign 32
 lay_buf:      .zero LAY_FRAMES*4
@@ -25,6 +29,7 @@ lay_ui:       .zero UI_SIZE        /* used in the copy: its UI state */
 perf_second:  .zero 4              /* 0 off, else sound 0..15 + 1, in the feel and scene of the current cue */
 perf_split:   .zero 4              /* 0 = both on every key, else the lowest note of the main sound */
 perf_level:   .zero 4              /* 0..100 */
+lay_ctx:      .zero 8              /* UI state during an export */
 lay_on:       .zero 4              /* the copy may be sounding */
 lay_bad:      .zero 4              /* the system refused a copy */
 
@@ -99,7 +104,9 @@ lay_pedal:
 /* lay_quiet: silence. The next key starts the copy's engine afresh. */
 .globl lay_quiet
 lay_quiet:
-    mov DWORD PTR [rip + lay_on], 0 ; cmp QWORD PTR [rip + lay_d], 0 ; je .Llp_0 ; mov edi, -1 ; LCALL perf_reset ; ret
+    mov DWORD PTR [rip + lay_on], 0 ; mov rcx, [rip + lay_d] ; test rcx, rcx ; jz .Llp_0
+    lea rax, [rip + dsp_bend_tgt] ; mov QWORD PTR [rax + rcx], 0 ; lea rax, [rip + dsp_swell_tgt] ; mov QWORD PTR [rax + rcx], 0        /* target and current */
+    mov edi, -1 ; LCALL perf_reset ; ret
 
 /* lay_busy -> eax = 1 while the kit or the second sound is sounding */
 .globl lay_busy
@@ -110,15 +117,31 @@ lay_busy:
 /* lay_live(rdi = s16 stereo out, esi = frames, a multiple of 8 up to 384; r12): cue, kit and second sound */
 .globl lay_live
 lay_live:
-    push rbx ; push rbp ; push r13 ; mov rbx, rdi ; mov ebp, esi ; call drum_live ; call .Lay_act ; test eax, eax ; jz .Lal_r
+    push rbx ; push rbp ; push r13 ; mov rbx, rdi ; mov ebp, esi ; call drum_live
+.Lal_m:
+    call .Lay_act ; test eax, eax ; jz .Lal_r
     mov rax, [r12 + UI_MACROS] ; cmp rax, [rip + lay_mac] ; je 1f ; mov [rip + lay_mac], rax ; lea rdi, [rip + lay_mac] ; LCALL dsp_set_macros
 1:  mov r13, [rip + lay_d]
     lea rcx, [rip + dsp_bend_tgt] ; mov eax, [rcx] ; mov [rcx + r13], eax ; lea rcx, [rip + dsp_swell_tgt] ; mov eax, [rcx] ; mov [rcx + r13], eax
     lea rdi, [rip + lay_buf] ; mov esi, ebp ; LCALL dsp_render_block
-    imul eax, [rip + perf_level], 327 ; vmovd xmm1, eax ; vpbroadcastw ymm1, xmm1                /* 1/32768 */
+    lea rcx, [rip + lay_ui] ; mov eax, [rcx + r13 + UI_CUR_PRESET] ; and eax, 15 ; lea rcx, [rip + .Llay_g] ; movzx eax, WORD PTR [rcx + rax*2]
+    imul eax, [rip + perf_level] ; mov ecx, 32767 ; cmp eax, ecx ; cmova eax, ecx ; vmovd xmm1, eax ; vpbroadcastw ymm1, xmm1
     lea rsi, [rip + lay_buf] ; xor ecx, ecx
 2:  vpmulhrsw ymm0, ymm1, [rsi + rcx] ; vmovdqa [rsi + rcx], ymm0 ; add ecx, 32 ; lea eax, [rbp*4] ; cmp ecx, eax ; jb 2b
     mov rdi, rbx ; mov edx, ebp ; call drum_sum
 .Lal_r: pop r13 ; pop rbp ; pop rbx ; ret
+
+/* lay_export_on(r12): in the forked child that writes an export, add the second sound to it */
+.globl lay_export_on
+lay_export_on:
+    cmp DWORD PTR [rip + perf_second], 0 ; je 1f ; mov [rip + lay_ctx], r12 ; lea rax, [rip + .Lay_export] ; mov [rip + main_render], rax
+1:  ret
+.Lay_export:                       /* (rdi = out, esi = frames, edx = position) */
+    push r12 ; mov r12, [rip + lay_ctx] ; call 1f ; pop r12 ; ret
+1:  push rbx ; push rbp ; push r13 ; mov rbx, rdi ; mov ebp, esi
+    cmp edx, EXPORT_GATE ; je 2f ; test edx, edx ; jnz 3f
+    call lay_quiet ; mov edi, -1 ; xor esi, esi ; call lay_pedal ; call lay_audition ; jmp 3f
+2:  call lay_audition_off
+3:  mov rdi, rbx ; mov esi, ebp ; call dsp_render_block ; jmp .Lal_m
 
 .section .note.GNU-stack,"",@progbits
