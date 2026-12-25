@@ -1,5 +1,5 @@
 /*
- * CELLULOID 86 v3 — Ultra-Compact live audio backend (aplay pipe, raw syscalls).
+ * CELLULOID 86 v3 — Ultra-Compact live audio backend (pipe to aplay, else pacat; raw syscalls).
  */
 .intel_syntax noprefix
 .include "celluloid.inc"
@@ -14,6 +14,8 @@
 .Lenv_ap:  .asciz "CELLULOID_APLAY"
 .Ldef_p:   .asciz "/usr/bin/aplay","/bin/aplay","/usr/local/bin/aplay" ; .byte 0
 .Lap_args: .asciz "aplay","-q","-t","raw","-f","S16_LE","-r","48000","-c","2","-B","40000" ; .byte 0
+.Lpc_p:    .asciz "/usr/bin/pacat"                 /* PulseAudio and PipeWire desktops without alsa-utils */
+.Lpc_args: .asciz "pacat","--raw","--format=s16le","--rate=48000","--channels=2","--latency-msec=40","--client-name=Celluloid 86" ; .byte 0
 
 .section .bss
 .balign 4
@@ -26,7 +28,7 @@ audio_pid:   .zero 4
 .Lwait_pid:
     mov eax, NR_wait4 ; mov edi, ebx ; lea rsi, [rsp + 8] ; xor r10d, r10d ; syscall ; cmp rax, -4 ; je .Lwait_pid ; ret
 
-.Lspawn_aplay:
+.Lspawn: /* (rdi = program, r13 = arguments) -> eax = 1 when started */
     push r12 ; sub rsp, 120 ; mov r12, rdi
     mov eax, NR_access ; mov esi, 1 ; syscall ; test rax, rax ; js .Ls_f
     mov eax, NR_pipe ; mov rdi, rsp ; syscall ; test rax, rax ; js .Ls_f
@@ -37,7 +39,7 @@ audio_pid:   .zero 4
 .Ls_ch:
     mov edi, [rsp + 4] ; call io_close
     mov edi, [rsp] ; xor esi, esi ; mov eax, NR_dup2 ; syscall ; call io_close
-    lea rsi, [rip + .Lap_args] ; lea rdi, [rsp + 8]
+    mov rsi, r13 ; lea rdi, [rsp + 8]
 .Ls_av: cmp BYTE PTR [rsi], 0 ; je .Ls_ex ; mov [rdi], rsi ; add rdi, 8
 .Ls_as: cmp BYTE PTR [rsi], 0 ; lea rsi, [rsi + 1] ; jne .Ls_as ; jmp .Ls_av
 .Ls_ex: mov QWORD PTR [rdi], 0
@@ -49,14 +51,15 @@ audio_pid:   .zero 4
 
 .globl audio_live_start
 audio_live_start:
-    push rbx ; cmp DWORD PTR [rip + audio_fd_p1], 0 ; jnz .Lal_1
+    push rbx ; push r13 ; lea r13, [rip + .Lap_args] ; cmp DWORD PTR [rip + audio_fd_p1], 0 ; jnz .Lal_1
     lea rdi, [rip + .Lenv_ap] ; call io_getenv ; test rax, rax ; jz .Lal_d
-    mov rdi, rax ; call .Lspawn_aplay ; test eax, eax ; jnz .Lal_1
+    mov rdi, rax ; call .Lspawn ; test eax, eax ; jnz .Lal_1
 .Lal_d: lea rbx, [rip + .Ldef_p]
-.Lal_l: cmp BYTE PTR [rbx], 0 ; je .Lal_0 ; mov rdi, rbx ; call .Lspawn_aplay ; test eax, eax ; jnz .Lal_1
+.Lal_l: cmp BYTE PTR [rbx], 0 ; je .Lal_p ; mov rdi, rbx ; call .Lspawn ; test eax, eax ; jnz .Lal_1
 .Lal_s: cmp BYTE PTR [rbx], 0 ; lea rbx, [rbx + 1] ; jne .Lal_s ; jmp .Lal_l
-.Lal_1: mov eax, 1 ; pop rbx ; ret
-.Lal_0: xor eax, eax ; pop rbx ; ret
+.Lal_p: lea rdi, [rip + .Lpc_p] ; lea r13, [rip + .Lpc_args] ; call .Lspawn ; jmp .Lal_r
+.Lal_1: mov eax, 1
+.Lal_r: pop r13 ; pop rbx ; ret
 
 .globl audio_live_write
 audio_live_write:

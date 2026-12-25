@@ -81,6 +81,7 @@
 .Lfmt_slot: .asciz "%s/.celluloid86"
 .Lmsg_drums: .asciz "Channel 10: drum kit\n"
 .Lfmt_part: .asciz "Channel %u: %4 %s\n"
+.Lfmt_last: .asciz "%s/.celluloid86.last"
 .Lfmt_fav:  .asciz "%s/.celluloid86.fav"
 .Lfmt_take: .asciz "celluloid86-take-%3.wav"
 
@@ -135,6 +136,8 @@ perf_slot_path: .space 256             /* empty = HOME unusable, slots last for 
 .globl perf_favs
 perf_favs:      .space PRESET_COUNT / 8 /* favourite cues, one bit each */
 perf_fav_path:  .space 256
+perf_last_path: .space 256
+perf_last:      .space SL_SIZE         /* the sound in use when the program was closed, stored like a slot */
 perf_midi_buf:  .space 64
 perf_wav:       .space WAV_HDR
 .balign 32
@@ -187,6 +190,7 @@ perf_init:
     mov [rsp], rax ; mov rdi, rax ; call io_strlen ; cmp rax, 200 ; ja .Lpi_r
     lea rdi, [rip + perf_slot_path] ; lea rsi, [rip + .Lfmt_slot] ; mov rdx, rsp ; call io_fmt
     lea rdi, [rip + perf_fav_path] ; lea rsi, [rip + .Lfmt_fav] ; mov rdx, rsp ; call io_fmt
+    lea rdi, [rip + perf_last_path] ; lea rsi, [rip + .Lfmt_last] ; mov rdx, rsp ; call io_fmt
     mov eax, NR_open ; lea rdi, [rip + perf_fav_path] ; xor esi, esi ; syscall ; test eax, eax ; js .Lpi_s ; mov ebx, eax
     mov edi, ebx ; lea rsi, [rip + perf_favs] ; mov edx, PRESET_COUNT / 8 ; call io_read_all ; mov edi, ebx ; call io_close
 .Lpi_s:
@@ -769,9 +773,7 @@ perf_slot:
     lea rcx, [rip + perf_kst] ; or sil, [rcx + KC_SHIFT_L] ; or sil, [rcx + KC_SHIFT_R] ; jnz .Lstore
     mov ecx, eax ; shl ecx, 4 ; lea rdx, [rip + perf_slots] ; cmp DWORD PTR [rdx + rcx], 0 ; jne .Lrecall
 .Lstore:
-    call .Lslot
-    mov eax, [r12 + UI_CUR_PRESET] ; inc eax ; mov [rdx], eax
-    mov eax, [r12 + UI_VOICING] ; mov ah, [rip + perf_second] ; mov [rdx + 4], ax ; mov al, [rip + perf_split] ; mov ah, [rip + perf_level] ; mov [rdx + 6], ax ; mov rax, [r12 + UI_MACROS] ; mov [rdx + 8], rax
+    call .Lslot ; call .Lfill
     lea rdi, [rip + perf_slot_path] ; cmp BYTE PTR [rdi], 0 ; je .Lst_r
     call io_open_write ; test eax, eax ; js .Lst_r
     push rbx ; mov ebx, eax
@@ -780,8 +782,27 @@ perf_slot:
 .Lst_c: mov edi, ebx ; call io_close ; pop rbx
 .Lst_r: mov eax, 1 ; ret
 
+/* perf_last_save(r12) and perf_last_load(r12): the program opens with the sound it was closed with */
+.globl perf_last_save, perf_last_load
+perf_last_save:
+    lea rdx, [rip + perf_last] ; call .Lfill
+    lea rdi, [rip + perf_last_path] ; cmp BYTE PTR [rdi], 0 ; je .Lst_r
+    call io_open_write ; test eax, eax ; js .Lst_r
+    push rbx ; mov ebx, eax ; mov edi, eax ; lea rsi, [rip + perf_last] ; mov edx, SL_SIZE ; call io_write_all ; jmp .Lst_c
+perf_last_load:
+    lea rdi, [rip + perf_last_path] ; cmp BYTE PTR [rdi], 0 ; je .Lst_r
+    xor esi, esi ; mov eax, NR_open ; syscall ; test eax, eax ; js .Lst_r
+    push rbx ; mov ebx, eax ; mov edi, eax ; lea rsi, [rip + perf_last] ; mov edx, SL_SIZE ; call io_read_all
+    mov edi, ebx ; call io_close ; pop rbx ; lea rdx, [rip + perf_last] ; jmp .Lrecall_d
+
+.Lfill: /* the current sound -> slot at rdx */
+    mov eax, [r12 + UI_CUR_PRESET] ; inc eax ; mov [rdx], eax
+    mov eax, [r12 + UI_VOICING] ; mov ah, [rip + perf_second] ; mov [rdx + 4], ax ; mov al, [rip + perf_split] ; mov ah, [rip + perf_level] ; mov [rdx + 6], ax ; mov rax, [r12 + UI_MACROS] ; mov [rdx + 8], rax ; ret
+
 .Lrecall:
-    call .Lslot ; mov esi, [rdx] ; dec esi ; cmp esi, PRESET_COUNT ; jae .Lrc_0   /* empty or corrupt */
+    call .Lslot
+.Lrecall_d: /* rdx = slot */
+    mov esi, [rdx] ; dec esi ; cmp esi, PRESET_COUNT ; jae .Lrc_0   /* empty or corrupt */
     mov eax, [rdx + 4] ; and eax, 3 ; mov [r12 + UI_VOICING], eax
     movzx eax, BYTE PTR [rdx + 5] ; mov [rip + perf_second], eax ; test eax, eax ; jz 1f                       /* old slots: no second sound */
     movzx eax, BYTE PTR [rdx + 6] ; and eax, 127 ; mov [rip + perf_split], eax

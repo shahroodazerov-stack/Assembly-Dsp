@@ -115,10 +115,17 @@ Lines mark -12, -24 and -36 dB. Red means louder than about -1 dB, `Clip` means 
 `Silent` means a note is on but nothing comes out.
 
 The top-right status field shows `Live audio` while PCM is flowing, `Ready` when
-idle, `No audio player - export works` when no backend could start, and the
+idle, `No sound: install alsa-utils` when no audio player was found (export still works),
+`Sound stopped. Press Play` when the player ended, for example because a speaker was
+unplugged, and the
 result of the last WAV export, recording or sound slot until the next action. `Rec`
 counts the running time of a take, and the keyboard panel shows whether a MIDI
 port is connected.
+
+### Your sound is kept
+
+The synth opens with the sound you closed it with: the cue, voicing, sliders and second
+sound. It is stored in `~/.celluloid86.last`; delete that file to start with the first cue.
 
 ### Turning a MIDI song into a WAV
 
@@ -209,7 +216,8 @@ music program and add "Celluloid 86" as an instrument.
 
 ### Live audio backend
 
-`--ui` needs `aplay` from `alsa-utils` for speakers:
+`--ui` needs `aplay` from `alsa-utils` for speakers. Without it, the synth uses `pacat` from
+`pulseaudio-utils`, which also works with PipeWire:
 
 ```bash
 # normal path: aplay found in /usr/bin, /bin, or /usr/local/bin

@@ -260,7 +260,7 @@
     str S_MACROS "Shape the sound" ; str S_LT "<" ; str S_GT ">" ; str S_RANDOM "Random" ; str S_RESET "Reset all"
     str S_OCT "Octave" ; str S_MINUS "-" ; str S_PLUS "+"
     str S_HELP "Shortcuts" ; str S_F1 "F1"
-    str S_LIVE "Live audio" ; str S_IDLE "Ready" ; str S_NOAUD "No audio player - export works"
+    str S_LIVE "Live audio" ; str S_IDLE "Ready" ; str S_NOAUD "No sound: install alsa-utils" ; str S_AUDEND "Sound stopped. Press Play"
     str S_EXPBAD "Export failed" ; str S_SAVED "Saved celluloid86-%4.wav"
     str S_PLAY "Play" ; str S_STOP "Stop" ; str S_SCOPE "Scope" ; str S_PREVIEW "Preview"
     str S_FHERO "%s / Cue %u / %s" ; str S_FTEL "%s / %s   Reverb %u  Delay %u  Air %u"
@@ -918,7 +918,7 @@ ui_text_ex:
     mov ebx, S_SAVED ; mov eax, [r12 + UI_EXPORT_FLASH] ; cmp eax, 1 ; je .Ld_st
     mov ebx, S_EXPBAD ; mov r14d, P_HOT ; cmp eax, 2 ; je .Ld_st
     mov ebx, S_LIVE ; mov r14d, P_OK ; cmp DWORD PTR [r12 + UI_AUDIO_LIVE], 0 ; jne .Ld_st
-    mov ebx, S_NOAUD ; mov r14d, P_HOT ; cmp DWORD PTR [r12 + UI_STATUS], 0 ; jne .Ld_st
+    mov ebx, S_NOAUD ; mov r14d, P_HOT ; mov eax, [r12 + UI_STATUS] ; cmp eax, 1 ; je .Ld_st ; mov ebx, S_AUDEND ; ja .Ld_st
     mov ebx, S_IDLE ; mov r14d, P_MUTED
 .Ld_st:
     mov edi, STAT_X+14 ; mov esi, 21 ; mov edx, 6 ; mov ecx, 6 ; lea r8d, [r14 + BX_CH] ; call .Lbox

@@ -263,7 +263,7 @@ See [docs/TESTING.md](docs/TESTING.md) for the complete verification matrix and 
 - **Runtime dependencies: none.** `build/celluloid86` and `build/celluloid86.raw` are
   self-contained static pure-assembly executables with zero libc or shared libraries.
 - Any local X11 display for the UI (`DISPLAY=:0`, Xvfb, Xephyr, …), 24-bit TrueColor.
-- Optional: `aplay` (alsa-utils) for live speaker output.
+- For live sound: `aplay` (alsa-utils) or `pacat` (pulseaudio-utils, also for PipeWire).
 
 ### Build and launch
 
@@ -396,7 +396,7 @@ include/celluloid.inc  the single shared ABI contract
   only Chunk 0 (`0x500000`) and never touch UI/X11 (Chunk 1, `0x600000`) or the text
   corpus (Chunk 2, `0x700000`).
 - **No libX11, no libasound.** `src/x11.s` speaks the X11 11.0 core protocol directly
-  over `/tmp/.X11-unix/X<N>`; `src/audio.s` streams raw S16 stereo PCM to `aplay`.
+  over `/tmp/.X11-unix/X<N>`; `src/audio.s` streams raw S16 stereo PCM to `aplay`, or `pacat` without it.
 
 Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -409,7 +409,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   only; neither is linked into or executed by `build/celluloid86`.
 - `tools/verify_presets.py`, `tools/quality_lab.py`, `tools/make_screenshots.py`, and
   `tools/make_demo_reel.py` are offline QA and documentation helpers.
-- The only external program the instrument itself can invoke is the optional `aplay`
+- The only external program the instrument itself can invoke is the optional `aplay` or `pacat`
   live-output player. Offline WAV rendering and BMP screenshots need nothing at all.
 
 ---
@@ -437,7 +437,7 @@ Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   startup, `632 KB` live `VmRSS`).
 - The X11 client supports **local unix-socket displays** (`:N`, `unix:N`), with
   the desktop's `MIT-MAGIC-COOKIE-1` password when it asks for one.
-- Live speaker output relies on **`aplay`** (or `CELLULOID_APLAY`).
+- Live speaker output relies on **`aplay`** or `pacat` (or `CELLULOID_APLAY`).
 
 ---
 

@@ -412,11 +412,11 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
     call audio_live_stop ; xor eax, eax ; mov [rbp + XS_AUDOK], al ; mov [rbp + XS_ENGON], al
     mov [r12 + UI_AUDIO_LIVE], eax ; and DWORD PTR [r12 + UI_PLAYING], 1 ; ret
 
-/* Connect the player if it is not running yet (one failure disables it for the session). */
+/* Connect the player if it is not running yet (after a failure, the next note or Play tries again). */
 .Lstart_aud:
     mov BYTE PTR [rbp + XS_ENGON], 1 ; cmp WORD PTR [rbp + XS_AUDOK], 0 ; jne .Lsu_r   /* AUDOK | AUDFAIL */
     call audio_live_start ; mov WORD PTR [rbp + XS_DIRTY], 0x0101 ; test eax, eax ; jz .Lsu_f
-    mov BYTE PTR [rbp + XS_AUDOK], 1 ; mov DWORD PTR [r12 + UI_AUDIO_LIVE], 1 ; ret
+    mov BYTE PTR [rbp + XS_AUDOK], 1 ; mov DWORD PTR [r12 + UI_AUDIO_LIVE], 1 ; and DWORD PTR [r12 + UI_STATUS], 0 ; ret
 .Lsu_f: mov BYTE PTR [rbp + XS_AUDFAIL], 1 ; mov DWORD PTR [r12 + UI_STATUS], 1
 .Lsu_r: ret
 
@@ -430,7 +430,7 @@ x11_run:
     lea rbp, [rip + x11_st] ; lea r12, [rip + x11_ctx]
     mov rdi, rbp ; xor eax, eax ; mov ecx, 12 ; rep stosd
     mov DWORD PTR [rbp + XS_FD], -1 ; mov DWORD PTR [rbp + XS_LASTKEY], -1
-    mov rdi, r12 ; call ui_init ; call perf_init ; call .Lconnect_x ; test eax, eax ; jns 1f ; mov rdi, [rip + x11_err] ; call io_print_err ; jmp .Lxr_f
+    mov rdi, r12 ; call ui_init ; call perf_init ; call perf_last_load ; call .Lconnect_x ; test eax, eax ; jns 1f ; mov rdi, [rip + x11_err] ; call io_print_err ; jmp .Lxr_f
 1:  mov BYTE PTR [rbp + XS_DIRTY], 1 ; mov BYTE PTR [rbp + XS_FULL], 1
 .Lxr_l:
     xor edi, edi ; cmp BYTE PTR [rbp + XS_AUDOK], 0 ; je .Lxr_t1 ; cmp BYTE PTR [rbp + XS_ENGON], 0 ; jne .Lxr_p
@@ -468,18 +468,19 @@ x11_run:
     call dsp_is_active ; test eax, eax ; jnz .Las_rn ; call lay_busy ; test eax, eax ; jnz .Las_rn ; call .Lstop_aud ; jmp .Las_d2
 .Las_rn:
     call .Laud_block ; test eax, eax ; jz .Las_bk ; test DWORD PTR [r12 + UI_TICK], 7 ; jnz .Las_dn ; mov BYTE PTR [rbp + XS_DIRTY], 1 ; jmp .Las_dn
-.Las_bk: call .Lstop_aud ; mov BYTE PTR [rbp + XS_AUDFAIL], 1 ; mov DWORD PTR [r12 + UI_STATUS], 1
+.Las_bk: call .Lstop_aud ; mov BYTE PTR [rbp + XS_AUDFAIL], 1 ; mov DWORD PTR [r12 + UI_STATUS], 2 ; and DWORD PTR [r12 + UI_PLAYING], 0
 .Las_d2: mov WORD PTR [rbp + XS_DIRTY], 0x0101 ; jmp .Las_dn
 .Las_an:
     cmp DWORD PTR [rip + perf_nheld], 0 ; jne .Las_a1 ; and DWORD PTR [r12 + UI_PLAYING], 1
 .Las_a1:
-    cmp DWORD PTR [r12 + UI_PLAYING], 0 ; je .Las_dn ; inc DWORD PTR [r12 + UI_TICK] ; mov BYTE PTR [rbp + XS_DIRTY], 1
+    cmp DWORD PTR [r12 + UI_PLAYING], 0 ; jne 1f ; mov BYTE PTR [rbp + XS_AUDFAIL], 0 ; jmp .Las_dn
+1:   inc DWORD PTR [r12 + UI_TICK] ; mov BYTE PTR [rbp + XS_DIRTY], 1
 .Las_dn:
     cmp BYTE PTR [rbp + XS_TDIRTY], 0 ; je .Lxr_nt ; call .Lupd_title ; mov BYTE PTR [rbp + XS_TDIRTY], 0
 .Lxr_nt: cmp BYTE PTR [rbp + XS_DIRTY], 0 ; je .Lxr_l ; mov BYTE PTR [rbp + XS_DIRTY], 0 ; call .Lredraw ; test eax, eax ; jns .Lxr_l
 .Lxr_f:  mov ebx, -1 ; jmp .Lxr_c
 .Lxr_ok: xor ebx, ebx
-.Lxr_c:  xor edi, edi ; call perf_rec_sync ; cmp BYTE PTR [rbp + XS_AUDOK], 0 ; je .Lxr_cl ; call audio_live_stop
+.Lxr_c:  call perf_last_save ; xor edi, edi ; call perf_rec_sync ; cmp BYTE PTR [rbp + XS_AUDOK], 0 ; je .Lxr_cl ; call audio_live_stop
 .Lxr_cl: mov edi, [rbp + XS_FD] ; test edi, edi ; js .Lxr_r ; call io_close
 .Lxr_r:  mov eax, ebx ; pop r12 ; pop rbx ; pop rbp ; ret
 
