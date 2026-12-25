@@ -79,6 +79,12 @@ with tempfile.TemporaryDirectory() as d:
     good = drop > -21
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  bell C6 rings on: {drop:.1f} dB from 0.25 to 2 s")
+    # ... and is close to a pure tone: no strong octave partial.
+    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[4800:4800 + N])]
+    h2 = peak_db(x, 1046.5 * 2) - peak_db(x, 1046.5)
+    good = h2 < -12
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  bell C6: octave partial {h2:.1f} dB")
     # Horns and trumpets at C4 still carry partial 9.
     subprocess.run([BIN, "--render", path, "--preset", "5", "--note", "60", "--velocity", "120", "--duration", "2"],
                    check=True, stdout=subprocess.DEVNULL)
