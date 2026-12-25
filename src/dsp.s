@@ -183,6 +183,7 @@
 .equ V_ORG_SUB_LAG, 156 - V_BIAS
 .equ V_ORG_PUFF_IC1,160 - V_BIAS
 .equ V_ORG_PUFF_IC2,164 - V_BIAS
+.equ VO_WIND,       36                 /* 4 floats: pink wind noise */
 .equ V_ORG_DET_JIT, 168 - V_BIAS
 .equ V_ORG_BEL_PREV,172 - V_BIAS
 .equ V_DRN_MOD1,    36  - V_BIAS
@@ -797,13 +798,17 @@ p1_e4_dir_r: .long 0x3A44A5B7  /* its loss per 8 samples */
 p1_e4_loss1: .long 0x3B1D4952  /* string loss per 8 samples: 0.30/s per kHz ... */
 p1_e4_loss2: .long 0x3CBC6A7F  /* ... + 0.06/s per kHz^2 (f in cycles/sample) */
 /* Organ registration: soft level, then what a big registration adds. Ranks 16', 8', 4', 2-2/3', 2', then the 8' pipe's H2, H3, H4, 4' H2, H5+ */
-p2_org_rk_s:       .float 0.75, 1, 0.05, 0.05, 0.04, 0, 0, 0
-p2_org_rk_f:       .float 0.15, 0, 1.2, 0.05, 0.81, 0, 0, 0
+p2_org_rk_s:       .float 0.75, 0.4, 0.012, 0.05, 0.04, 0, 0, 0
+p2_org_rk_f:       .float 0.15, 0.6, 1.238, 0.05, 0.81, 0, 0, 0
 p2_org_rk_c:       .float 0, 0, 0.1, 0.3, 0.1, 0, 0, 0
-p2_org_h_s:        .float 0.1, 0.55, 0.1, 0.5, 0.12
-p2_org_h_f:        .float 0.7, -0.43, 0.5, 0.1, -0.07
+p2_org_h_s:        .float 0.04, 0.55, 0.1, 0.5, 0.12
+p2_org_h_f:        .float 0.76, -0.43, 0.5, 0.1, -0.07
 p2_org_16:         .float 0.1, 40       /* PO_SUB_G at PR_SUB 0, 1 / its rise to a full 16' */
 p2_org_out:        .float 2.04, 1.5      /* output gain, extra for a big registration */
+/* Wind in the pipes, equally strong in every octave: three one-pole filters and the bare noise */
+p2_org_wnd_c:      .float 0.99765, 0.963, 0.57, 0
+p2_org_wnd_g:      .float 0.099, 0.2965, 1.0527, 0.1848
+p2_org_wnd:        .float 0.004
 /* Organ mixture: stop threshold, slope, gain per pipe, pipe harmonics H2 and H3 */
 p2_mxt_k:          .float 0.47, 2.5, 0.16, 0.40, 0.18
 p2_mxt_det:        .float 0.0005, -0.0008, 0.0009, -0.0006, 0.13, 0.57, 0.31, 0.83   /* detune (1 = 1731 cents), then start phase */
@@ -6346,6 +6351,7 @@ dsp_phys2_note_on:
     mov DWORD PTR [r15 + V_ORG_ENV_SLOW], eax
     mov DWORD PTR [r15 + V_ORG_SUB_LAG], eax
     mov QWORD PTR [r15 + V_ORG_PUFF_IC1], rax
+    mov [r14 + VO_WIND], rax ; mov [r14 + VO_WIND + 8], rax
     call .Lnext_rng ; vmulss xmm0, xmm0, [rip + p2_fc_00020]
     vmovss [r15 + V_ORG_DET_JIT], xmm0
     /* Snap V_ORG_BEL_PREV = sin(V_ORG_BEL_PH) for zero block-0 jump */
@@ -7295,10 +7301,11 @@ dsp_phys2_osc_subblock:
     vmulps ymm14, ymm14, ymm1 ; vmulps ymm15, ymm15, ymm1
 
     /* 3) Narrowband wind-sheet air puff TPT-SVF */
-    call .Lwhite8 ; vmovaps [rsp + 32], ymm0
+    vmovaps xmm12, xmm1 ; call .Lwhite8 ; vmovaps xmm1, xmm12 ; vmovaps [rsp + 32], ymm0
     vmovss xmm4, [r15 + V_ORG_PUFF_IC1] ; vmovss xmm5, [r15 + V_ORG_PUFF_IC2]
     vmovss xmm6, [rsp + 180] ; vmovss xmm7, [rsp + 184] ; vmovss xmm8, [rsp + 188]
     vmovss xmm9, [rsp + 192]
+    vmovups xmm10, [r15 + 256 + VO_WIND] ; vmovups xmm11, [rip + p2_org_wnd_c] ; vmovups xmm13, [rip + p2_org_wnd_g] ; vmulss xmm12, xmm1, [rip + p2_org_wnd]
     xor eax, eax
 .Lorg_pf:
     vmovss xmm0, [rsp + 32 + rax*4] ; vsubss xmm3, xmm0, xmm5
@@ -7306,8 +7313,12 @@ dsp_phys2_osc_subblock:
     vmovaps xmm2, xmm5 ; vfmadd231ss xmm2, xmm7, xmm4 ; vfmadd231ss xmm2, xmm8, xmm3
     vaddss xmm0, xmm1, xmm1 ; vsubss xmm4, xmm0, xmm4
     vaddss xmm0, xmm2, xmm2 ; vsubss xmm5, xmm0, xmm5
-    vmulss xmm1, xmm1, xmm9 ; vmovss [rsp + rax*4], xmm1
+    vmulss xmm1, xmm1, xmm9
+    vbroadcastss xmm0, [rsp + 32 + rax*4] ; vmulps xmm0, xmm0, xmm13 ; vfmadd213ps xmm10, xmm11, xmm0      /* wind */
+    vhaddps xmm0, xmm10, xmm10 ; vhaddps xmm0, xmm0, xmm0 ; vfmadd231ss xmm1, xmm0, xmm12
+    vmovss [rsp + rax*4], xmm1
     inc eax ; cmp eax, 8 ; jb .Lorg_pf
+    vmovups [r15 + 256 + VO_WIND], xmm10
     vmovss [r15 + V_ORG_PUFF_IC1], xmm4 ; vmovss [r15 + V_ORG_PUFF_IC2], xmm5
     vaddps ymm14, ymm14, [rsp] ; vaddps ymm15, ymm15, [rsp]
     vmovups [r14 + VR_PREL + r13*4], ymm14

@@ -101,13 +101,23 @@ with tempfile.TemporaryDirectory() as d:
     # (H2, H4) stand level with it and the odd partials stay well under.
     # Only a big registration draws the mixture, which gives a low C2 its pipes at H12 and H16.
     soft, big = held(521, 60), held(2825, 60)
-    good = soft[1] < soft[0] - 15 and soft[3] < soft[0] - 20 and min(big[1], big[3]) > big[0] - 12 and big[2] < big[0] - 8 and big[4] < big[0] - 16
+    good = soft[1] < soft[0] - 30 and soft[3] < soft[0] - 20 and min(big[1], big[3]) > big[0] - 12 and big[2] < big[0] - 8 and big[4] < big[0] - 16
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  organ C4: soft H2 {soft[1] - soft[0]:.1f}, H4 {soft[3] - soft[0]:.1f}, big H2-H5 {' '.join(f'{v - big[0]:.1f}' for v in big[1:5])} dB from H1")
     soft, big = held(521, 36), held(2825, 36)
     good = big[11] > big[0] - 18 and soft[11] < soft[0] - 35
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  organ mixture C2: H12 big {big[11] - big[0]:.1f}, soft {soft[11] - soft[0]:.1f} dB from H1")
+    # Pipes breathe: wind is heard between the partials (recorded organs: 35 to 50 dB below the tone in every octave).
+    subprocess.run([BIN, "--render", path, "--preset", "2601", "--note", "72", "--duration", "2", "--gate-ms", "2000"],
+                   check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][48000:48000 + N]
+    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
+    wind = sum(peak_db(x, 523.25 * k) for k in (1.4, 1.6, 2.4, 2.6)) / 4 - peak_db(x, 523.25)
+    good = -70 < wind < -40
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  organ C5: wind between the partials {wind:.1f} dB")
     # No high choir note may drop out: 'oo' and 'oh' formants used to cancel around D6.
     def rms_db(preset, note):
         subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note),
