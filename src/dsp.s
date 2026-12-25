@@ -769,8 +769,12 @@ ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than t
 st_fill_v:    .float 0.75       /* only below this velocity, */
 st_fill_k:    .float 0.9        /* and this much per unit of velocity below it */
 st_fill_t:    .float 4.1666667e-5  /* 1 / (0.5 s * 48000) */
+st_swell:     .float 0.07       /* per semitone above F#3, up to F#4, and per unit of fill */
+br_fill_v:    .float 1.1        /* a trumpet swells by this minus the velocity, at most br_fill_max */
+br_fill_max:  .float 0.28
+br_fill_t:    .float 1.6666667  /* 0.5 s / 0.3 s */
 st_heave:     .float 0.06       /* slow level wander per semitone below C4 */
-br_vib_k:     .float 83.333333  /* 1 / PO_VIB at full depth */
+br_vib_k:     .float 83.333333, 175 /* trumpet: 1 / PO_VIB at full depth; horns use about twice as much */
 st_heave_t:   .float 2.0833333e-5 /* 1 / (1 s * 48000) */
 fe_spk_slow:  .float 0.9
 fe_spk_slow_k: .float 1.6666667
@@ -2221,11 +2225,24 @@ dsp_fe_note_on:
     vfnmadd231ss xmm1, xmm2, [rdi - 120]
     vmulss xmm1, xmm1, [rbx + PO_ATT_TAU]
     vmulss xmm1, xmm1, [rsp + 16]           /* * hum_env */
-    mov eax, [rbx + PO_TEXTURE] ; cmp eax, 1 ; jne .Lno_fill ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lno_fill
-    vmovss xmm0, [rip + st_fill_v] ; vsubss xmm0, xmm0, xmm2 ; vmulss xmm0, xmm0, [rip + st_fill_k] ; vmaxss xmm0, xmm0, [rdi - 124]
+    mov eax, [rbx + PO_TEXTURE] ; cmp eax, 1 ; jne .Lno_fill_br ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; je .Lno_fill
+    vmovss xmm0, [rip + st_fill_v] ; vsubss xmm0, xmm0, xmm2 ; vmulss xmm0, xmm0, [rip + st_fill_k] ; vmaxss xmm0, xmm0, [rdi - 124] ; jmp .Lno_fill_w
+.Lno_fill_br:                               /* a trumpet speaks at once, then blooms, least when loud */
+    cmp eax, 5 ; jne .Lno_fill ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lno_fill
+    vmovss xmm0, [rip + br_fill_v] ; vsubss xmm0, xmm0, xmm2 ; vminss xmm0, xmm0, [rip + br_fill_max]
+.Lno_fill_w:
     vmovss xmm3, [rip + fe_spk_slow] ; vsubss xmm3, xmm3, [rbx + PO_ATT_TAU] ; vmulss xmm3, xmm3, [rip + fe_spk_slow_k]
     vminss xmm3, xmm3, [rdi - 128] ; vmaxss xmm3, xmm3, [rdi - 124]     /* not where the cue swells slowly anyway */
-    vmulss xmm0, xmm0, xmm3 ; vmovss [r15 + V_FILL], xmm0
+    vmulss xmm0, xmm0, xmm3
+    /* Trumpets and soft high strings do not start quieter for it but swell to a higher level: gain g, fill 1 - (1 - fill) / g */
+    vaddss xmm3, xmm0, [rdi - 128] ; cmp eax, 5 ; jne .Lno_fill_st ; vxorps xmm0, xmm0, xmm0 ; jmp .Lno_fill_g
+.Lno_fill_st:
+    lea ecx, [r12 - 54] ; xor edx, edx ; cmp ecx, edx ; cmovl ecx, edx ; mov edx, 12 ; cmp ecx, edx ; cmovg ecx, edx
+    vcvtsi2ss xmm3, xmm3, ecx ; vmulss xmm3, xmm3, [rip + st_swell] ; vfmadd213ss xmm3, xmm0, [rdi - 128]
+.Lno_fill_g:
+    vmulss xmm2, xmm3, [rbp + VF_VEL_AMP] ; vmovss [rbp + VF_VEL_AMP], xmm2
+    vsubss xmm0, xmm0, [rdi - 128] ; vdivss xmm0, xmm0, xmm3 ; vaddss xmm0, xmm0, [rdi - 128]
+    vmovss [r15 + V_FILL], xmm0
 .Lno_fill:
     cmp eax, 9 ; je .Lno_spk ; cmp eax, 6 ; je .Lno_spk ; cmp eax, 8 ; je .Lno_spk ; cmp eax, 5 ; jne .Lno_spk_dn
 .Lno_spk:                                   /* organ pipes and horns: longer air columns speak more slowly */
@@ -2904,11 +2921,6 @@ dsp_fe_block_env:
     vxorps xmm1, xmm1, xmm1
 .Lbe_st_dn:
     vmovss [r15 + V_ENV], xmm1
-    /* A softly bowed string speaks at once but takes long to fill out: gain 1 - fill / (1 + (t / 0.5 s)^4) */
-    vmovss xmm2, [r15 + V_FILL] ; vucomiss xmm2, [rdi - 124] ; jbe .Lbe_nfill
-    vcvtsi2ss xmm3, xmm3, DWORD PTR [r15 + V_AGE] ; vmulss xmm3, xmm3, [rip + st_fill_t]
-    vmulss xmm3, xmm3, xmm3 ; vfmadd213ss xmm3, xmm3, [rdi - 128] ; vdivss xmm2, xmm2, xmm3 ; vfnmadd231ss xmm1, xmm1, xmm2
-.Lbe_nfill:
     vmovss [r14 + FEB_ENV_ARR + r13*4], xmm1
     vmovss [rsp + 36], xmm1                 /* env_next */
 
@@ -3025,6 +3037,13 @@ dsp_fe_block_env:
     /* 6. Exact C0-continuous 48 kHz FEB_AMP_BUF[s*8] */
     vmovss xmm3, [rsp + 36]                 /* env_next */
     vmulss xmm3, xmm3, xmm2                 /* * plk_blend */
+    /* Trumpets and softly bowed strings speak at once but take longer to fill out: gain 1 - fill / (1 + (t / T)^4), T 0.5 s, trumpet 0.3 s */
+    vmovss xmm0, [r15 + V_FILL] ; vucomiss xmm0, [rdi - 124] ; jbe .Lbe_nfill
+    vcvtsi2ss xmm1, xmm1, DWORD PTR [r15 + V_AGE] ; vmulss xmm1, xmm1, [rip + st_fill_t]
+    cmp DWORD PTR [rbx + PO_TEXTURE], 5 ; jne .Lbe_fill_st ; vmulss xmm1, xmm1, [rip + br_fill_t]
+.Lbe_fill_st:
+    vmulss xmm1, xmm1, xmm1 ; vfmadd213ss xmm1, xmm1, [rdi - 128] ; vdivss xmm0, xmm0, xmm1 ; vfnmadd231ss xmm3, xmm3, xmm0
+.Lbe_nfill:
     vmulss xmm3, xmm3, [rsp + 16]           /* * drfa_cur */
     vmulss xmm3, xmm3, [r14 + FEB_VSCALE]   /* * voice_scale */
     lea eax, [r13 + 1] ; vcvtsi2ss xmm0, xmm0, eax ; vmovss xmm1, [rip + dsp_swell_cur]
@@ -3090,7 +3109,9 @@ dsp_fe_block_env:
     vmulss xmm3, xmm3, [rcx + rax*4]
     vmulss xmm3, xmm3, [rbx + PO_VIB]
     cmp eax, 5 ; jne .Lbe_vib_nbr
-    vmovss xmm0, [rbx + PO_VIB] ; vmulss xmm0, xmm0, [rip + br_vib_k] ; vmulss xmm3, xmm3, xmm0     /* brass players barely use vibrato: as the square of the depth */
+    vmovss xmm0, [rip + br_vib_k] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbe_vib_tr ; vmovss xmm0, [rip + br_vib_k + 4]
+.Lbe_vib_tr:
+    vmulss xmm0, xmm0, [rbx + PO_VIB] ; vminss xmm0, xmm0, [rdi - 128] ; vmulss xmm3, xmm3, xmm0     /* brass players barely use vibrato: as the square of the depth */
 .Lbe_vib_nbr:
     vmovss xmm0, [rdi - 128]
     vfmadd231ss xmm0, xmm3, [r14 + FEB_LFO_ARR + r13*4] /* vib_mul */
