@@ -121,14 +121,20 @@ with tempfile.TemporaryDirectory() as d:
     good = clk > -30
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  bell C7: click {clk:.1f} dB")
-    # Horns and trumpets at C4 still carry partial 9.
-    subprocess.run([BIN, "--render", path, "--preset", "5", "--note", "60", "--velocity", "120", "--duration", "2"],
-                   check=True, stdout=subprocess.DEVNULL)
-    with wave.open(path) as w:
-        pcm = array("h", w.readframes(w.getnframes()))[0::2][48000:48000 + N]
-    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
-    h9 = peak_db(x, 261.63 * 9) - max(peak_db(x, 261.63 * n) for n in (1, 2, 3))
-    good = h9 > -22
+    # Recorded at C4, a horn's first partials lead and partial 9 is 17 to 26 dB down.
+    # A trumpet's fundamental is weak (21 dB below its loudest partial) and partials 4 to 6 lead.
+    def brass(preset):
+        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", "60", "--velocity", "120", "--duration", "2"],
+                       check=True, stdout=subprocess.DEVNULL)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))[0::2][48000:48000 + N]
+        x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
+        return [peak_db(x, 261.63 * n) for n in range(1, 10)]
+    h, t = brass(5), brass(1541)
+    good = max(h) == max(h[:3]) and h[8] - max(h) > -30
     ok &= good
-    print(f"{'PASS' if good else 'FAIL'}  brass C4: partial 9 {h9:.1f} dB")
+    print(f"{'PASS' if good else 'FAIL'}  horn C4: partial 9 {h[8] - max(h):.1f} dB, loudest partial {h.index(max(h)) + 1}")
+    good = max(t) == max(t[3:6]) and t[0] - max(t) < -10 and t[8] - max(t) > -22
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  trumpet C4: fundamental {t[0] - max(t):.1f}, partial 9 {t[8] - max(t):.1f} dB, loudest partial {t.index(max(t)) + 1}")
 sys.exit(not ok)
