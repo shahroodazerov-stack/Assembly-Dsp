@@ -1,6 +1,7 @@
 /* Reverb room check: each texture's tail must decay at the T60 it asks for, organ must sit in a
  * much longer room than piano, echoes must reach the reverb, and no pure organ tone may drop out. String, brass and choir
  * sections must also sound wide with every effect off, and survive mono. Run by tests/run_checks.sh. */
+#include <complex.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +13,29 @@ int dsp_note_on(void *unused, int note, int velocity);
 int dsp_render_block(short *out, int frames);
 extern float fx_p_cur[];
 enum { P_REV = 0, P_T60 = 5, N = 96, BLOCKS = 750 }; /* 1.5 s */
+
+/* T60 around 8 kHz, from the 0.1-0.3 s and 0.4-0.6 s energies of a dry impulse. */
+static double treble_t60(int preset)
+{
+    static _Alignas(32) float mix[2 * N], w48[2 * N], sh[2 * N];
+    double early = 0, late = 0;
+    double complex z1 = 0, z2 = 0;
+    dsp_init(preset_get(preset));
+    for (int b = 0; b < 300; b++) {
+        memset(mix, 0, sizeof mix);
+        if (b == 0) mix[0] = 1.0f;
+        fx_render_reverb_stage2(mix, w48, sh, fx_p_cur, N);
+        double e = 0;
+        for (int i = 0; i < N; i++) { /* shift 8 kHz to 0 (the block is 16 periods), then two 800 Hz poles */
+            z1 += 0.1 * (mix[i] * cexp(-I * M_PI / 3 * i) - z1);
+            z2 += 0.1 * (z1 - z2);
+            e += creal(z2 * conj(z2));
+        }
+        if (b >= 50 && b < 150) early += e;
+        if (b >= 200) late += e;
+    }
+    return 60 * 0.3 / (10 * log10(early / late));
+}
 
 /* Impulse into the dry or the echo bus; returns T60 from the 0.3-0.7 s and 0.9-1.3 s energies. */
 static double wet; /* reverb energy of the last impulse, relative to the dry hit */
@@ -88,8 +112,9 @@ int main(void)
         t[tex] = tail_t60(tex, 0);
         dist[tex] = 10 * log10(wet);
         double want = fx_p_cur[P_T60], echo = tail_t60(tex, 1);
-        int ok = fabs(t[tex] / want - 1) < 0.2 && fabs(echo / t[tex] - 1) < 0.05;
-        printf("%s  texture %2d  T60 wanted %.2f s, dry %.2f s, echo %.2f s\n", ok ? "PASS" : "FAIL", tex, want, t[tex], echo);
+        double treble = treble_t60(tex); /* air alone allows 1.7 s at 8 kHz */
+        int ok = fabs(t[tex] / want - 1) < 0.2 && fabs(echo / t[tex] - 1) < 0.05 && treble < 1.6;
+        printf("%s  texture %2d  T60 wanted %.2f s, dry %.2f s, echo %.2f s, 8 kHz %.2f s\n", ok ? "PASS" : "FAIL", tex, want, t[tex], echo, treble);
         bad += !ok;
     }
     if (t[9] < 2 * t[0]) { puts("FAIL  organ room is not clearly longer than piano room"); bad++; }
