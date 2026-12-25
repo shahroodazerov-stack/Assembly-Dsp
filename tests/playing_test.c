@@ -1,5 +1,5 @@
 /* playing_test.c — live-playing behaviour of the assembly engine (freestanding; build line in run_checks.sh).
- * Exit 0 = pass, 1..8 = the check that failed. */
+ * Exit 0 = pass, 1..9 = the check that failed. */
 typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
@@ -60,7 +60,18 @@ static int legato(int tex) {
     dsp_note_on(0, 64, 100); dsp_render_block(b, 1920); dsp_note_off(60); dsp_render_block(b, 9600);
     return energy(b + 2 * 2400, 7200) * 5 < energy(a, N) * 2 ? 8 : 0;                 /* dip under 4 dB */
 }
+/* Percent of the settled energy that a dry C4 has 80..120 ms after the key goes down. */
+static long early(int tex, int attack) {
+    unsigned char p[40], *q = preset_get(tex);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[16] = attack; p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p); dsp_note_on(0, 60, 110); dsp_render_block(a, N);
+    for (int i = 0; i < 4; i++) dsp_render_block(b, N);
+    return energy(a + 2 * 3840, 1920) * 100 / (energy(b, N) + 1);
+}
 static int run(void) {
+    for (int tex = 5; tex < 7; tex++)                          /* brass and choir speak at once; slow cues still swell */
+        if (early(tex, 50) < (tex == 5 ? 32 : 15) || early(tex, 110) > 5) return 9;
     static const unsigned char leg[] = {1, 5, 6, 8};
     for (int i = 0; i < 4; i++) { int rc = legato(leg[i]); if (rc) return rc; }
     if (swing(1, 3) * 2 < swing(1, 0) * 3 || swing(9, 3) * 5 < swing(9, 0) * 6) return 6; /* tremolo strings, organ tremulant */
