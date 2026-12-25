@@ -104,6 +104,7 @@ fc_1248:        .float 1248.0
 fc_00001:       .float 0.0001
 fc_000001:      .float 0.00001
 fc_inv96:       .float 0.0104166667
+fc_pan8:        .float 0.0165286   /* 1 - exp(-8/480): 10 ms glide in 8-frame steps */
 fc_slew96:      .float 0.000991277 /* 0.09516258 / 96 (tau = 20 ms) */
 fc_1e_12:       .long  0x2B8CBCCC  /* 1e-12 */
 
@@ -460,10 +461,13 @@ fx_p_tgt:       .zero FP_BYTES
 fx_p_cur:       .zero FP_BYTES
 fx_has_rend:    .zero 4
 fx_fdn_dirty:   .zero 4
+fx_pan_tgt:     .zero 8                 /* f32 L, R: how far the players' dry sound is turned down, 0 = not at all */
+fx_pan_cur:     .zero 8
 fx_rev_act:     .zero 4
 fx_rev_qcnt:    .zero 4
 .balign 32
 fx_glue_zero_end:
+fx_room_lock:   .zero 8                 /* f32 T60, HF ratio of a shared room; 0 = off. Survives dsp_fx_init */
 
 .balign 32
 /* ---- Stage 1 & 1.5 .bss (244,192 B = 238.47 KiB; contiguous L/R pools!) ---- */
@@ -633,6 +637,35 @@ dsp_fx_set_macros:
     xor eax, eax
     ret
 
+/* dsp_fx_lock_room(edi): 1 = every cue loaded from now on plays in the current cue's room, 0 = its own again.
+ * Only the hall is shared; each cue keeps its distance (reverb send) and pre-delay. */
+.globl dsp_fx_lock_room
+dsp_fx_lock_room:
+    xor eax, eax
+    test edi, edi
+    jz .Lflr_s
+    mov ecx, [rip + fx_p_tgt + FP_T60]
+    mov eax, [rip + fx_p_tgt + FP_HF_RAT]
+    shl rax, 32
+    or rax, rcx
+.Lflr_s:
+    mov [rip + fx_room_lock], rax
+    ret
+
+/* dsp_fx_set_pan(xmm0 = left gain, xmm1 = right gain, 0..1): places the player in front of the effects, so
+ * the room answers from both sides. dsp_fx_init centres it. Glides over 10 ms while sounding. */
+.globl dsp_fx_set_pan
+dsp_fx_set_pan:
+    vunpcklps xmm0, xmm0, xmm1
+    vbroadcastss xmm1, [rip + v_one]
+    vsubps xmm0, xmm1, xmm0
+    vmovlps [rip + fx_pan_tgt], xmm0
+    cmp DWORD PTR [rip + fx_has_rend], 0
+    jne .Lfsp_r
+    vmovlps [rip + fx_pan_cur], xmm0
+.Lfsp_r:
+    ret
+
 .globl dsp_fx_update_live
 dsp_fx_update_live:
     push rbp
@@ -668,6 +701,14 @@ dsp_fx_update_live:
     vmulss xmm1, xmm1, [rip + sh_c001]
     vmulss xmm0, xmm0, xmm1
     vmovss [rbx + FP_T60], xmm0
+    mov rax, [rip + fx_room_lock]       /* an ensemble shares one hall: keep its T60 and air */
+    test rax, rax
+    jz .Lfxu_own_room
+    vmovd xmm0, eax
+    vmovss [rbx + FP_T60], xmm0
+    shr rax, 32
+    mov [rbx + FP_HF_RAT], eax
+.Lfxu_own_room:
 
     /* Room geometry is fixed per cue: moving Space while playing must not bend the tail's pitch */
     cmp DWORD PTR [rip + fx_has_rend], 0
@@ -772,6 +813,17 @@ dsp_render_fx:
     vcmpordps ymm2, ymm1, ymm1 ; vandps ymm1, ymm1, ymm2
     vminps ymm0, ymm0, ymm4 ; vmaxps ymm0, ymm0, ymm5
     vminps ymm1, ymm1, ymm4 ; vmaxps ymm1, ymm1, ymm5
+    vmovsd xmm2, [rip + fx_pan_cur]
+    vmovsd xmm3, [rip + fx_pan_tgt]
+    vsubps xmm3, xmm3, xmm2
+    vbroadcastss xmm6, [rip + fc_pan8]
+    vfmadd231ps xmm2, xmm3, xmm6
+    vmovlps [rip + fx_pan_cur], xmm2
+    vbroadcastss ymm3, xmm2
+    vmovshdup xmm2, xmm2
+    vbroadcastss ymm2, xmm2
+    vfnmadd231ps ymm0, ymm0, ymm3
+    vfnmadd231ps ymm1, ymm1, ymm2
     vmovups [r14 + rcx*4], ymm0
     vmovups [r14 + MIX_BUF_R_OFFSET + rcx*4], ymm1
     add ecx, 8
@@ -3115,8 +3167,11 @@ fx_render_master_stage34:
     cmp ecx, r13d
     jb .Lms_enc
 
+    cmp QWORD PTR [rip + fx_room_lock], 0   /* ensemble parts keep a low side: a seat left of centre must stay there */
+    jne .Lside_low
     lea rdi, [rip + m_side_hp]  ; lea rsi, [rip + svf_side_hp185] ; call .Lsvf_blk_r
     lea rdi, [rip + m_side_hp2] ; lea rsi, [rip + svf_side_hp185] ; call .Lsvf_blk_r
+.Lside_low:
     lea rdi, [rip + m_side_air] ; lea rsi, [rip + svf_side_air]   ; call .Lsvf_blk_r
 
     xor ecx, ecx
