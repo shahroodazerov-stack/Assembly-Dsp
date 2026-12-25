@@ -20,6 +20,7 @@ src/ui.s           1280×800 studio console renderer + unified input dispatcher 
 src/font.s         compact vector stroke typography (59 glyphs, 408 B) (Chunk 1, lazy)
 src/perform.s      live notes, sustain, raw MIDI input, WAV takes, sound slots (Chunk 1, lazy)
 src/clap.s         CLAP plugin: private engine image per instance, 64-tap resampler (build/celluloid86.clap only)
+src/clap_ui.s      the plugin's window: own image copy, thread and X connection, one ring to the plugin (.clap only)
 src/drums.s        General MIDI drum kit: modal skins, plates and bars + noise + room (Chunk 1, lazy)
 src/x11.s          raw X11 wire-protocol client, event loop, 1-scanline PutImage (Chunk 1, lazy)
 src/preset_text.s  verbatim 672-string scene/texture/name corpus (26,366 B) (Chunk 2, lazy)
@@ -196,7 +197,8 @@ denormal stalls.
   own touch (±6 % velocity, moving level, brightness and attack together), envelope
   timing (±6 %), intonation (up to ±3 cents for strings, brass, choir and flute;
   ±0.5 cent for fixed-pitch instruments), scoop depth (±35 %) and LFO start phase.
-  Vibrato depth wanders ±35 %. Replaying a loaded cue live keeps the reverb, release
+  Vibrato depth and speed wander during a note, vibrato sets in sooner or later per
+  note, and held brass and flute drift by about a cent. Replaying a loaded cue live keeps the reverb, release
   tails and random state; loading another cue fades the old one over 8 ms. A key
   restruck while held releases its previous voice. `--render` stays deterministic.
   **Legato:** on strings, brass, choir and flute, a note played while exactly one other

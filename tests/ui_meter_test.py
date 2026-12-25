@@ -10,7 +10,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         so = os.path.join(tmp, "ui.so")
         subprocess.run(["ld", "-shared", "-Bsymbolic", "-z", "noexecstack", "-o", so]
-                       + glob.glob(os.path.join(ROOT, "build", "*.o")), check=True)
+                       + glob.glob(os.path.join(ROOT, "build", "[!c]*.o")), check=True)
         syms = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.check_output(["nm", "--defined-only", so], text=True).splitlines()}
         lib = ctypes.CDLL(so)
         base = ctypes.cast(lib.ui_meter, ctypes.c_void_p).value - syms["ui_meter"]

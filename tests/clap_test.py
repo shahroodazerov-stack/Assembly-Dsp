@@ -129,7 +129,7 @@ peak = lambda x: max(map(abs, x))
 
 a = Inst(active=False)
 check("instance starts", a.on)
-check("only known extensions", not a.c.ext(a.p, b"clap.gui") and not a.c.ext(a.p, b"clap.param") and not a.c.ext(a.p, b"clap.params2"))
+check("only known extensions", a.c.ext(a.p, b"clap.gui") and not a.c.ext(a.p, b"clap.param") and not a.c.ext(a.p, b"clap.params2"))
 infos = []
 for i in range(a.par.count(a.p)):
     info = Info()
@@ -225,9 +225,14 @@ check("same sound as the program", peak([x * 32768 - y for x, y in zip(L, w)]) <
 again.c.reset(again.p)
 check("reset silences", peak(again.run(4800)[0]) == 0)
 
+# An organ pipe holds its pitch; a horn's wanders by chance, which differs between rates.
+pipe = [val(0, 0, 0), val(0, 1, 0), val(0, 2, 9)]
+i = Inst()
+L, _ = i.run(48000, pipe + [on(0, 60)], (96,))
+i.close()
 for sr in (44100, 96000, 22050):
     i = Inst(float(sr))
-    X, _ = i.run(sr, cue + [on(0, 60)], (333, 64, 1024))
+    X, _ = i.run(sr, pipe + [on(0, 60)], (333, 64, 1024))
     lv = [level(X, hz(60) * k, .5, sr) / level(L, hz(60) * k, .5) for k in (1, 2, 3)]
     check(f"{sr} Hz host: same pitch and level", all(abs(v - 1) < .25 for v in lv), " ".join(f"{v:.3f}" for v in lv))
     i.close()
