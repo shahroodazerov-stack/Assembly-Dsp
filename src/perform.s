@@ -21,6 +21,7 @@
 .equ KC_SHIFT_L,    50
 .equ KC_SHIFT_R,    62
 .equ KC_RECORD,     54             /* C */
+.equ KC_LOOP_SAVE,  47             /* semicolon */
 .equ KC_F2,         68
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
@@ -160,7 +161,7 @@ perf_swell:     .space 4               /* mod wheel, key pressure: 0..127 */
 perf_midi_d1:   .space 4               /* first data byte + 1, 0 = none */
 perf_rec_on:    .space 4               /* user wants to record */
 perf_rec_fd1:   .space 4
-perf_msg:       .space 4               /* note until the next key or click: 1 slot saved, 2 take saved, 3 take failed, 4 phrase saved, 5 no phrase */
+perf_msg:       .space 4               /* note until the next key or click: 1 slot saved, 2 take saved, 3 take failed, 4 phrase saved, 5 no phrase, 6 loop saved, 7 no loop */
 perf_take:      .space 4               /* number of the last take */
 .balign 8
 .globl perf_prog
@@ -298,7 +299,7 @@ perf_key_down:
 .Lkd_ui: mov eax, -1 ; ret
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
-    cmp esi, KC_RECORD ; je perf_rec_toggle
+    cmp esi, KC_RECORD ; je perf_rec_toggle ; cmp esi, KC_LOOP_SAVE ; je loop_save
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
 .Lkd_ped: mov edi, PD_SHIFT ; mov esi, 1 ; call perf_pedal_set
