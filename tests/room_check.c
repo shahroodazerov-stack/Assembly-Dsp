@@ -61,12 +61,12 @@ static double section_corr(int tex, double *mono_loss)
     return lr / sqrt(ll * rr);
 }
 
-/* Pure tones, one second each, notes 51 to 63: spread in level (dB) that the room alone adds. */
-static double tone_spread(int preset)
+/* Pure tones, one second each, notes first to last: spread in level (dB) that the room alone adds. */
+static double tone_spread(int preset, int first, int last)
 {
     static _Alignas(32) float mix[2 * N], w48[2 * N], sh[2 * N];
     double lo = 1e9, hi = -1e9;
-    for (int note = 51; note <= 63; note++) {
+    for (int note = first; note <= last; note++) {
         double e = 0, w = 2 * M_PI * 440 * pow(2, (note - 69) / 12.0) / 48000;
         dsp_init(preset_get(preset));
         for (int b = 0; b < 500; b++) {
@@ -95,9 +95,12 @@ int main(void)
     if (t[9] < 2 * t[0]) { puts("FAIL  organ room is not clearly longer than piano room"); bad++; }
     printf("reverb level: piano %.1f dB, organ %.1f dB\n", dist[0], dist[9]);
     if (dist[9] < dist[0] + 5) { puts("FAIL  organ does not sit clearly further back than piano"); bad++; }
-    double spread = tone_spread(3161); /* a soft organ: nearly pure tones */
+    double spread = tone_spread(3161, 51, 63); /* a soft organ: nearly pure tones */
     printf("%s  organ tones vary by %.1f dB in the room\n", spread < 8 ? "PASS" : "FAIL", spread);
     bad += !(spread < 8);
+    spread = tone_spread(3, 84, 108);
+    printf("%s  high bell tones vary by %.1f dB in the room\n", spread < 6 ? "PASS" : "FAIL", spread);
+    bad += !(spread < 6);
     static const int section[] = {1, 5, 6}; /* strings, brass, choir */
     for (int i = 0; i < 3; i++) {
         double loss, c = section_corr(section[i], &loss);
