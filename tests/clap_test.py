@@ -129,7 +129,7 @@ peak = lambda x: max(map(abs, x))
 
 a = Inst(active=False)
 check("instance starts", a.on)
-check("only known extensions", not a.c.ext(a.p, b"clap.gui") and not a.c.ext(a.p, b"clap.param") and not a.c.ext(a.p, b"clap.params2"))
+check("only known extensions", a.c.ext(a.p, b"clap.gui") and not a.c.ext(a.p, b"clap.param") and not a.c.ext(a.p, b"clap.params2"))
 infos = []
 for i in range(a.par.count(a.p)):
     info = Info()

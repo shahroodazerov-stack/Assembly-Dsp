@@ -167,8 +167,12 @@ music program and add "Celluloid 86" as an instrument.
   Channel 10 plays the drum kit; *Drum kit* makes every channel play it (note 36 is
   the kick).
 - **Several copies** run side by side, each with its own engine (about 1.5 MB).
-- The plugin has no window of its own, so your program shows its controls. It needs
-  Linux on a CPU with AVX2 and FMA. Hosts that forbid new executable memory cannot
+- **The window** is the same as the program's, without the parts your music program has
+  itself (recording, export, songs, key shortcuts). Click the piano or `Play` to try a
+  sound. What you change there is recorded as automation, one undo step per drag, and it
+  follows your program's automation. Only the search box takes the keyboard, until you
+  press Return or Esc. It can be resized. It needs X11 or XWayland.
+- It needs Linux on a CPU with AVX2 and FMA. Hosts that forbid new executable memory cannot
   load it. The engine runs at 48 kHz; other project rates are converted, with a delay
   under 1 ms.
 
