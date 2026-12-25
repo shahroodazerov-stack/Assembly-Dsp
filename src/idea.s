@@ -78,8 +78,8 @@ log_time: add [rip + log_now], esi ; ret
 
 /* log_first: before a new note. Out of silence, and not recording, a new phrase begins. */
 log_first:
-    cmp QWORD PTR [rip + log_up], 0 ; jne .Llf_r ; cmp DWORD PTR [rip + log_take], 0 ; jne .Llf_r
-    push rdi ; push rsi ; push rdx ; call dsp_is_active ; test eax, eax ; jnz 1f ; call lay_busy ; test eax, eax ; jnz 1f ; call log_start
+    cmp QWORD PTR [rip + log_up], 0 ; jne .Llf_r
+    push rdi ; push rsi ; push rdx ; call loop_mark ; cmp DWORD PTR [rip + log_take], 0 ; jne 1f ; call dsp_is_active ; test eax, eax ; jnz 1f ; call lay_busy ; test eax, eax ; jnz 1f ; call log_start
 1:  pop rdx ; pop rsi ; pop rdi
 .Llf_r: ret
 
