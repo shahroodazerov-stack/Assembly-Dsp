@@ -37,8 +37,16 @@ $(RAW_BIN): $(OBJS)
 	@printf '  RAW   '; size -A $(RAW_BIN) | awk '/^\.(text|rodata|data|bss)/ {printf "%s=%s ", $$1, $$2} END {print ""}'
 
 # Each plugin instance runs a private copy of this image, so only clap_entry may need relocation (checked by tests/clap_test.py).
-$(CLAP): $(OBJS) $(BUILD)/clap.o src/clap.map
-	$(LD) -shared -z noexecstack -z max-page-size=4096 --build-id=none -s --version-script=src/clap.map -o $@ $(OBJS) $(BUILD)/clap.o
+# The plugin draws its window with the program's own files, assembled once more without the parts a music program has itself.
+CLAP_OBJS := $(filter-out $(BUILD)/ui.o $(BUILD)/x11.o,$(OBJS)) $(BUILD)/clap.o $(BUILD)/clap_ui.o $(BUILD)/clap_draw.o
+
+$(BUILD)/clap_draw.o: src/ui.s include/celluloid.inc | $(BUILD)
+	$(AS) $(ASFLAGS) --defsym PLUG=1 -o $@ $<
+
+$(BUILD)/clap_ui.o: src/x11.s
+
+$(CLAP): $(CLAP_OBJS) src/clap.map
+	$(LD) -shared -z noexecstack -z max-page-size=4096 --build-id=none -s --version-script=src/clap.map -o $@ $(CLAP_OBJS)
 
 $(BIN): $(OBJS) $(PACK_CM) src/stage0.s src/loader.s tools/pack.py
 	python3 tools/pack.py $@

@@ -282,7 +282,7 @@ fi
 
 # Live playing: repeats overlap and differ, one key holds one voice.
 if gcc -O2 -nostdlib -static -ffreestanding -fno-stack-protector -Wl,-e,playing_test_start \
-        -o "$OUT/playing_test" tests/playing_test.c build/*.o \
+        -o "$OUT/playing_test" tests/playing_test.c build/[!c]*.o \
         >"$OUT/playing.log" 2>&1; then
     "$OUT/playing_test"; rc=$?
     if [ "$rc" -eq 0 ]; then pass "live playing: repeats ring on, vary, never stack a key; tremolo, tremulant, legato, quick brass/choir starts, touch range, note endings, swells and live drums in the cue's room work"; else fail "live playing check $rc (see tests/playing_test.c)"; fi
@@ -346,6 +346,19 @@ else
     fail "CLAP plugin"
 fi
 sed 's/^/      /' "$OUT/clap.txt"
+if [ "$DO_X11" -ne 1 ]; then
+    printf 'SKIP  plugin window (disabled with --no-x11 / SKIP_X11=1)\n'
+else
+    python3 tests/clap_gui_test.py >"$OUT/clap_gui.txt" 2>&1; rc=$?
+    if [ $rc = 0 ]; then
+        pass "plugin window opens, plays and stays in step with the host"
+    elif grep -q '^SKIP' "$OUT/clap_gui.txt"; then
+        printf 'SKIP  plugin window (needs Xvfb and xdotool)\n'
+    else
+        fail "plugin window"
+    fi
+    sed 's/^/      /' "$OUT/clap_gui.txt"
+fi
 
 section "MIDI file rendering (tests/midi_file_test.py)"
 if python3 tests/midi_file_test.py "$BIN" >"$OUT/midi_file.txt" 2>&1; then
