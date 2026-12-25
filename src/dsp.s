@@ -700,7 +700,7 @@ p1_e4_365: .long 0x40D00000  /* 6.5 (high-vel hammer brightness sheen) */
 p1_e4_105: .long 0X3F866666
 p1_e4_345: .long 0x4094CCCD  /* 4.65 (high-vel harp pluck sparkle) */
 p1_e4_0016: .long 0X3C83126F
-p1_e4_0214: .long 0X3E5B22D1
+p1_hp_pluck: .float 0.285    /* harp: pluck point as a share of the string, fitted to recorded B3, C5, B5 and D6 */
 p1_e4_0024: .long 0X3CC49BA6
 p1_e4_nullf: .long 0x3E99999A  /* finger-width floor of the pluck-point nulls */
 p1_rad_g:    .long 0x3C9EECC0  /* 2*pi*150/48000 */
@@ -765,7 +765,7 @@ p2_mxt_pan:        .float 1.3, 0.7, 1.3, 0.7, 1.3     /* pipes alternate left an
 p2_mxt_rank:       .byte 6,8,12,16, 4,6,8,12, 3,4,6,8, 2,4,6,8, 2,2,3,4    /* C2.., C3.., C4.., C5.., C6.. as harmonics of 8' */
 p2_org_hi:         .float 0.07, 0.008, 0.03, 0.66     /* H5 gain base, +per wave2, H(n+1)/H(n) per wave2, base */
 p1_e4x_t0:   .float 0.0658, 2.40  /* strike point / 2, taper * PAMP scale */
-p1_e4x_t7:   .float 0.1070, 1.18  /* pluck point / 2, taper * PAMP scale */
+p1_e4x_t7:   .float 0.1425, 1.18  /* pluck point / 2, taper * PAMP scale */
 p1_e4_0095: .long 0X3DC28F5C
 p1_e4_0062: .long 0X3D7DF3B6
 p1_e4_0042: .long 0X3D2C0831
@@ -4169,7 +4169,7 @@ dsp_phys1_note_on:
 
 .Lp1no_e4p7:
     /* Concert Harp (tex 7): pluck-point comb + Lorentzian + bridge knock */
-    vmovss  xmm0, [rip + p1_e4_0214] ; vmovss xmm1, [r15 + V_VEL]
+    vmovss  xmm0, [rip + p1_hp_pluck] ; vmovss xmm1, [r15 + V_VEL]
     vfnmadd231ss xmm0, xmm1, [rip + p1_e4_0024]
     vmulss  xmm0, xmm0, [rbp - 120] ; vbroadcastss ymm0, xmm0
     vmulps  ymm0, ymm0, [rip + p1_e4_n_vec] ; call dsp_sin8
