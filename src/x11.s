@@ -145,6 +145,13 @@ x11_song_pid:  .zero 4                /* running song render, 0 = none */
 .Lexport_poll:
     lea rdi, [rip + x11_exp_pid] ; call .Lreap ; test ecx, ecx ; jz .Lex_r ; mov [r12 + UI_EXPORT_FLASH], ecx ; ret
 
+/* Save the loop in a child as well */
+.Lloop_poll:
+    lea rdi, [rip + loop_save_pid] ; call .Lreap ; test ecx, ecx ; jnz loop_saved
+    xor eax, eax ; cmp [rip + loop_save_req], eax ; je .Lex_r ; cmp [rip + loop_save_pid], eax ; jne .Lex_r ; mov [rip + loop_save_req], eax
+    call loop_number ; mov eax, NR_fork ; syscall ; test eax, eax ; jz 1f ; mov ecx, 2 ; js loop_saved ; mov [rip + loop_save_pid], eax ; ret
+1:  call .Lchild ; call loop_write ; mov edi, 2 ; sub edi, eax ; mov eax, NR_exit_group ; syscall
+
 /* Render the song chosen in the panel in a child, like the command line does. It keeps
  * running if the window closes. */
 .Lsong:
@@ -438,7 +445,7 @@ x11_run:
 .Lxr_p:
     call .Lpump ; cmp eax, 2 ; je .Lxr_ok ; test eax, eax ; js .Lxr_f
     call perf_tick ; test eax, eax ; jz .Lxr_nk ; mov WORD PTR [rbp + XS_DIRTY], 0x0101
-.Lxr_nk: call ui_tip_tick ; or [rbp + XS_DIRTY], al ; call .Lexport_poll ; call .Lsong
+.Lxr_nk: call ui_tip_tick ; or [rbp + XS_DIRTY], al ; call .Lexport_poll ; call .Lloop_poll ; call .Lsong
 
     xor eax, eax ; cmp [r12 + UI_EXPORT_REQ], eax ; je .Lsa_m
     mov [r12 + UI_EXPORT_REQ], eax

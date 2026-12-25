@@ -5,6 +5,8 @@
  * whole audio blocks. The first phrase starts with its first note. What still rings when a phrase or layer ends runs
  * on into the loop until the next note, so the seam has no gap. Added layers are stored LP_LAG earlier than
  * they are rendered, because the player hears the loop that much later than the engine makes it.
+ *
+ * A saved loop is one WAV per layer, all of the loop's length, as celluloid86-loop-NNN-L.wav in the current folder.
  */
 .intel_syntax noprefix
 .include "celluloid.inc"
@@ -16,6 +18,12 @@
 .equ LP_MIN,     30*LB             /* a quarter second: shorter is a double tap */
 .equ LP_LAG,     8*LB              /* 64 ms: pipe and player buffer of audio.s */
 .equ LP_QUIET,   64
+.equ O_NEW,      193               /* O_WRONLY | O_CREAT | O_EXCL */
+.equ NR_access,  21
+.equ WAV_HDR,    44
+
+.section .rodata.str,"a",@progbits
+.Lfmt_loop: .asciz "celluloid86-loop-%3-%u.wav"
 
 .section .rodata
 .balign 4
@@ -45,6 +53,10 @@ lp_wrote: .zero 4                  /* lp_prev is in it */
 lp_new:   .zero 4                  /* 1 = the next note begins a layer */
 lp_tail:  .zero 4                  /* frames a finished layer may ring on */
 lp_in:    .zero 4                  /* 1 = the layer starts while something sounds */
+lp_num:   .zero 4                  /* number of the loop being saved or opened */
+.globl loop_save_req, loop_save_pid
+loop_save_req: .zero 4             /* 1 = x11.s should start the writer */
+loop_save_pid: .zero 4
 lp_edge:  .zero 4                  /* 1 = the loop starts, 2 = it stops */
 lp_peak:  .zero 4
 lp_gain:  .zero 4                  /* limiter, 0 = not running */
@@ -108,9 +120,9 @@ loop_toggle:
 1:  xor esi, esi ; call .Lmap ; js .Lone ; mov DWORD PTR [rip + loop_state], 1 ; jmp .Lone
 3:  mov DWORD PTR [rip + loop_state], 4 ; mov DWORD PTR [rip + lp_new], 1 ; jmp .Lone
 
-/* loop_stop -> eax = 1: stop, or start from the top */
+/* loop_stop -> eax = 1: stop, or start from the top; an empty loop opens the last saved one */
 loop_stop:
-    mov eax, [rip + loop_state] ; cmp eax, 5 ; je .Lplay ; cmp eax, 2 ; jb .Lone ; jne 1f ; call .Lclose ; cmp DWORD PTR [rip + loop_state], 3 ; jne .Lone
+    mov eax, [rip + loop_state] ; cmp eax, 5 ; je .Lplay ; cmp eax, 1 ; je .Lone ; jb .Lopen ; cmp eax, 2 ; jne 1f ; call .Lclose ; cmp DWORD PTR [rip + loop_state], 3 ; jne .Lone
     call .Lcut ; mov DWORD PTR [rip + loop_state], 5 ; jmp .Lone                                                       /* it never played: no fade */
 1:  call .Lcut ; mov DWORD PTR [rip + lp_new], 0 ; mov DWORD PTR [rip + loop_state], 5 ; mov DWORD PTR [rip + lp_edge], 2 ; jmp .Lone
 .Lplay: mov DWORD PTR [rip + loop_state], 3 ; mov DWORD PTR [rip + loop_pos], 0 ; mov DWORD PTR [rip + lp_edge], 1 ; jmp .Lone
@@ -123,6 +135,58 @@ loop_undo:
 2:  xor eax, eax ; mov ecx, [rip + loop_layers] ; sub ecx, 1 ; adc ecx, 0 ; mov [rip + loop_layers], ecx ; lea rdx, [rip + lp_ptr] ; xchg rax, [rdx + rcx*8] ; mov [rip + lp_drop], rax
     cmp DWORD PTR [rip + loop_state], 3 ; je 3f ; mov rdi, rax ; mov QWORD PTR [rip + lp_drop], 0 ; call .Lunmap        /* was not sounding */
 3:  cmp DWORD PTR [rip + loop_layers], 0 ; jne .Lone ; mov DWORD PTR [rip + loop_state], 0 ; jmp .Lone
+
+/* .Lname(edi = layer from 1, rcx = 48 bytes) -> rdi = file name */
+.Lname:
+    push rcx ; push rdi ; mov eax, [rip + lp_num] ; push rax ; mov rdi, rcx ; lea rsi, [rip + .Lfmt_loop] ; mov rdx, rsp ; call io_fmt ; pop rax ; pop rax ; pop rdi ; ret
+/* .Lthere(edi = layer) -> SF set when the file does not exist */
+.Lthere: sub rsp, 56 ; mov rcx, rsp ; call .Lname ; xor esi, esi ; mov eax, NR_access ; syscall ; add rsp, 56 ; test eax, eax ; ret
+
+/* loop_save -> eax = 1: ask x11.s for a child process, so the sound goes on while it writes */
+.globl loop_save, loop_number, loop_write, loop_saved
+loop_save:
+    mov eax, [rip + loop_state] ; cmp eax, 3 ; jb .Lnone ; mov DWORD PTR [rip + loop_save_req], 1 ; jmp .Lone
+.Lnone: mov DWORD PTR [rip + perf_msg], 7 ; jmp .Lone
+
+/* loop_number: the first number without any file */
+loop_number:
+    push rbx ; mov DWORD PTR [rip + lp_num], 0
+1:  inc DWORD PTR [rip + lp_num] ; cmp DWORD PTR [rip + lp_num], 999 ; jae 3f ; mov ebx, LP_LAYERS                    /* 999 taken: the writer fails and says so */
+2:  mov edi, ebx ; call .Lthere ; jns 1b ; dec ebx ; jnz 2b
+3:  pop rbx ; ret
+
+/* loop_write -> eax = 1 when every layer is on disk (in the child) */
+loop_write:
+    push rbx ; push r12 ; push r13 ; sub rsp, 112 ; xor ebx, ebx ; mov r13d, [rip + loop_len] ; shl r13d, 2
+    lea rsi, [rip + main_wav_tpl] ; mov rdi, rsp ; mov ecx, WAV_HDR ; rep movsb ; mov [rsp + 40], r13d ; lea eax, [r13 + 36] ; mov [rsp + 4], eax
+1:  lea edi, [rbx + 1] ; lea rcx, [rsp + 48] ; call .Lname ; mov esi, O_NEW ; mov edx, 420 ; mov eax, NR_open ; syscall ; test eax, eax ; js 8f ; mov r12d, eax
+    mov edi, r12d ; mov rsi, rsp ; mov edx, WAV_HDR ; call io_write_all ; test rax, rax ; js 8f
+    lea rsi, [rip + lp_ptr] ; mov rsi, [rsi + rbx*8] ; mov edi, r12d ; mov edx, r13d ; call io_write_all ; test rax, rax ; js 8f
+    mov edi, r12d ; call io_close ; inc ebx ; cmp ebx, [rip + loop_layers] ; jb 1b ; mov eax, 1 ; jmp 9f
+8:  xor eax, eax
+9:  add rsp, 112 ; pop r13 ; pop r12 ; pop rbx ; ret
+
+/* loop_saved(ecx = 1 good, 2 failed) */
+loop_saved:
+    mov eax, 6 ; mov edx, 3 ; cmp ecx, 1 ; cmovne eax, edx ; mov [rip + perf_msg], eax ; mov eax, [rip + lp_num] ; mov [rip + perf_take], eax ; ret
+
+/* .Lopen: the saved loop with the highest number. ponytail: reads in the sound thread, so a cold disk can hold up notes played meanwhile */
+.Lopen:
+    mov DWORD PTR [rip + lp_num], 1000
+1:  dec DWORD PTR [rip + lp_num] ; jz .Lnone ; mov edi, 1 ; call .Lthere ; js 1b
+    push rbx ; push r12 ; push r13 ; sub rsp, 112 ; xor ebx, ebx ; xor r13d, r13d
+2:  lea edi, [rbx + 1] ; lea rcx, [rsp + 48] ; call .Lname ; mov esi, 2048 ; mov eax, NR_open ; syscall ; test eax, eax ; js 5f ; mov r12d, eax     /* O_NONBLOCK */
+    mov edi, r12d ; mov rsi, rsp ; mov edx, WAV_HDR ; call io_read_all ; cmp rax, WAV_HDR ; jne 4f
+    lea rsi, [rip + main_wav_tpl + 8] ; lea rdi, [rsp + 8] ; mov ecx, 32 ; repe cmpsb ; jne 4f                          /* our own format only */
+    mov eax, [rsp + 40] ; cmp eax, LP_BYTES ; ja 4f ; cmp eax, LP_MIN*4 ; jb 4f ; xor edx, edx ; mov ecx, LB*4 ; div ecx ; test edx, edx ; jnz 4f
+    mov eax, [rsp + 40] ; test ebx, ebx ; jnz 3f ; mov r13d, eax
+3:  cmp eax, r13d ; jne 4f ; mov esi, ebx ; call .Lmap ; js 4f
+    lea rsi, [rip + lp_ptr] ; mov rsi, [rsi + rbx*8] ; mov edi, r12d ; mov edx, r13d ; call io_read_all ; cmp rax, r13 ; je 6f
+    lea rsi, [rip + lp_ptr] ; mov rdi, [rsi + rbx*8] ; call .Lunmap
+4:  mov edi, r12d ; call io_close
+5:  add rsp, 112 ; mov eax, ebx ; shr r13d, 2 ; mov ecx, r13d ; pop r13 ; pop r12 ; pop rbx ; test eax, eax ; jz .Lnone
+    mov [rip + loop_layers], eax ; mov [rip + loop_len], ecx ; jmp .Lplay
+6:  mov edi, r12d ; call io_close ; inc ebx ; cmp ebx, LP_LAYERS ; jb 2b ; jmp 5b
 
 /* loop_runs -> eax != 0 while the loop needs the player, notes or not */
 loop_runs:

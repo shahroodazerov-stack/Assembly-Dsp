@@ -61,8 +61,24 @@ try:
     # The same with the mouse. In the stopped loop the Stop button is gone, and the first button plays.
     click = lambda x: (xdo("mousemove", "--window", wid, x, 221, "click", 1), time.sleep(0.2))
     grows = lambda: (time.sleep(1.5), os.path.getsize(pcm), time.sleep(0.5), os.path.getsize(pcm))[1::2]
-    click(755); a, b = grows(); click(755); c, d = grows(); click(660); time.sleep(n / 48000 + 1); again = same(heard(n / 48000)[-n:], first[-n:])
+    click(687); a, b = grows(); click(687); c, d = grows(); click(594); time.sleep(n / 48000 + 1); again = same(heard(n / 48000)[-n:], first[-n:])
     check("the window's buttons stop and start the loop", a == b == c == d and again <= 2, (a, b, c, d, again))
+    # Saving writes one WAV per layer; after a restart an empty loop opens them again.
+    xdo("key", "comma"); time.sleep(0.1); send(0x99, 38, 110); time.sleep(0.3); xdo("key", "comma"); time.sleep(n / 48000 * 3 + 1); two = heard(n / 48000)[-n:]
+    click(823); time.sleep(0.5)
+    names = [os.path.join(tmp, f"celluloid86-loop-001-{k}.wav") for k in (1, 2, 3)]
+    stems = [np.fromfile(f, "<i2")[22:].astype(int)[::2] for f in names[:2]]
+    check("every layer is saved, sound for sound", [len(s) for s in stems] == [n, n] and not os.path.exists(names[2]) and same(stems[0], first[-n:]) <= 2 and np.abs(stems[1]).max() > 1000)
+    xdo("key", "Escape"); app.wait(5); app = launch(); os.close(fd); fd = os.open(midi, os.O_WRONLY)
+    xdo("key", "semicolon"); time.sleep(0.5); check("an empty loop saves nothing", len([f for f in os.listdir(tmp) if "loop" in f]) == 2)
+    # Bad files must not open: cut short, too long, another format. The newest number is tried.
+    good = open(names[0], "rb").read(); bad = os.path.join(tmp, "celluloid86-loop-002-1.wav")
+    for b in (good[:-1536], good[:40] + b"\xff\xff\xff\xff" + good[44:], good[:22] + b"\1" + good[23:], good[:20]):
+        open(bad, "wb").write(b); size = os.path.getsize(pcm); xdo("key", "period"); time.sleep(0.4)
+        check("a damaged loop stays closed", os.path.getsize(pcm) == size and app.poll() is None)
+    os.remove(bad); click(687); time.sleep(n / 48000 * 3 + 0.5)
+    check("the last saved loop opens again", same(heard(n / 48000)[-n:], two) <= 8, same(heard(n / 48000)[-n:], two))
+    xdo("key", "BackSpace"); time.sleep(n / 48000 + 2); check("with its layers", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
     # Nine loud layers stay below full scale.
     for k in range(9):
         xdo("key", "comma"); time.sleep(0.1); send(0x90, 40 + 5 * k, 127, 45 + 5 * k, 127); time.sleep(0.4); send(0x80, 40 + 5 * k, 0, 45 + 5 * k, 0); xdo("key", "comma"); time.sleep(0.1)
