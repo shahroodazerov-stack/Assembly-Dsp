@@ -1113,7 +1113,7 @@ p1_str_ph_slot:  .long V_PH1, V_PH2, V_PH3, V_PH4, V_ARP_PH
 
 /* Choir category -> (va | vb<<4), 0=u 1=o 2=a 3=e 4=i: each note glides from va to vb.
    Matches the cue texts: hummed cues stay closed, 'ah' cues sing 'ah'. */
-p1_cat_vowel_ab: .byte 0x21,0x10,0x55,0x55,0x31,0x23,0x32,0x30,0x21,0x40,0x55,0x22,0x43,0x34,0x22,0x21
+p1_cat_vowel_ab: .byte 0x21,0x00,0x55,0x55,0x31,0x23,0x32,0x00,0x21,0x40,0x55,0x22,0x43,0x34,0x22,0x21
 
 
 /* --- phys2 tables --- */
@@ -5470,9 +5470,9 @@ dsp_phys1_pre_filter:
     lea     rcx, [rip + p1_cat_vowel_ab]
     movzx   eax, BYTE PTR [rcx + rax]
     mov     edx, eax ; and eax, 15 ; shr edx, 4
-    /* From A#5 up sopranos open 'oo' and 'oh' to 'ah': the pitch is past those vowels' formants,
-     * whose outputs otherwise cancel and leave near-silent notes around D6. */
-    cmp     BYTE PTR [r15 + V_NOTE], 82 ; jb .Lpf_vow
+    /* From G#5 up sopranos open 'oo' and 'oh' to 'ah': the pitch is past those vowels' formants,
+     * whose outputs otherwise cancel and leave near-silent notes from A5 to D6. */
+    cmp     BYTE PTR [r15 + V_NOTE], 80 ; jb .Lpf_vow
     mov     ecx, 2 ; cmp eax, ecx ; cmovb eax, ecx ; cmp edx, ecx ; cmovb edx, ecx
     cmp     eax, 5 ; cmove eax, ecx ; cmp edx, 5 ; cmove edx, ecx    /* a hum opens too */
 .Lpf_vow:

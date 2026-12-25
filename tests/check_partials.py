@@ -67,6 +67,11 @@ with tempfile.TemporaryDirectory() as d:
     good = h[1] < h[0] - 19 and h[2] < h[0] - 31
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  choir hum C#4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
+    # Recorded C4 'oo': H2 is 16 dB and H3 26 dB below H1. Hushed cues hold it instead of gliding to 'oh'.
+    h = choir(406, 60)
+    good = h[1] < h[0] - 8 and h[2] < h[0] - 20
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  choir 'oo' C4: H2 {h[1] - h[0]:.1f}, H3 {h[2] - h[0]:.1f} dB from H1")
     # No high choir note may drop out: 'oo' and 'oh' formants used to cancel around D6.
     def rms_db(preset, note):
         subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note),
@@ -75,7 +80,7 @@ with tempfile.TemporaryDirectory() as d:
             pcm = array("h", w.readframes(w.getnframes()))
         return 10 * math.log10(sum(v * v for v in pcm) / len(pcm) / 32768 ** 2 + 1e-12)
     for preset in (262, 998):
-        level = {n: rms_db(preset, n) for n in (78, 84, 86, 88, 92)}
+        level = {n: rms_db(preset, n) for n in (78, 81, 84, 86, 88, 92)}
         dip = min(level[78], level[92]) - min(level.values())
         good = dip < 6
         ok &= good
