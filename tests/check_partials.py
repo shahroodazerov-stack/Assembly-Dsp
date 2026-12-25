@@ -218,6 +218,20 @@ with tempfile.TemporaryDirectory() as d:
     good = h[2] > 8
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  strings C2: partial 2 {h[2]:+.1f} dB")
+    # Strings lose their first energy fast and their last slowly, so partial 6 of a low note still sounds after two seconds.
+    # A bass body is too small for its lowest notes: partial 2 leads on G1.
+    ring = []
+    for preset, note in ((0, 36), (7, 48)):
+        pluck(preset, note)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))[0::2]
+        f = 440 * 2 ** ((note - 69) / 12) * 6
+        early, late = (peak_db([v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[t:t + N])], f) for t in (2400, 100800))
+        ring.append(late - early)
+    drop, h = pluck(3357, 31)
+    good = ring[0] > -13 and ring[1] > -33 and h[2] > 0
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  low strings ring: partial 6 {ring[0]:.1f} dB on piano C2, {ring[1]:.1f} dB on harp C3; bass G1 partial 2 {h[2]:+.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
