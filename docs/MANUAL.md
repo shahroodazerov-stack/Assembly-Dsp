@@ -125,6 +125,11 @@ result of the last WAV export, recording or sound slot until the next action. `R
 counts the running time of a take, and the keyboard panel shows whether a MIDI
 port is connected.
 
+### Finding your way
+
+Rest the pointer on a button or slider for half a second to see what it does.
+<kbd>F1</kbd> lists every key.
+
 ### Your sound is kept
 
 The synth opens with the sound you closed it with: the cue, voicing, sliders and second

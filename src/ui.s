@@ -238,6 +238,7 @@
 .equ B_SEL,    BX_CH|(P_ACC<<5)|P_PANHI
 /* Packed text attribute: (pal_color<<8) | (align<<4) | style */
 .equ T_CTR,    16
+.equ T_SIZE,   32                      /* draw nothing, return the width (x = 0) */
 .equ T_CLIP,   48
 
 .equ US_CURPR,  -40
@@ -329,11 +330,11 @@
     str S_j3 "Width: wider and more detuned" ; str S_j4 "Motion: deeper, faster movement" ; str S_j5 "Tension: a sharper, more ringing tone"
     str S_j6 "Space: more reverb" ; str S_j7 "Bloom: swells in and fades out slower"
     str SP_VHINT "Each key plays one note" ; str S_j8 "Each key plays a note and its fifth" ; str S_j9 "Each key plays a three-note chord" ; str S_ja "Each key plays a wide chord"
-    str S_JRESET "Set every slider back to this cue's own sound" ; str S_JCUE "Click to choose a cue, wheel to scroll" ; 
+    str S_JRESET "Set every slider back to this cue's own sound"
 .ifdef PLUG
-    str S_JPIANO "Click a key to hear this sound" ; str S_JDRUMS "Notes play a drum kit: C kick, D snare, F# hat"
+    str S_JDRUMS "Notes play a drum kit: C kick, D snare, F# hat"
 .else
-    str S_JPIANO "Click a key, or use the letters on the keys" ; str S_JDRUMS "Keys play a drum kit: C kick, D snare, F# hat"
+    str S_START "Pick one feel and one cue, then play A to K" ; str S_JDRUMS "Keys play a drum kit: C kick, D snare, F# hat"
 .endif
     str S_DRUMS "Drums"
     str S_SEC "+ Second sound" ; str S_ALLKEYS "All keys" ; str S_BELOW "Below %s%u"
@@ -529,7 +530,7 @@ ui_accents:
     .irp n Kick, Kick, Rim, Snare, Clap, Snare, Tom, Hat, Tom, Foot, Tom, Open, Tom, Tom, Cym, Tom, Ride, China, Bell, Tamb, Splash, Bell, Crash, Vibe, Ride, Bongo, Bong, Conga, Cong, Conga, Timbal, Timb, Agogo, Agog, Shaker, Mara, Whistl, Whistl, Guir, Guiro, Clav, Block, Block, Cuic, Cuica, Tri, Triang
     1: .asciz "\n" ; .org 1b + 7, 0
     .endr
-.Lhints: .word S_y7, 0, S_y1, S_y3, S_JRESET, 0, S_y26, 0, S_JCUE, 0, 0, S_JPIANO, 0, 0, S_y11, S_y13, S_y12, S_JHELP, 0, 0, 0, S_y25, 0, S_y14, S_y14, S_JFAVS, S_y15, S_y27, 0, 0, 0, 0, S_JDRUMS, S_JSEC, S_JSPL, S_JSPL, S_JLEV, S_yi, S_yl1, S_JLPS, S_JLPU     /* action -> hover hint, 0 = the feel's subtitle */
+.Lhints: .word S_y7, 0, S_y1, S_y3, S_JRESET, 0, S_y26, 0, 0, 0, 0, 0, 0, 0, S_y11, S_y13, S_y12, S_JHELP, 0, 0, 0, S_y25, 0, S_y14, S_y14, S_JFAVS, S_y15, S_y27, 0, 0, 0, 0, S_JDRUMS, S_JSEC, S_JSPL, S_JSPL, S_JLEV, S_yi, S_yl1, S_JLPS, S_JLPU     /* action -> hover hint, 0 = the feel's subtitle */
 .equ N_HINT, (. - .Lhints) / 2
 
 .Lmini_x:    .word 286, 308, 330, 352, 412, 456
@@ -574,6 +575,10 @@ ui_help:        .space 1              /* 1 = shortcut sheet open, 2 = song panel
 ui_view:        .space 1              /* cue list: 0 feel or search, 1 favourites, 2 similar sounds */
 ui_hact:        .space 1              /* hovered control: action + 1, 0 = none */
 ui_hidx:        .space 1              /* and its index in that group */
+.globl ui_tip
+ui_tip:         .space 1              /* label of the hovered control: 0 waits, 1 shown, 2 not until the pointer moves on */
+.balign 8
+ui_hovt:        .space 8              /* when the pointer came to it, us */
 ui_ktxt:        .space 256            /* keycode -> search character, 0 = none */
 ui_kcap:        .space 256            /* keycode -> printed key cap */
 ui_scope:       .space 256            /* s16 left channel of the last block, every third frame */
@@ -771,12 +776,13 @@ ui_text_ex:
     xorps xmm0, xmm0 ; cmp eax, F_ITAL ; jne .Lut_ni ; movss xmm0, [rip + .Lf_shr]
 .Lut_ni: movss [rbp + US_SHR], xmm0
     shl r9d, 4 ; imul eax, r15d, 12 ; sub r9d, eax ; sub r9d, 12 ; mov [rsp + 8], r9d
-    shr ecx, 4 ; and ecx, 15 ; mov [rsp + 4], ecx ; cmp ecx, 1 ; jne .Lut_ch
+    shr ecx, 4 ; and ecx, 15 ; mov [rsp + 4], ecx ; dec ecx ; cmp ecx, 1 ; ja .Lut_ch
     mov r12, rbx ; xor r13d, r13d
 .Ltw_l:
     mov al, [r12] ; test al, al ; jz .Ltw_d ; inc r12 ; call .Lg_char
     movzx eax, BYTE PTR [rax] ; imul eax, r15d ; lea r13d, [r13 + rax + 4] ; jmp .Ltw_l
-.Ltw_d: sar r13d, 1 ; sub r14d, r13d
+.Ltw_d: cmp DWORD PTR [rsp + 4], 2 ; jne 1f ; mov r14d, r13d ; jmp .Lut_dn
+1:  sar r13d, 1 ; sub r14d, r13d
 .Lut_ch:
     mov al, [rbx] ; test al, al ; jz .Lut_dn ; inc rbx ; call .Lg_char
     mov r12, rax ; movzx eax, BYTE PTR [r12] ; inc r12 ; imul eax, r15d ; add eax, 4 ; mov [rsp], eax
@@ -910,19 +916,12 @@ ui_text_ex:
     mov edi, S_BRAND ; mov esi, 16 ; mov edx, 50 ; mov ecx, (P_IVORY<<8)|F_BRND ; call .Ltxt_s ; mov ebx, eax
     lea edi, [rbx + 6] ; mov esi, 27 ; mov edx, 30 ; mov ecx, 24 ; mov r8d, BX_CH|(P_GOLD<<5)|P_86BG ; call .Lbox
     mov edi, S_86 ; lea esi, [rbx + 21] ; mov edx, 44 ; mov ecx, (P_GOLD<<8)|F_UI|T_CTR ; call .Ltxt_s
-    /* Top line: what the control under the pointer does, else the feel's subtitle */
-    movzx eax, BYTE PTR [rip + ui_hact] ; movzx ebx, BYTE PTR [rip + ui_hidx] ; mov edi, ebx ; dec eax ; cmp eax, 7 ; je .Ld_hf
-    cmp eax, 22 ; je .Ld_hk ; lea edi, [rbx + SP_KHINT] ; cmp eax, 9 ; je .Ld_ht ; lea edi, [rbx + SP_VHINT] ; cmp eax, 10 ; je .Ld_ht
-    mov edi, [r12 + UI_CATEGORY] ; cmp eax, N_HINT ; jae .Ld_hf ; lea rcx, [rip + .Lhints] ; movzx eax, WORD PTR [rcx + rax*2] ; test eax, eax ; jz .Ld_hf ; mov edi, eax
-.Ld_ht: mov esi, edi ; call .Lui_str ; mov rdi, rax ; jmp .Ld_hs
-.Ld_hf: call preset_category_sub ; mov rdi, rax ; jmp .Ld_hs
-.Ld_hk:
-    lea eax, [rbx + 2] ; mov [rsp], rax ; shl ebx, 4 ; lea rcx, [rip + perf_slots] ; mov edi, [rcx + rbx] ; mov ebx, S_HEMPTY
-    dec edi ; cmp edi, PRESET_COUNT ; jae .Ld_he
-    call preset_get ; mov rdi, rax ; lea rsi, [rip + ui_tmp2] ; mov [rsp+8], rsi ; call preset_build_name ; mov ebx, S_HFULL
-.Ld_he: mov edi, ebx ; mov rsi, rsp ; call .Lfmt ; lea rdi, [rip + ui_tmp]
-.Ld_hs:
-    mov esi, HERO_X ; mov edx, 30 ; mov ecx, (P_MUTED<<8)|F_UI|T_CLIP ; mov r9d, HINT_R ; call ui_text_ex
+    /* Top line: how to begin, until the program has been used once; then the feel's subtitle */
+.ifndef PLUG
+    cmp DWORD PTR [rip + perf_last], 0 ; jne 1f ; mov esi, S_START ; call .Lkeys ; lea rdi, [rip + ui_tmp] ; jmp 2f
+.endif
+1:  mov edi, [r12 + UI_CATEGORY] ; call preset_category_sub ; mov rdi, rax
+2:  mov esi, HERO_X ; mov edx, 30 ; mov ecx, (P_MUTED<<8)|F_UI|T_CLIP ; mov r9d, HINT_R ; call ui_text_ex
 
     mov eax, [r12 + UI_EXPORT_CUE] ; mov ebx, S_SAVED ; mov ecx, [rip + perf_msg] ; mov edx, S_TAKE ; cmp ecx, 2 ; je 1f ; mov edx, S_IDEA ; cmp ecx, 4 ; jne .Ld_sf
 1:  mov ebx, edx ; mov eax, [rip + perf_take]
@@ -1253,7 +1252,26 @@ ui_text_ex:
     cmp BYTE PTR [rip + ui_help], 0 ; jne .Ld_hp
 .Ld_ho:
     lea r8, [rip + ui_hov] ; movzx r15d, WORD PTR [r8+6] ; test r15d, r15d ; jz .Ld_end
-    movzx ebx, WORD PTR [r8] ; movzx r13d, WORD PTR [r8+2] ; movzx r14d, WORD PTR [r8+4] ; mov r8d, P_IDIM ; call .Lframe ; jmp .Ld_end
+    movzx ebx, WORD PTR [r8] ; movzx r13d, WORD PTR [r8+2] ; movzx r14d, WORD PTR [r8+4] ; mov r8d, P_IDIM ; call .Lframe
+    /* and, once the pointer has rested there, a label that says what the control does */
+    cmp BYTE PTR [rip + ui_tip], 1 ; jne .Ld_end
+    movzx eax, BYTE PTR [rip + ui_hact] ; movzx ebx, BYTE PTR [rip + ui_hidx] ; dec eax ; mov edi, ebx ; cmp eax, 7 ; je .Ld_hf
+    cmp eax, 22 ; je .Ld_hk ; lea esi, [rbx + SP_KHINT] ; cmp eax, 9 ; je .Ld_ht ; lea esi, [rbx + SP_VHINT] ; cmp eax, 10 ; je .Ld_ht
+    cmp eax, N_HINT ; jae .Ld_end ; lea rcx, [rip + .Lhints] ; movzx esi, WORD PTR [rcx + rax*2] ; test esi, esi ; jz .Ld_end
+.Ld_ht: call .Lui_str ; mov r15, rax ; jmp .Ld_hs
+.Ld_hf: call preset_category_sub ; mov r15, rax ; jmp .Ld_hs
+.Ld_hk:
+    lea eax, [rbx + 2] ; mov [rsp], rax ; shl ebx, 4 ; lea rcx, [rip + perf_slots] ; mov edi, [rcx + rbx] ; mov ebx, S_HEMPTY
+    dec edi ; cmp edi, PRESET_COUNT ; jae .Ld_he
+    call preset_get ; mov rdi, rax ; lea rsi, [rip + ui_tmp2] ; mov [rsp+8], rsi ; call preset_build_name ; mov ebx, S_HFULL
+.Ld_he: mov edi, ebx ; mov rsi, rsp ; call .Lfmt ; lea r15, [rip + ui_tmp]
+.Ld_hs:
+    mov rdi, r15 ; xor esi, esi ; xor edx, edx ; mov ecx, F_LBL|T_SIZE ; call ui_text_ex ; lea r14d, [rax + 20]
+    lea r8, [rip + ui_hov] ; movzx ebx, WORD PTR [r8] ; mov eax, UI_WIDTH-8 ; sub eax, r14d ; cmp ebx, eax ; cmovg ebx, eax
+    movzx eax, WORD PTR [r8+2] ; movzx r13d, WORD PTR [r8+6] ; lea r13d, [r13 + rax + 5] ; cmp r13d, UI_HEIGHT-30 ; jle 1f ; lea r13d, [rax - 31]
+1:  cmp BYTE PTR [rip + ui_hact], 8 ; jne 1f ; movzx ebx, WORD PTR [r8] ; movzx ecx, WORD PTR [r8+4] ; lea ebx, [rbx + rcx + 5] ; lea r13d, [rax + 1]     /* a feel: beside it, not over the next one */
+1:  mov edi, ebx ; mov esi, r13d ; mov edx, r14d ; mov ecx, 26 ; mov r8d, BX_CH|(P_ACC<<5)|P_PAN ; call .Lbox
+    mov rdi, r15 ; lea esi, [rbx + 10] ; lea edx, [r13 + 18] ; mov ecx, (P_IVORY<<8)|F_LBL ; call ui_text_ex ; jmp .Ld_end
 .Ld_hp:
     mov rdi, [rbp + US_FB] ; mov ecx, UI_WIDTH*UI_HEIGHT
 .Ld_dm: mov eax, [rdi] ; shr eax, 2 ; and eax, 0x3F3F3F ; stosd ; dec ecx ; jnz .Ld_dm
@@ -1688,6 +1706,13 @@ ui_wheel:
 .Lwh_0: xor eax, eax
 .Lwh_r: pop rbx ; pop r14 ; pop r13 ; pop r12 ; ret
 
+/* ui_tip_tick -> eax = 1 when the hovered control's label is due */
+.globl ui_tip_tick
+ui_tip_tick:
+    cmp BYTE PTR [rip + ui_tip], 0 ; jne 1f ; cmp BYTE PTR [rip + ui_hact], 0 ; je 1f
+    call io_clock_us ; sub rax, [rip + ui_hovt] ; cmp rax, 500000 ; jb 1f ; mov BYTE PTR [rip + ui_tip], 1 ; mov eax, 1 ; ret
+1:  xor eax, eax ; ret
+
 .globl ui_hover
 ui_hover:
     push r13 ; push r14 ; mov r13d, esi ; mov r14d, edx
@@ -1696,7 +1721,10 @@ ui_hover:
     xor r8d, r8d ; jmp .Lhv_s
 .Lhv_0: xor ecx, ecx ; xor r8d, r8d
 .Lhv_s: xor eax, eax ; cmp r8, [rip + ui_hov] ; jne .Lhv_c ; cmp cx, [rip + ui_hact] ; je .Lhv_r
-.Lhv_c: mov [rip + ui_hov], r8 ; mov [rip + ui_hact], cx ; inc eax
+.Lhv_c: mov [rip + ui_hov], r8 ; mov [rip + ui_hact], cx
+    cmp BYTE PTR [rip + ui_tip], 1 ; je 1f ; mov BYTE PTR [rip + ui_tip], 0                              /* a shown label follows the pointer at once */
+1:  test cl, cl ; jnz 2f ; mov BYTE PTR [rip + ui_tip], 0
+2:  call io_clock_us ; mov [rip + ui_hovt], rax ; mov eax, 1
 .Lhv_r: pop r14 ; pop r13 ; ret
 
 .globl ui_drag

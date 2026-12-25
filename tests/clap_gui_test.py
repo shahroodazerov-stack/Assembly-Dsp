@@ -162,6 +162,20 @@ shot("host")
 click(430, 705)                         # Drums
 a.play(0.3)
 check("Drums button", a.get(12) == 0 and (5, 12, 0.0) in sent)
+class Img(C.Structure):
+    _fields_ = [("w", C.c_int), ("h", C.c_int), ("off", C.c_int), ("fmt", C.c_int), ("data", P), ("order", C.c_int), ("unit", C.c_int), ("bit", C.c_int), ("pad", C.c_int), ("depth", C.c_int), ("bpl", C.c_int)]
+
+
+def area(x, y, w, h):
+    x11.XGetImage.restype = C.POINTER(Img); x11.XGetImage.argtypes = [P, C.c_ulong, C.c_int, C.c_int, U32, U32, C.c_ulong, C.c_int]
+    i = x11.XGetImage(dpy, x11.XDefaultRootWindow(dpy), 10 + x, y, w, h, 0xFFFFFFFF, 2).contents
+    return C.string_at(i.data, i.bpl * h)
+
+
+label = (820, 497, 40, 20)                                            # below Reset all, empty until its label shows
+bare = area(*label); xdo("mousemove", 10 + 861, 477); a.play(0.2); early = area(*label); a.play(0.7); shown = area(*label)
+shot("label"); xdo("click", 1); a.play(0.2); gone = area(*label); a.play(0.7)
+check("a resting pointer shows what a button does, a click hides it", bare == early == gone == area(*label) != shown)
 click(838, 78)                          # Play
 pk = a.play(0.8)
 click(838, 78)

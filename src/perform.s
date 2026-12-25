@@ -137,6 +137,7 @@ perf_slot_path: .space 256             /* empty = HOME unusable, slots last for 
 perf_favs:      .space PRESET_COUNT / 8 /* favourite cues, one bit each */
 perf_fav_path:  .space 256
 perf_last_path: .space 256
+.globl perf_last
 perf_last:      .space SL_SIZE         /* the sound in use when the program was closed, stored like a slot */
 perf_midi_buf:  .space 64
 perf_wav:       .space WAV_HDR
