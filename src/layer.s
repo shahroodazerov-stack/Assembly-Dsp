@@ -112,6 +112,7 @@ lay_pedal:
 lay_quiet:
     mov DWORD PTR [rip + lay_on], 0 ; mov rcx, [rip + lay_d] ; test rcx, rcx ; jz .Llp_0
     lea rax, [rip + dsp_bend_tgt] ; mov QWORD PTR [rax + rcx], 0 ; lea rax, [rip + dsp_swell_tgt] ; mov QWORD PTR [rax + rcx], 0        /* target and current */
+    lea rax, [rip + dsp_expr_tgt] ; mov QWORD PTR [rax + rcx], 0         /* or an export starts turned down */
     mov edi, -1 ; LCALL perf_reset ; ret
 
 /* lay_busy -> eax = 1 while the kit or the second sound is sounding */

@@ -281,7 +281,8 @@ try:
     check("and plays back with the same sounds", r.returncode == 0 and "Channel 1: 0000" in r.stdout and "Channel 2: 0001" in r.stdout and "drum" in r.stdout, r.stdout)
     xdo("key", "F3"); time.sleep(0.2)
     # Export with the pedal down and expression off (neither belongs in the file): exactly the two cues, the strings at their trimmed level (peaks above 27,000 are bent).
-    send(0xB0, 64, 127, 0xB0, 11, 0); xdo("key", "p"); out = os.path.join(tmp, "celluloid86-0000.wav")
+    # A held note keeps the second sound running while expression goes down: that must not carry into the file.
+    send(0x90, 50, 100, 0xB0, 64, 127, 0x80, 50, 0); time.sleep(0.5); send(0xB0, 11, 0); time.sleep(0.5); xdo("key", "p"); out = os.path.join(tmp, "celluloid86-0000.wav")
     pcm16 = lambda p: array.array("h", open(p, "rb").read()[44:])
     for _ in range(80):
         if os.path.exists(out) and os.path.getsize(out) == 1152044:
@@ -317,7 +318,7 @@ try:
     time.sleep(11); was = {f for f in os.listdir(tmp) if "idea" in f}
     at(530, 768, "mousedown", 1); at(583, 700); xdo("mouseup", 1); time.sleep(0.5); xdo("key", "i"); time.sleep(0.5)
     new = sorted({f for f in os.listdir(tmp) if "idea" in f} - was)
-    on = [e[2:] for e in events(new[-1])[0] if e[1] == 0x90] if new else []
+    on = [e[2:] for e in events(new[-1])[0] if e[1] == 0x90][-2:] if new else []   # the phrase may still hold earlier notes
     check("a slide over the piano plays both keys, louder lower down", [n % 12 for n, _ in on] == [0, 2] and on[0][1] > 100 > 80 > on[1][1], on)
     os.close(fd); xdo("key", "Escape"); app.wait(5); check("clean exit with a second sound", app.returncode == 0)
 
