@@ -1593,6 +1593,7 @@ dsp_bend_step:  .zero 4
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
+    .globl dsp_expr_tgt, dsp_half_on
 dsp_expr_tgt:   .zero 4      /* how much expression (CC11) takes off: 0 = nothing */
 dsp_expr_cur:   .zero 4
 dsp_half_on:    .zero 4      /* half pedal: dampers only brush the strings */
