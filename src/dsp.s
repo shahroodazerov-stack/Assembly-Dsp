@@ -747,6 +747,7 @@ p1_pz_lpm:    .float .042           /* and its lowest corner: between a cello an
 p1_hp_loss:   .float 91.7       /* harp: below C5 the string loss eases with pitch (1 / C5 in phase steps) */
 p1_hp_dec:    .float 2.0, 0.02, -.4
 p1_br_tbn:    .float 1.3, 0.15       /* a song's trombone: brassier when blown hard, and brighter all round */
+p1_br_tbo:    .float 2.5, 0.7         /* per unit of velocity above 0.7 */
 p1_br_dyn1:   .float 1.9         /* brightness against loudness: x (1.9 - 0.9 x) */
 p1_br_dyn2:   .float 0.9
 p1_br_tb_n0:  .float 57.0
@@ -4604,6 +4605,11 @@ dsp_phys1_note_on:
     vsubss  xmm0, xmm5, [rip + p1_br_tb_n0] ; vmulss xmm0, xmm0, [rsi + BRI_TBK]
     vxorps  xmm1, xmm1, xmm1 ; vminss xmm0, xmm0, xmm1 ; vmaxss xmm0, xmm0, [rip + p1_br_tb_lo] ; call dsp_exp2
     vmovaps xmm7, xmm0
+    cmp DWORD PTR [rip + dsp_reed], 13 ; jne .Lbri_nt   /* trombone blown harder than medium: the whole tone curve moves up */
+    vmovss xmm0, [r15 + V_VEL] ; vsubss xmm0, xmm0, [rip + p1_br_tbo + 4] ; vmaxss xmm0, xmm0, [rbp - 124]
+    vmulss xmm0, xmm0, [rip + p1_br_tbo] ; vaddss xmm0, xmm0, [rbp - 128] ; vmulss xmm7, xmm7, xmm0
+    vmulss xmm0, xmm0, [r15 + VE4X_BR - V_BIAS] ; vmovss [r15 + VE4X_BR - V_BIAS], xmm0   /* and the level it cost comes back */
+.Lbri_nt:
     vmulss  xmm0, xmm7, [rsi + BRI_HP] ; cmp DWORD PTR [rbx + PO_WAVE2], 7 ; jne .Lbri_nm ; vmulss xmm0, xmm0, [rsi + BRI_MUTE]
 .Lbri_nm:
     vmovss  [r15 + VE4X_BR - V_BIAS + 4], xmm0
