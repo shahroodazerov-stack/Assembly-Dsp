@@ -711,10 +711,20 @@ perf_rec_write:
 
 /* .Lsong_load(edx = cue): fresh engine with one cue and the requested macros */
 .Lsong_load:
+    mov DWORD PTR [rip + dsp_reed], 0
     mov [r12 + UI_CUR_PRESET], edx ; mov edi, edx ; shr edx, 8 ; mov [r12 + UI_CATEGORY], edx
     mov rax, [rbp + SG_MACROS] ; mov [r12 + UI_MACROS], rax ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0
     call preset_get ; mov rdi, rax ; call dsp_init ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
     mov edi, [r12 + UI_CUR_PRESET] ; jmp perf_reset
+
+/* .Lreed(rbx = channel): oboe, english horn and bassoon (GM 68-70) and clarinet (71) get a reed's partials; marimba (12) gets wooden bars */
+.Lreed:
+    cmp ebx, 9 ; je 2f ; cmp BYTE PTR [rbp + SG_PROG + rbx], 12 ; jne 4f ; mov DWORD PTR [rip + dsp_reed], 3 ; ret
+4:  movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 68 ; cmp eax, 3 ; ja 2f
+    mov eax, 1
+    cmp BYTE PTR [rbp + SG_PROG + rbx], 71 ; jne 3f ; mov eax, 2
+3:  mov [rip + dsp_reed], eax
+2:  ret
 
 /* .Lsong_play(rbp = song state): one pass over the song from its start, then the ring-out -> CF = failed */
 .Lsong_play:
@@ -850,7 +860,7 @@ perf_render_midi:
     lea rax, [rip + perf_lead] ; mov DWORD PTR [rax + rbx*4], 0
     bt [rbp + SG_USED], ebx ; jnc .Lsg_ln ; cmp ebx, 9 ; je .Lsg_ln
     movzx edi, WORD PTR [rbp + SG_CUES + rbx*2] ; call .Lslow ; jz .Lsg_ln
-    movzx edx, WORD PTR [rbp + SG_CUES + rbx*2] ; call .Lsong_load ; call .Lprobe
+    movzx edx, WORD PTR [rbp + SG_CUES + rbx*2] ; call .Lsong_load ; call .Lreed ; call .Lprobe
     mov eax, [rbp + SG_LEAD] ; lea rcx, [rip + perf_lead] ; mov [rcx + rbx*4], eax
     cmp eax, [rbp + SG_LMAX] ; jbe .Lsg_ln ; mov [rbp + SG_LMAX], eax
 .Lsg_ln: inc ebx ; cmp ebx, 16 ; jb .Lsg_lm
@@ -871,7 +881,7 @@ perf_render_midi:
     mov [rbp + SG_SEAT], cl ; movzx ecx, BYTE PTR [rdx + rax*2 + 1] ; lea rdx, [rip + .Lgm_tex] ; movzx eax, BYTE PTR [rdx + rax]
     xor eax, r14d ; test al, 15 ; mov eax, 16 ; cmovnz ecx, eax ; mov [rbp + SG_TRIM], ecx   /* level only fits its own texture */
 .Lsg_pp: xor eax, eax ; bts eax, ebx ; mov [rbp + SG_MASK], eax
-    mov edx, r14d ; call .Lsong_load ; lea rax, [rip + perf_lead] ; mov eax, [rax + rbx*4] ; mov [rbp + SG_LEAD], eax
+    mov edx, r14d ; call .Lsong_load ; call .Lreed ; lea rax, [rip + perf_lead] ; mov eax, [rax + rbx*4] ; mov [rbp + SG_LEAD], eax
     call .Lsong_play ; jc .Lsg_x
 .Lsg_pn: inc ebx ; cmp ebx, 16 ; jb .Lsg_pt
 
@@ -896,7 +906,7 @@ perf_render_midi:
 .Lsg_c: xor edi, edi ; call perf_rec_sync ; mov eax, ebx ; jmp .Lsg_r
 .Lsg_ec: mov edi, ebx ; call io_close
 .Lsg_e: xor eax, eax
-.Lsg_r: add rsp, SG_SIZE ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; pop rbp ; ret
+.Lsg_r: mov DWORD PTR [rip + dsp_reed], 0 ; add rsp, SG_SIZE ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; pop rbp ; ret
 
 /* ------------------------------------------------------------------ */
 /* User sound slots: F2..F9 recall, with Shift store (cue + voicing + DNA)  */

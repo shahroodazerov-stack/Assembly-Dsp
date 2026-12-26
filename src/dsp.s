@@ -994,6 +994,9 @@ p1_str_wmin:    .long 0x3CB43958  /* 0.022 (bass floor on 2*pi*dt -> warm contra
 p2_fl_ov_min:   .float 0.44
 p2_fl_v_ov_b2:  .long 0x4029999A  /* 2.65 (Flute vel>64 H2/H3 jet overblow bloom -> 380-480 Hz) */
 p2_fl_sft:      .float 0.9, 0.7, 0.0061, 208, 0.6, 2.4   /* soft flute: velocity where it starts, octave lost, then D4 in phase steps and slope to C5, partials 3 and 4 gained */
+/* reeds: partials 2, 3 and 4 against 1, then each next against the one before (means of recorded oboes and clarinets) */
+p2_reed:        .float 1.2, 0.33, 0.3, 0.7,  0.085, 0.5, 0.25, 0.8
+p2_reed_att:    .float 0.012         /* a tongued reed speaks in about 15 ms */
 p2_fl_hi:       .float 1.2, 50, .9   /* flute partial n + 1 against n from 4 up: high on low notes, less with pitch (per phase step), at most */
 p2_fl_v_ov_b4:  .long 0x3F666666  /* 0.90 (Flute vel>64 H4 sparkle bloom) */
 p2_fl_v_ov_air: .long 0x3FE66666  /* 1.80 (Flute vel>64 embouchure air sheen) */
@@ -1318,6 +1321,9 @@ p2_bell_mode_gain:
     .float .06, .25, .50, .70, .45                                     /* celesta: no octave, a loud high click */
     .long 0x3E428F5C, 0x3EA3D70A, 0x3ECCCCCD, 0x3EC28F5C, 0x3E99999A
 .balign 16
+p2_mar_rat:     .float 4.0, 9.2, 9.2, 9.2, 9.2     /* a marimba bar is tuned to 4 times the fundamental */
+p2_mar_gain:    .float .3, .06, 0, 0, 0
+p2_mar_tau:     .float 0.025
 p2_bell_beat_hz:
     .long 0x3F147AE1, 0x3F8F5C29, 0x3FE147AE, 0x40147AE1  /* T2 */
     .long 0x3F51EB85, 0x3FB5C28F, 0x40028F5C, 0x401EB852  /* T3 */
@@ -1592,6 +1598,8 @@ dsp_bend_tgt:   .zero 4      /* pitch ratio - 1, so zeroed memory means no bend 
 dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
     .globl dsp_swell_tgt
+.globl dsp_reed
+dsp_reed:       .zero 4      /* song parts in the flute texture: 0 none, 1 oboe, 2 clarinet (flute texture), 3 marimba (bell texture) */
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
@@ -2286,7 +2294,9 @@ dsp_fe_note_on:
     cmp eax, 9 ; je .Lno_spk ; cmp eax, 6 ; je .Lno_spk ; cmp eax, 8 ; je .Lno_spk ; cmp eax, 5 ; jne .Lno_spk_dn
 .Lno_spk:                                   /* organ pipes and horns: longer air columns speak more slowly */
     vmovaps xmm4, xmm1 ; mov ecx, 60 ; sub ecx, r12d ; vcvtsi2ss xmm0, xmm0, ecx
-    cmp eax, 9 ; je .Lno_spk_org ; cmp eax, 6 ; je .Lno_spk_ch ; cmp eax, 8 ; je .Lno_spk_fl
+    cmp eax, 9 ; je .Lno_spk_org ; cmp eax, 6 ; je .Lno_spk_ch ; cmp eax, 8 ; jne .Lno_spk_br
+    cmp DWORD PTR [rip + dsp_reed], 0 ; je .Lno_spk_fl ; jmp .Lno_spk_dn
+.Lno_spk_br:
     vsubss xmm0, xmm0, [rip + fe_6] ; vmulss xmm0, xmm0, [rip + fc_1_5]      /* real horns and trumpets reach level in ~150 ms at C4 */
     vmaxss xmm0, xmm0, [rip + p1_br_spk_lo] ; vminss xmm0, xmm0, [rip + p1_br_spk_hi]
     jmp .Lno_spk_slow
@@ -2308,6 +2318,8 @@ dsp_fe_note_on:
 .Lno_spk_x:
     vmulss xmm0, xmm0, [rdi - 60] ; call dsp_exp2 ; vmulss xmm1, xmm0, xmm4
 .Lno_spk_dn:
+    cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; jne .Lno_reed ; cmp DWORD PTR [rip + dsp_reed], 0 ; je .Lno_reed ; vminss xmm1, xmm1, [rip + p2_reed_att]
+.Lno_reed:
     mov eax, [rbx + PO_TEXTURE] ; mov edx, 0x162 ; bt edx, eax ; jnc .Lno_avar
     vmovaps xmm4, xmm1 ; call .Lnext_rng                 /* no two tongued, bowed or sung starts are alike */
     vmovss xmm1, [rip + pl_att_s] ; vdivss xmm1, xmm1, xmm4 ; vmulss xmm1, xmm1, xmm1 ; vminss xmm1, xmm1, [rdi - 128]
@@ -2342,6 +2354,8 @@ dsp_fe_note_on:
     cmp DWORD PTR [rbx + PO_TEXTURE], 3 ; jne .Lno_dkb
     vminss xmm1, xmm1, [rip + p2_bl_dkt]    /* a small bell's strike note rings as long as a middle one */
 .Lno_dkb:
+    cmp DWORD PTR [rip + dsp_reed], 3 ; jne .Lno_dkw ; vdivss xmm1, xmm1, [rip + p2_mar_tau]
+.Lno_dkw:
     vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
     cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; jne .Lno_dknh
     lea eax, [r12 - 60] ; vcvtsi2ss xmm1, xmm1, eax ; vminss xmm1, xmm1, [rdi - 124] ; vmulss xmm1, xmm1, [rip + p1_hp_dec + 4] ; vmaxss xmm1, xmm1, [rip + p1_hp_dec + 8]
@@ -6338,6 +6352,8 @@ dsp_phys2_note_on:
 
     mov r8d, r13d ; sub r8d, 2 ; and r8d, 1 /* tex_idx */
     vmovss xmm7, [rbx + PO_FENV_TAU]
+    cmp DWORD PTR [rip + dsp_reed], 3 ; jne .Lp2no_bmr ; vmulss xmm7, xmm7, [rip + p2_mar_tau]   /* a wooden bar stops almost at once */
+.Lp2no_bmr:
     lea rcx, [rip + p2_bell_tau_lo] ; vmulss xmm2, xmm7, [rcx + r8*4]
     vmovss xmm0, [rbp - 16] ; vmulss xmm0, xmm0, xmm8 ; vdivss xmm0, xmm0, xmm2
     call .Lexp_neg ; vmovss [r15 + V_BM_R8_LO], xmm0
@@ -6842,6 +6858,8 @@ dsp_phys2_osc_subblock:
     lea rdx, [rip + p2_bell_mode_rat]  ; add rdx, rax
     lea r11, [rip + p2_bell_mode_gain] ; add r11, rax
 
+    cmp DWORD PTR [rip + dsp_reed], 3 ; jne .Lbm_wood ; lea rdx, [rip + p2_mar_rat] ; lea r11, [rip + p2_mar_gain]
+.Lbm_wood:
     /* Modes 1..3: Independent Radially-Split Inharmonic Modes */
     xor ecx, ecx
 .Lbm_m13:
@@ -7065,6 +7083,11 @@ dsp_phys2_osc_subblock:
     vmulss xmm4, xmm3, [rip + p2_fl_sft + 20] ; vfmadd231ss xmm3, xmm4, xmm0 ; vmovss [rsp + 168], xmm3
     vfnmadd231ss xmm14, xmm14, xmm7 ; vmulss xmm14, xmm14, [rip + p2_fl_sft + 4] ; vfnmadd231ss xmm1, xmm1, xmm14 ; vmovss [rsp + 160], xmm1
 
+    mov eax, [rip + dsp_reed] ; dec eax ; cmp eax, 1 ; ja .Lfl_nr ; inc eax
+    shl eax, 4 ; lea rcx, [rip + p2_reed - 16] ; add rcx, rax
+    vmovss xmm1, [rcx] ; vmovss xmm2, [rcx + 4] ; vmovss xmm3, [rcx + 8]
+    vmovss [rsp + 160], xmm1 ; vmovss [rsp + 164], xmm2 ; vmovss [rsp + 168], xmm3
+.Lfl_nr:
     /* norm_jet = 1 / (1 + 0.38*b2 + 0.30*b3 + 0.20*b4) */
     vmovss xmm0, [rbp - 128]
     vfmadd231ss xmm0, xmm1, [rip + p2_fc_38]
@@ -7096,6 +7119,11 @@ dsp_phys2_osc_subblock:
     vmulss xmm0, xmm0, xmm3 ; vmovss [rsp + 188], xmm0 /* air_edge_g */
     vmulss xmm0, xmm3, [rbp - 80] ; vmovss [rsp + 192], xmm0 /* air_side_g */
 
+    cmp DWORD PTR [rip + dsp_reed], 0 ; je .Lfl_nr3         /* little air escapes a reed */
+    .irp o, 184, 188, 192, 196
+    vmovss xmm0, [rsp + \o] ; vmulss xmm0, xmm0, [rbp - 116] ; vmovss [rsp + \o], xmm0
+    .endr
+.Lfl_nr3:
     /* BP1 & BP2 TPT-SVF coeffs */
     vmulss xmm14, xmm12, [rbp + 8] /* f_inst */
     vaddss xmm0, xmm14, xmm14 ; vmaxss xmm0, xmm0, [rip + p2_fc_480] ; vminss xmm0, xmm0, [rip + p2_fc_5400]
@@ -7113,7 +7141,11 @@ dsp_phys2_osc_subblock:
     /* 1) 8-wide Chebyshev jet bore + chiff -> [rsp+0] (save across potential O2 wave8!) */
     vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rsp + 160] ; call .Lp2_cheb4 ; vmovaps ymm4, ymm0
     vmovss xmm7, [rip + p2_fl_hi] ; vfnmadd231ss xmm7, xmm12, [rip + p2_fl_hi + 4]
-    vmaxss xmm7, xmm7, [rbp + 4] ; vminss xmm7, xmm7, [rip + p2_fl_hi + 8] ; vmulss xmm8, xmm7, [rsp + 168] ; call .Lp2_cheb_hi
+    vmaxss xmm7, xmm7, [rbp + 4] ; vminss xmm7, xmm7, [rip + p2_fl_hi + 8]
+    mov eax, [rip + dsp_reed] ; dec eax ; cmp eax, 1 ; ja .Lfl_nr2 ; inc eax ; shl eax, 4 ; lea rcx, [rip + p2_reed - 4] ; vmovss xmm7, [rcx + rax]
+    mov DWORD PTR [rsp + 180], 0      /* no overblown chiff */
+.Lfl_nr2:
+    vmulss xmm8, xmm7, [rsp + 168] ; call .Lp2_cheb_hi
     vbroadcastss ymm1, [rsp + 172] ; vmulps ymm4, ymm4, ymm1
 
     lea rdi, [r15 + V_FL_CHIFF_PH] ; vmovss xmm0, [rsp + 176] ; call dsp_sin_ramp8
