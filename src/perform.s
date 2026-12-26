@@ -116,7 +116,7 @@
 .endm
 /* General MIDI instrument -> sound texture */
 .Lgm_tex:
-    tex 8, 0  ; tex 6, 2  ; tex 1, 3 ; tex 1, 7      /* pianos; mallets and music box, tubular bells, dulcimer */
+    tex 4, 0  ; tex 2, 2 ; tex 2, 0  ; tex 6, 2  ; tex 1, 3 ; tex 1, 7      /* pianos; mallets and music box, tubular bells, dulcimer */
     tex 8, 9  ; tex 8, 7  ; tex 8, 13                /* organs, guitars, basses */
     tex 5, 1  ; tex 2, 7  ; tex 1, 15                /* bowed strings, pizzicato and harp, timpani */
     tex 4, 1  ; tex 3, 6  ; tex 1, 15 ; tex 8, 5     /* string ensembles, voices, orchestra hit, brass */
@@ -129,7 +129,7 @@
 /* General MIDI instrument -> seat on stage (CC10 units from the centre, minus = left) and level (16 = as is).
  * The levels even out how loud the textures are in each instrument's own register. */
 .Lgm_seat:
-    seat 8, -18, 19 ; seat 8, -29, 16 ; seat 8, 0, 11               /* piano, mallets, organ */
+    seat 4, -18, 19 ; seat 2, -18, 14 ; seat 2, -18, 19 ; seat 8, -29, 16 ; seat 8, 0, 11               /* piano, mallets, organ */
     seat 5, 25, 34  ; seat 3, 25, 16  ; seat 8, 0, 23                                 /* guitars (mellow pluck, so turned up), basses; basses sit 3 dB under even (songs were far heavier below 60 Hz than orchestras) */
     seat 1, -47, 14 ; seat 1, 18, 18 ; seat 1, 40, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -14, 18  ; seat 1, -50, 19 ; seat 1, -25, 16             /* tremolo and pizzicato strings, harp, timpani */
@@ -720,7 +720,9 @@ perf_rec_write:
 /* .Lreed(rbx = channel): oboe, english horn and bassoon (GM 68-70) and clarinet (71) get a reed's partials; marimba (12) gets wooden bars */
 .Lreed:
     cmp ebx, 9 ; je 2f ; cmp BYTE PTR [rbp + SG_PROG + rbx], 12 ; jne 4f ; mov DWORD PTR [rip + dsp_reed], 3 ; ret
-4:  movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 68 ; cmp eax, 3 ; ja 2f
+4:  movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 4 ; cmp eax, 1 ; ja 5f
+    mov DWORD PTR [rip + dsp_reed], 4 ; ret
+5:  sub eax, 64 ; cmp eax, 3 ; ja 2f
     mov eax, 1
     cmp BYTE PTR [rbp + SG_PROG + rbx], 71 ; jne 3f ; mov eax, 2
 3:  mov [rip + dsp_reed], eax
