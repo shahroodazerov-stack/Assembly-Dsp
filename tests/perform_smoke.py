@@ -29,6 +29,22 @@ fails = 0
 procs = []
 
 
+def pixels(x, y, w, h):
+    """The window's pixels there, read from the X server"""
+    import ctypes as C
+    X = C.CDLL("libX11.so.6")
+    for f in (X.XOpenDisplay, X.XGetImage):
+        f.restype = C.c_void_p
+    X.XDefaultRootWindow.argtypes = X.XCloseDisplay.argtypes = [C.c_void_p]
+    X.XGetImage.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_int, C.c_uint, C.c_uint, C.c_ulong, C.c_int]
+    X.XGetPixel.argtypes = [C.c_void_p, C.c_int, C.c_int]; X.XGetPixel.restype = C.c_ulong
+    d = X.XOpenDisplay(f":{num}".encode())
+    im = X.XGetImage(d, X.XDefaultRootWindow(d), x, y, w, h, ~0 & 0xFFFFFFFF, 2)
+    out = [X.XGetPixel(im, i, j) for j in range(h) for i in range(w)]
+    X.XCloseDisplay(d)
+    return out
+
+
 def check(name, ok, info=""):
     global fails
     fails += not ok
@@ -294,6 +310,10 @@ try:
     xdo("key", "space"); time.sleep(0.6); again = title(); xdo("key", "space"); time.sleep(0.2)
     check("sound comes back after the player ends", live == 1 and (stopped[1], stopped[4]) == (0, 0) and (again[1] & 1, again[4]) == (1, 1), (live, stopped, again))
     # Sliding the mouse over the piano plays each key; lower on the key is louder.
+    idle = pixels(420, 676, 80, 20)
+    xdo("keydown", "shift"); time.sleep(0.4); down = pixels(420, 676, 80, 20)
+    xdo("keyup", "shift"); time.sleep(0.4)
+    check("a held pedal is shown above the piano", down != idle and pixels(420, 676, 80, 20) == idle)
     time.sleep(11); was = {f for f in os.listdir(tmp) if "idea" in f}
     at(530, 768, "mousedown", 1); at(583, 700); xdo("mouseup", 1); time.sleep(0.5); xdo("key", "i"); time.sleep(0.5)
     new = sorted({f for f in os.listdir(tmp) if "idea" in f} - was)

@@ -83,7 +83,7 @@ scales up to 2560×1600.
 | <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a slider, then lower / raise / reset it |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
 | <kbd>Left Ctrl</kbd> (hold) | Soft pedal: notes you play are softer. A MIDI soft pedal (CC67) does the same |
-| <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
+| <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go. While a pedal is down the window says `Sustain`, `Soft` or `Sus+Soft` above the piano |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
 | <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
 | <kbd>,</kbd> or `+ Loop` | Looper: wait for your first phrase, close it so that it repeats, then start and end each new layer (see below) |

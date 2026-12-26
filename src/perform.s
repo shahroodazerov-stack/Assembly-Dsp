@@ -325,7 +325,7 @@ perf_key_down:
 .Lkd_ui: mov eax, -1 ; ret
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
-    cmp esi, KC_CTRL_L ; jne 1f ; bts DWORD PTR [rip + perf_soft], 16 ; jmp .Lkd_0
+    cmp esi, KC_CTRL_L ; jne 1f ; bts DWORD PTR [rip + perf_soft], 16 ; jmp .Lkd_r1
 1:
     cmp esi, KC_RECORD ; je perf_rec_toggle
     cmp esi, KC_BACKSPACE ; jne 1f ; mov al, [rcx + KC_SHIFT_L] ; or al, [rcx + KC_SHIFT_R] ; jnz loop_redo
@@ -336,6 +336,7 @@ perf_key_down:
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
 .Lkd_ped: mov edi, PD_SHIFT ; mov esi, 1 ; call perf_pedal_set
+.Lkd_r1: mov eax, 1 ; ret                /* a pedal: redraw, to show it */
 .Lkd_0: xor eax, eax ; ret
 
 /* perf_key_up(esi = X keycode, edx = X time): only marks it. Auto-repeat sends release+press pairs,
