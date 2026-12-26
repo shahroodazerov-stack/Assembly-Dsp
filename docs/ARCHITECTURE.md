@@ -299,7 +299,7 @@ verified by `quality_lab.py --reverb-probe` (**3/3 PASS**: `8k/500 = 0.78–0.83
 
 ---
 
-**Song timing** (parts mode of `--render --midi --parts` only). Slow parts speak late, so each part is written into the mix early by its own lag (strings 300 ms, organ 130, struck and plucked 0; choir up to 360, brass up to 170 and flute up to 280, following the scene's attack time). A connected note speaks sooner, so it is held back to start only about 60 ms early; note ends and the pedal keep their written time, and every note start varies by up to 15 ms, the same on each render. Held events wait in `perf_q`.
+**Song timing** (parts mode of `--render --midi --parts` only). Slow parts speak late, so each slow part (bowed strings, brass, choir, flute, organ) is written into the mix early by its own lag, measured when the song is rendered: its cue plays the part's first note unheard and the lead is the time to get within 10 dB of the loudest (at most 400 ms). Struck and plucked parts have none. A connected note speaks sooner, so it is held back to start only about 60 ms early; note ends and the pedal keep their written time, and every note start varies by up to 15 ms, the same on each render. Held events wait in `perf_q`.
 
 ## Procedural preset library (`src/presets.s`, `src/preset_text.s`)
 
