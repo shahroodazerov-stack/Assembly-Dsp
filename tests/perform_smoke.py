@@ -305,6 +305,10 @@ try:
     at(752, 476, "mousedown", 1); at(777, 476); xdo("mouseup", 1); at(594, 221, "click", 4); xdo("key", "shift+F9"); time.sleep(0.3)
     got = open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120]
     check("second sound controls in the window", got == slot(2, 59, 50)[:8], list(got))
+    full = pixels(178, 728, 8, 6)                              # F9, just saved: it is what sounds
+    xdo("key", "1"); xdo("key", "equal"); time.sleep(0.4); changed = pixels(178, 728, 8, 6)
+    xdo("key", "shift+F9"); time.sleep(0.4)
+    check("the saved sound that is playing is filled in", full != changed and pixels(178, 728, 8, 6) == full)
     send(0xC0, 5); time.sleep(0.4); six = title()[0]; send(0xC0, 0); time.sleep(0.4); two = title()[0]
     send(0xC9, 5, 0xC0, 7); time.sleep(0.4)
     check("program change 1..8 recalls My sounds; the kit's and empty slots change nothing", (six, two, title()[0]) == (1, 0, 0), (six, two, title()[0]))

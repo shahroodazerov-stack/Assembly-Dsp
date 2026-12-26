@@ -940,6 +940,15 @@ perf_slot:
 .Lst_c: mov edi, ebx ; call io_close ; pop rbx
 .Lst_r: mov eax, 1 ; ret
 
+/* perf_slot_is(eax = slot, r12) -> ZF set if that slot holds the sound as it is now */
+.globl perf_slot_is
+perf_slot_is:
+    sub rsp, 24 ; call .Lslot ; mov rcx, rdx ; mov rdx, rsp ; call .Lfill
+    mov eax, [rcx] ; cmp eax, [rsp] ; jne 2f ; mov ax, [rcx + 4] ; cmp ax, [rsp + 4] ; jne 2f
+    cmp BYTE PTR [rsp + 5], 0 ; je 1f ; mov ax, [rcx + 6] ; cmp ax, [rsp + 6] ; jne 2f   /* split and level count with a second sound */
+1:  mov rax, [rcx + 8] ; cmp rax, [rsp + 8]
+2:  lea rsp, [rsp + 24] ; ret
+
 /* perf_last_save(r12) and perf_last_load(r12): the program opens with the sound it was closed with */
 .globl perf_last_save, perf_last_load
 perf_last_save:

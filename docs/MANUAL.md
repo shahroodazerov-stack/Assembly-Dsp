@@ -98,7 +98,7 @@ scales up to 2560×1600.
 | <kbd>Shift</kbd>+<kbd>1</kbd>..<kbd>8</kbd> | Mute / unmute that loop layer; the numbered buttons on the scope do the same |
 | <kbd>Shift</kbd>+<kbd>Backspace</kbd> | Bring back the layer you removed last |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
-| `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
+| `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored. The one you are hearing is filled in, until you change something |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |

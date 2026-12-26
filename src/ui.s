@@ -1111,6 +1111,8 @@ ui_text_ex:
     mov eax, ebx ; shl eax, 4 ; lea rcx, [rip + perf_slots] ; mov eax, [rcx + rax]
     mov r8d, B_WELL ; mov DWORD PTR [rsp+4], (P_FAINT<<8)|F_LBL|T_CTR ; dec eax ; cmp eax, PRESET_COUNT ; jae .Ld_ue
     shr eax, 8 ; call .Laccent ; mov r8d, B_SEL ; mov DWORD PTR [rsp+4], (P_IVORY<<8)|F_LBL|T_CTR
+    push r8 ; push r8 ; mov eax, ebx ; call perf_slot_is ; pop r8 ; pop r8 ; jne .Ld_ue      /* the one that sounds now is filled in */
+    mov r8d, BX_CH|P_ACC ; mov DWORD PTR [rsp+4], (P_DARK<<8)|F_LBL|T_CTR
 .Ld_ue: mov edi, r14d ; mov esi, r15d ; mov edx, SLOT_W ; mov ecx, SLOT_H ; call .Lbox
     lea eax, [rbx + 2] ; mov [rsp+8], rax ; mov edi, S_FSLOT ; lea rsi, [rsp+8] ; call .Lfmt
     lea esi, [r14 + SLOT_W/2] ; lea edx, [r15 + 17] ; mov ecx, [rsp+4] ; call .Ltxt_t
