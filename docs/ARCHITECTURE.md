@@ -212,9 +212,9 @@ denormal stalls.
   Chords and pedalled notes keep full attacks. The new note goes straight to its held level, and both start
   3 dB down (`V_DUCK`), so the melody does not swell at each change. If the old key is still down after 0.3 s that note comes
   back, so chords built one note at a time stay whole; a drone under a melody gives way only to the first note.
-  **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over half a second or more
+  **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over 0.6 s or more (up to 0.77 s around C4)
   (`V_FILL`, up to 6 dB lower at velocity 30 at the start). Not on pizzicato, slurred notes or cues that swell slowly.
-  From F♯3 up they start as loud as before but swell to a higher level (`st_swell`), up to 5 dB more at velocity 30 from F♯4 up.
+  Above C3 they start as loud as before but swell to a higher level (`st_swell`), up to 5 dB more at velocity 30 from C4 up.
   **Trumpet bloom:** the same fill, over about 0.3 s: held notes end 2 dB above their start, 1 dB when loud. Short notes keep their level.
   **Held notes:** below C4 a string section's level wanders more, by about 1.9 dB at C3 and below as in recorded
   sections, growing over the first second so short notes stay even. Brass vibrato follows the square of the
@@ -264,7 +264,7 @@ mix_buf (<= 96 frames × stereo float32 @ 48 kHz)
    ├── Stage 2: 48 kHz Scoring-Stage ER + Diffuser + 16-Line Split-Bank Prime FDN
    │     ├─ Per-cue room (`fx_rev_set_room`): T60 × texture scale (75% piano .. 180% organ),
    │     │  size = clamp(T60 / 2.8 s, 0.55, 1) scales all ER and FDN lengths; fixed until the next cue
-   │     │  brass gets half the late tail: its high notes are nearly pure tones, which a loud tail cancels or doubles
+   │     │  brass and organ: late tail 7 dB back while a note is held (it would cancel or double pure high notes), full on release
    │     ├─ Per-texture distance: reverb send × 100% (bass) .. 130% (piano) .. 240% (organ)
    │     ├─ Input = dry + chorus + tape echo, so repeats sit in the same room as the note
    │     ├─ 24-tap 3-zone AIR Lyndhurst / Abbey Road ER (6.52..74.40 ms at full size; 9.5/5.2/2.6 kHz LP;

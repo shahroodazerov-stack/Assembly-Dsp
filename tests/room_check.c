@@ -13,6 +13,7 @@ int dsp_note_on(void *unused, int note, int velocity);
 int dsp_note_off(int note);
 int dsp_render_block(short *out, int frames);
 extern float fx_p_cur[];
+extern int fx_note_held;
 enum { P_REV = 0, P_T60 = 5, N = 96, BLOCKS = 750 }; /* 1.5 s */
 
 /* T60 around 8 kHz, from the 0.1-0.3 s and 0.4-0.6 s energies of a dry impulse. */
@@ -157,6 +158,20 @@ int main(void)
         spread = repeat_spread(repeated[i][0], repeated[i][1]);
         printf("%s  cue %d repeats note %d within %.1f dB\n", spread < 4 ? "PASS" : "FAIL", repeated[i][0], repeated[i][1], spread);
         bad += !(spread < 4);
+    }
+    for (int tex = 0; tex < 10; tex++) { /* brass and organ: the late tail stays back under a held note only */
+        static short out[2 * N];
+        double level[2];
+        tail_t60(tex, 0); level[0] = wet;
+        dsp_note_on(0, 60, 90); dsp_render_block(out, N);
+        int held = fx_note_held;
+        dsp_note_off(60); dsp_render_block(out, N);
+        int left = fx_note_held;
+        fx_note_held = 1; tail_t60(tex, 0); level[1] = wet; fx_note_held = 0;
+        double back = 10 * log10(level[0] / level[1]);
+        int ok = held && !left && ((tex == 5 || tex == 9) ? back > 2 : fabs(back) < 0.01);
+        printf("%s  texture %d  room %.1f dB lower under a held note\n", ok ? "PASS" : "FAIL", tex, back);
+        bad += !ok;
     }
     static const int section[] = {1, 5, 6}; /* strings, brass, choir */
     for (int i = 0; i < 3; i++) {
