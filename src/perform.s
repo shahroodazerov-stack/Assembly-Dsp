@@ -129,14 +129,14 @@
 /* General MIDI instrument -> seat on stage (CC10 units from the centre, minus = left) and level (16 = as is).
  * The levels even out how loud the textures are in each instrument's own register. */
 .Lgm_seat:
-    seat 4, -18, 19 ; seat 2, -18, 14 ; seat 2, -18, 19 ; seat 8, -29, 16 ; seat 8, 0, 11               /* piano, mallets, organ */
+    seat 4, -18, 19 ; seat 2, -18, 9 ; seat 2, -18, 19 ; seat 4, -29, 16 ; seat 1, -29, 56 ; seat 3, -29, 16 ; seat 8, 0, 11               /* piano, mallets, organ */
     seat 5, 25, 34  ; seat 3, 25, 16  ; seat 1, 0, 23 ; seat 5, 0, 29 ; seat 2, 0, 23  /* guitars (mellow pluck, so turned up), basses; basses sit 3 dB under even (songs were far heavier below 60 Hz than orchestras) */
     seat 1, -47, 14 ; seat 1, 18, 18 ; seat 1, 40, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -14, 18  ; seat 1, -50, 19 ; seat 1, -25, 16             /* tremolo and pizzicato strings, harp, timpani */
     seat 4, -14, 16  ; seat 3, 0, 14 ; seat 1, 0, 16                 /* string ensembles, voices, orchestra hit */
-    seat 1, 25, 20  ; seat 1, 43, 28 ; seat 1, 28, 64 ; seat 1, 25, 20   /* trumpet, trombone, tuba, muted trumpet */
+    seat 1, 25, 20  ; seat 1, 43, 28 ; seat 1, 28, 23 ; seat 1, 25, 20   /* trumpet, trombone, tuba, muted trumpet */
     seat 1, -36, 28 ; seat 3, 29, 28                                /* horn, brass sections */
-    seat 4, 22, 16  ; seat 2, -14, 16 ; seat 1, 29, 16 ; seat 1, 18, 16   /* saxophones, oboes, bassoon, clarinet */
+    seat 4, 22, 32  ; seat 2, -14, 23 ; seat 1, 29, 16 ; seat 1, 18, 19   /* saxophones, oboes, bassoon, clarinet */
     seat 8, -22, 21 ; seat 48, 0, 16                                /* flutes; synths, world, percussion, noises */
 .if . - .Lgm_seat != 256 ; .error "GM seats must cover 128 instruments" ; .endif
 
