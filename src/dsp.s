@@ -877,6 +877,7 @@ p1_br_side_p2: .long 0X3F510069
 p1_br_sub_slp: .long 0X42C80000
 p1_br_tr_r8: .long 0X3F7F7FA0
 p1_br_air:  .float 0.3, 0.19, 0.07, 0.08, 0.012, 0.45     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient; the horn's second low-pass, and its air when soft; the trumpet's second low-pass */
+p1_br_horn_up: .float 1.012   /* horns +0.1 dB: room for less hall under held brass */
 p1_br_nz_hp: .long 0X3DCB9E5B
 p2_fc_950: .long 0X446D8000
 p2_fc_4800: .long 0X45960000
@@ -5379,6 +5380,8 @@ dsp_phys1_osc_subblock:
     vsqrtss xmm3, xmm3, xmm3
     vmovss  xmm2, [rbx + PO_OSC1_G] ; vfmadd231ss xmm2, xmm0, [rbp - 52]
     vdivss  xmm2, xmm2, xmm3 ; vmulss xmm2, xmm2, [rip + p1_br_out_trim]
+    cmp     DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_tpt ; vmulss xmm2, xmm2, [rip + p1_br_horn_up]
+.Lbr_tpt:
     vmovss [r14 + BRS_MIXG], xmm2
 
     xor     r13d, r13d
