@@ -1099,6 +1099,8 @@ p1_ch_vib_hz:    .float 0.00, -0.37, 0.29, -0.61
 p1_ch_vib_dep:   .float 2.40, 2.00, 2.70, 2.20
 p1_ch_lag_s:     .float 0.000, 0.030, 0.048, 0.018
 p1_ch_lead:      .float 1.0, 0.0, 0.0, 0.0      /* singer 1 never waits */
+p1_ch_scoop:     .float 0.02, 0.02, 0.02, 0.02      /* 35 cents flat at the start, all four alike so the beating stays */
+p1_ch_scoop_inv: .float 2.0, 0, 0, 0   /* 32 bytes in all: what follows keeps its alignment */
 
 /* Felt Piano (tex 0) & Concert Harp (tex 7) 3-Mode TPT Acoustic Body Resonators (96 B) */
 p1_tex0_body_eq:
@@ -5563,6 +5565,12 @@ dsp_phys1_osc_subblock:
     vbroadcastf128 ymm2, [rip + p1_ch_vib_dep] ; vmulps ymm1, ymm1, ymm2
     vmovaps ymm3, [rip + v_one] ; vfmadd213ps ymm0, ymm1, ymm3
     vbroadcastss ymm1, [rip + p1_ch_jit_p] ; vfmadd231ps ymm0, ymm8, ymm1            /* pitch ratio */
+    /* ... and slides up into the note from its own depth below, settled after a quarter second */
+    vbroadcastss ymm1, [rip + p1_ch_scoop_inv] ; vmulps ymm1, ymm1, ymm9 ; vsubps ymm1, ymm3, ymm1
+    vxorps  ymm2, ymm2, ymm2 ; vmaxps ymm1, ymm1, ymm2 ; vmulps ymm1, ymm1, ymm1
+    vmovss  xmm4, [r15 + V_FILL] ; vucomiss xmm4, xmm2 ; jb .Lch_slur      /* a slurred note is sung straight on */
+    vbroadcastf128 ymm2, [rip + p1_ch_scoop] ; vfnmadd213ps ymm1, ymm2, ymm3 ; vmulps ymm0, ymm0, ymm1
+.Lch_slur:
 
     /* ... and its own entry: a smoothstep fade that starts 0-48 ms late, with a little shimmer */
     vbroadcastf128 ymm1, [rip + p1_ch_lag_s] ; vsubps ymm1, ymm9, ymm1
