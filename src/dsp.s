@@ -1329,6 +1329,8 @@ p2_mar_tau:     .float 0.025
 p2_ep_rat:      .float 2.0, 3.0, 4.0, 4.0, 4.0     /* an electric piano's tine: near harmonics, the third strongest */
 p2_ep_gain:     .float .4, .85, .3, 0, 0
 p2_ep_dec:      .float 0.2
+p2_xy_gain:     .float .3, 0, 0, 0, 0             /* recorded xylophones have nothing at partials 4 and 6 */
+p2_tb_gain:     .float .65, .3, .12, 0, 0         /* tubular bells: partial 2 nearly as strong as the strike note */
 p2_bell_beat_hz:
     .long 0x3F147AE1, 0x3F8F5C29, 0x3FE147AE, 0x40147AE1  /* T2 */
     .long 0x3F51EB85, 0x3FB5C28F, 0x40028F5C, 0x401EB852  /* T3 */
@@ -1604,7 +1606,7 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
     .globl dsp_swell_tgt
 .globl dsp_reed
-dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano (bell texture) */
+dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture) */
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
@@ -6873,6 +6875,10 @@ dsp_phys2_osc_subblock:
 .Lbm_wood:
     cmp DWORD PTR [rip + dsp_reed], 8 ; jne .Lbm_tine ; lea rdx, [rip + p2_ep_rat] ; lea r11, [rip + p2_ep_gain]
 .Lbm_tine:
+    cmp DWORD PTR [rip + dsp_reed], 9 ; jne .Lbm_xyl ; lea rdx, [rip + p2_ep_rat] ; lea r11, [rip + p2_xy_gain]
+.Lbm_xyl:
+    cmp DWORD PTR [rip + dsp_reed], 10 ; jne .Lbm_tub ; lea rdx, [rip + p2_ep_rat] ; lea r11, [rip + p2_tb_gain]
+.Lbm_tub:
     /* Modes 1..3: Independent Radially-Split Inharmonic Modes */
     xor ecx, ecx
 .Lbm_m13:

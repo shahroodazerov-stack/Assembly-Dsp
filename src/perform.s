@@ -721,6 +721,8 @@ perf_rec_write:
 /* .Lreed(rbx = channel): oboe, english horn and bassoon (GM 68-70) and clarinet (71) get a reed's partials; marimba (12) gets wooden bars */
 .Lreed:
     cmp ebx, 9 ; je 2f ; movzx edx, BYTE PTR [rbp + SG_PROG + rbx]
+    mov eax, 9 ; cmp edx, 13 ; je 3f
+    mov eax, 10 ; cmp edx, 14 ; je 3f
     mov eax, 7 ; cmp edx, 12 ; je 3f
     mov eax, 4 ; cmp edx, 58 ; je 3f
     mov eax, 5 ; cmp edx, 21 ; je 3f

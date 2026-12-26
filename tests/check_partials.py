@@ -364,6 +364,19 @@ with tempfile.TemporaryDirectory() as d:
     good = ms < 250
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  muted trumpet: up to level in {ms} ms")
+    # Recorded xylophones (GM 13) have nothing at partial 4; the plain bell voice put one there.
+    t = bytes([0, 0xC0, 13, 0, 0x90, 72, 90, 0x8f, 0, 0x80, 72, 0, 0, 0xff, 0x2f, 0])
+    with open(mid, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+    subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][480:24000]
+    def top(f):
+        return 20 * math.log10(max(abs(sum(v * cmath.exp(-2j * math.pi * f * (1 + d / 1000) * i / 48000) for i, v in enumerate(pcm))) for d in range(-8, 9)) + 1)
+    h1, h4 = top(523.25), max(top(523.25 * m / 100) for m in range(384, 432, 2))
+    good = h4 < h1 - 35
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  xylophone: partial 4 {h4 - h1:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
