@@ -777,6 +777,7 @@ leg_dk:       .float 0.29      /* 3 dB */
 leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
 leg_dk_up:    .float 0.0011105 /* 150 ms */
 st_fill_mid:  .float 0.0017361   /* 0.25 / 144 */
+br_rel_min:   .float 0.7        /* s to -60 dB: about 130 ms to -20 dB, as recorded trumpets */
 st_swell:     .float 0.135      /* per semitone above C3, up to C4, and per unit of fill */
 br_fill_v:    .float 1.08       /* a trumpet swells by this minus the velocity, at most br_fill_max */
 br_fill_max:  .float 0.28
@@ -2342,7 +2343,10 @@ dsp_fe_note_on:
     vdivss xmm0, xmm0, [rbx + PO_DEC_TAU] ; call .Lexp_neg ; vmovss [r15 + V_DEC_R8], xmm0
     vmovss xmm0, [rdi - 16]  ; vmulss xmm0, xmm0, [rsp + 28]
     mov eax, [rbx + PO_TEXTURE] ; lea rdx, [rip + fe_tex_rel] ; vmulss xmm0, xmm0, [rdx + rax*4]
-    vdivss xmm0, xmm0, [rbx + PO_REL_TAU] ; call .Lexp_neg ; vmovss [r15 + V_REL_R8], xmm0
+    vmovss xmm1, [rbx + PO_REL_TAU] ; cmp eax, 5 ; jne .Lno_rel_br ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lno_rel_br
+    vmaxss xmm1, xmm1, [rip + br_rel_min]   /* a trumpet's tube and bell ring on briefly after the breath stops */
+.Lno_rel_br:
+    vdivss xmm0, xmm0, xmm1 ; call .Lexp_neg ; vmovss [r15 + V_REL_R8], xmm0
     vmovss xmm0, [rdi - 16]  ; vmulss xmm0, xmm0, [rsp + 28]
     vdivss xmm0, xmm0, [rbx + PO_FENV_TAU] ; call .Lexp_neg ; vmovss [r15 + V_FENV_R8], xmm0
     mov eax, [rbx + PO_TRANS_R8] ; mov [rbp + VF_TRANS_R8], eax
