@@ -91,14 +91,15 @@ scales up to 2560×1600.
 | <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
 | <kbd>'</kbd> or `Metronome` | Metronome on / off. You hear it, but takes and loops do not hold it |
 | <kbd>\</kbd> | Tap the tempo: press in time, twice or more |
-| <kbd>`</kbd> | Arpeggiator: off, up, down, up and down |
-| <kbd>Shift</kbd>+<kbd>`</kbd> | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
+| <kbd>`</kbd> or `Arp off` | Arpeggiator: off, up, down, up and down |
+| <kbd>Shift</kbd>+<kbd>`</kbd> or `2 per beat` | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
 | <kbd>Shift</kbd>+<kbd>1</kbd>..<kbd>8</kbd> | Mute / unmute that loop layer |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
+| Click or slide on the piano | Play that key; sliding plays each key on the way. The lower on a key you click, the louder |
 | Drag / wheel / double-click a slider | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
 | Wheel or scrollbar on the cue list | Scroll without changing the selected cue |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Close the sheet, search or list first, then quit; stops audio and closes the display |

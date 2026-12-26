@@ -278,6 +278,12 @@ try:
     subprocess.run(["pkill", "-P", str(app.pid)]); time.sleep(0.6); stopped = title()
     xdo("key", "space"); time.sleep(0.6); again = title(); xdo("key", "space"); time.sleep(0.2)
     check("sound comes back after the player ends", live == 1 and (stopped[1], stopped[4]) == (0, 0) and (again[1] & 1, again[4]) == (1, 1), (live, stopped, again))
+    # Sliding the mouse over the piano plays each key; lower on the key is louder.
+    time.sleep(11); was = {f for f in os.listdir(tmp) if "idea" in f}
+    at(530, 768, "mousedown", 1); at(583, 700); xdo("mouseup", 1); time.sleep(0.5); xdo("key", "i"); time.sleep(0.5)
+    new = sorted({f for f in os.listdir(tmp) if "idea" in f} - was)
+    on = [e[2:] for e in events(new[-1])[0] if e[1] == 0x90] if new else []
+    check("a slide over the piano plays both keys, louder lower down", [n % 12 for n, _ in on] == [0, 2] and on[0][1] > 100 > 80 > on[1][1], on)
     os.close(fd); xdo("key", "Escape"); app.wait(5); check("clean exit with a second sound", app.returncode == 0)
 
     # The program opens with the sound it was closed with. A damaged file changes nothing.
