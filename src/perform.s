@@ -24,6 +24,7 @@
 .equ KC_ARP,        49             /* grave accent */
 .equ KC_BACKSPACE,  22
 .equ KC_1,          10             /* 1..8 are 10..17 */
+.equ KC_CTRL_L,     37
 .equ KC_F2,         68
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
@@ -150,7 +151,8 @@ perf_ui:        .space UI_SIZE         /* stand-in UI state for offline renders 
 perf_trk:       .space MF_TRACKS * TK_SIZE
 .balign 4
 perf_up_ms:     .space 4               /* X time of the last key release */
-.globl perf_pedal, perf_engine
+.globl perf_soft, perf_pedal, perf_engine
+perf_soft:      .space 4               /* MIDI channels with CC67 down, bit 16 = Left Ctrl */
 perf_pedal:     .space 4               /* PD_* bits currently down */
 perf_engine:    .space 4               /* preset loaded in the engine + 1 */
 .globl perf_drums
@@ -212,6 +214,8 @@ perf_init:
 /* perf_press(edi = key id, esi = note, edx = velocity) -> eax = 1 */
 .globl perf_press
 perf_press:
+    cmp DWORD PTR [rip + perf_soft], 0 ; je 1f ; lea edx, [rdx + rdx*4] ; add edx, 7 ; shr edx, 3           /* soft pedal: 5/8 */
+1:
     lea eax, [rdi - PF_DRUMS] ; cmp eax, 128 ; jb .Lpp_dr                  /* MIDI channel 10 */
     cmp DWORD PTR [rip + perf_drums], 0 ; je .Lpp_nt ; cmp edi, PF_MIDI ; jae .Lpp_dr ; sub esi, 24   /* C4 of the computer keys = kick */
 .Lpp_dr: call log_first ; call log_drum ; mov edi, esi ; mov esi, edx ; call drum_hit ; or DWORD PTR [r12 + UI_PLAYING], 2 ; mov eax, 1 ; ret
@@ -304,6 +308,8 @@ perf_key_down:
 .Lkd_ui: mov eax, -1 ; ret
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
+    cmp esi, KC_CTRL_L ; jne 1f ; bts DWORD PTR [rip + perf_soft], 16 ; jmp .Lkd_0
+1:
     cmp esi, KC_RECORD ; je perf_rec_toggle
     cmp esi, KC_BACKSPACE ; jne 1f ; mov al, [rcx + KC_SHIFT_L] ; or al, [rcx + KC_SHIFT_R] ; jnz loop_redo
 1:  lea eax, [rsi - KC_1] ; cmp eax, 8 ; jae 1f ; cmp eax, [rip + loop_layers] ; jae 1f
@@ -328,7 +334,7 @@ perf_key_up:
 perf_focus_out:
     lea rdi, [rip + perf_kst] ; xor eax, eax ; mov ecx, 64 ; rep stosd
     xor edi, edi ; mov esi, PF_MIDI ; call .Lrelease_range
-    mov edi, PD_SHIFT ; xor esi, esi ; jmp perf_pedal_set
+    btr DWORD PTR [rip + perf_soft], 16 ; mov edi, PD_SHIFT ; xor esi, esi ; jmp perf_pedal_set
 
 /* perf_tick(r12): once per main-loop pass. Returns eax = 1 when the UI should redraw. */
 .globl perf_tick
@@ -338,7 +344,8 @@ perf_tick:
     lea rcx, [rip + perf_kst] ; cmp BYTE PTR [rcx + rbx], 2 ; jb .Ltk_n
     inc BYTE PTR [rcx + rbx] ; cmp BYTE PTR [rcx + rbx], 4 ; jb .Ltk_n
     mov BYTE PTR [rcx + rbx], 0 ; mov r13d, 1
-    cmp ebx, KC_SHIFT_L ; je .Ltk_p ; cmp ebx, KC_SHIFT_R ; je .Ltk_p
+    cmp ebx, KC_CTRL_L ; jne 1f ; btr DWORD PTR [rip + perf_soft], 16 ; jmp .Ltk_n
+1:  cmp ebx, KC_SHIFT_L ; je .Ltk_p ; cmp ebx, KC_SHIFT_R ; je .Ltk_p
     mov edi, ebx ; call perf_release ; jmp .Ltk_n
 .Ltk_p: mov edi, PD_SHIFT ; xor esi, esi ; call perf_pedal_set
 .Ltk_n: inc ebx ; cmp ebx, 256 ; jb .Ltk_l
@@ -382,7 +389,7 @@ perf_tick:
 .Lmidi_panic:
     mov edi, 8192 ; call dsp_set_bend ; xor edi, edi ; mov [rip + perf_swell], di ; call dsp_set_swell ; mov edi, 127 ; call dsp_set_expr ; xor edi, edi ; call dsp_set_half
     mov edi, PF_MIDI ; mov esi, PF_KEYS ; call .Lrelease_range
-    mov edi, PD_MIDI ; xor esi, esi ; jmp perf_pedal_set
+    and DWORD PTR [rip + perf_soft], PD_SHIFT ; mov edi, PD_MIDI ; xor esi, esi ; jmp perf_pedal_set
 
 /* .Lmidi_byte(eax = byte): every channel plays, running status; the caller drops real-time bytes */
 /* perf_midi_msg(edi, esi, edx = status and two data bytes; r12): one whole message, for the plugin */
@@ -410,7 +417,8 @@ perf_midi_msg:
     mov esi, eax ; shl esi, 8 ; or esi, ecx ; shl esi, 8 ; or esi, 0xE0 ; xor edi, edi ; push rax ; call log_ctrl ; pop rax ; shl eax, 7 ; lea edi, [rax + rcx] ; jmp dsp_set_bend   /* pitch bend */
 .Lmb_ct:
     cmp edx, 0xA0 ; je .Lmb_at ; cmp edx, 0xB0 ; jne .Lmb_r
-    cmp ecx, 64 ; jne .Lmb_c1 ; xor edi, edi ; bts edi, r8d ; push rdi ; push rax ; lea edi, [rax - 32] ; cmp edi, 64 ; setb dil ; movzx edi, dil ; call dsp_set_half ; pop rax ; pop rdi
+    cmp ecx, 67 ; jne 1f ; btr DWORD PTR [rip + perf_soft], r8d ; cmp eax, 64 ; jb .Lmb_r ; bts DWORD PTR [rip + perf_soft], r8d ; ret
+1:  cmp ecx, 64 ; jne .Lmb_c1 ; xor edi, edi ; bts edi, r8d ; push rdi ; push rax ; lea edi, [rax - 32] ; cmp edi, 64 ; setb dil ; movzx edi, dil ; call dsp_set_half ; pop rax ; pop rdi
     xor esi, esi ; cmp eax, 96 ; setae sil ; jmp perf_pedal_set               /* 32..95 = half pedal */
 .Lmb_c1:
     cmp ecx, 1 ; jne .Lmb_c2                            /* mod wheel -> Motion macro 0..+100 */
@@ -428,7 +436,7 @@ perf_midi_msg:
 .Lmb_c3: cmp ecx, 121 ; jne .Lmb_c4 ; mov edi, 127 ; jmp dsp_set_expr   /* reset all controllers */
 .Lmb_c4: cmp ecx, 120 ; je .Lmb_off ; cmp ecx, 123 ; jne .Lmb_r
 .Lmb_off:                                               /* this channel's notes and pedal only */
-    push r8 ; mov edi, r8d ; shl edi, 7 ; add edi, PF_MIDI ; lea esi, [rdi + 128] ; call .Lrelease_range
+    btr DWORD PTR [rip + perf_soft], r8d ; push r8 ; mov edi, r8d ; shl edi, 7 ; add edi, PF_MIDI ; lea esi, [rdi + 128] ; call .Lrelease_range
     pop r8 ; xor edi, edi ; bts edi, r8d ; xor esi, esi ; jmp perf_pedal_set
 
 /* ------------------------------------------------------------------ */

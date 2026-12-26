@@ -53,9 +53,27 @@ try:
     xdo("key", "grave"); xdo("key", "grave"); xdo("key", "grave")   # back to off
     p, t, ends = play(5, 0, 60, 64)
     check("off: notes sound together as before", p == [60, 64] and ends and app.poll() is None, p)
+    def velocity(n):
+        xdo("key", "i"); time.sleep(0.4)
+        ev, _ = events(f"celluloid86-idea-{n:03}.mid")
+        return [e[3] for e in ev if e[1] == 0x90]
+
+    def quiet():
+        size = -1
+        for _ in range(80):
+            if os.path.getsize(pcm) == size:
+                break
+            size = os.path.getsize(pcm); time.sleep(0.5)
+    quiet(); send(0xB0, 67, 127, 0x90, 60, 100); time.sleep(0.3); send(0xB0, 67, 0, 0x90, 62, 100); time.sleep(0.3)
+    send(0x80, 60, 0, 0x80, 62, 0); v = velocity(6)
+    check("the MIDI soft pedal softens only while it is down", v == [63, 100], v)
+    quiet(); xdo("keydown", "ctrl"); xdo("keydown", "a"); time.sleep(0.3); xdo("keyup", "a"); xdo("keyup", "ctrl"); time.sleep(0.3)
+    xdo("keydown", "a"); time.sleep(0.3); xdo("keyup", "a"); v = velocity(7)
+    check("Left Ctrl is a soft pedal for the computer keys", len(v) == 2 and v[0] == 68 and v[1] == 108, v)
+    quiet()
     for at in ((338, 402), (455, 402)):               # the buttons: arp up, then 4 -> 1 per beat
         xdo("mousemove", *map(str, at), "click", "1"); time.sleep(0.3)
-    p, t, ends = play(6, 0, 67, 60)
+    p, t, ends = play(8, 0, 67, 60)
     step = [b - a for a, b in zip(t, t[1:])]
     check("mouse: up, one per beat", p[:3] == [60, 67, 60] and all(abs(s - 0.6) < 0.03 for s in step) and ends, f"{p} {step[:3]}")
 finally:
