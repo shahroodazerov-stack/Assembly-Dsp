@@ -354,6 +354,7 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
+rev_brass_late:  .float 0.5          /* the early echoes, which place the player, stay */
 rev_glide:       .float 0.01         /* per 96 samples: delays follow their LFOs within ~0.2 s; faster bends the tail audibly */
 rev_fdn_mod_a:   .float 20           /* samples (+-0.4 ms): keeps single tail modes from ringing on held tones */
 v_in_hp85:       .long 0x3C354927  /* 0.01106480371 (85 Hz 1-pole input HPF) */
@@ -714,6 +715,9 @@ dsp_fx_update_live:
     cmp DWORD PTR [rip + fx_has_rend], 0
     jne .Lfxu_room_ok
     call fx_rev_set_room
+    /* Brass tones are nearly pure up high: a long tail as loud as the player cancels or doubles whole notes */
+    movzx eax, BYTE PTR [r12 + PR_TEXTURE] ; and eax, 15 ; cmp eax, 5 ; jne .Lfxu_room_ok
+    vmovss xmm0, [rip + rev_late_g] ; vmulss xmm0, xmm0, [rip + rev_brass_late] ; vmovss [rip + rev_late_g], xmm0
 .Lfxu_room_ok:
 
     /* Convert FP_PRED_L from [0..1] -> [576..1824] samples (12..38 ms @ 48 kHz) */
