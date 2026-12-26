@@ -1329,7 +1329,7 @@ p2_mar_tau:     .float 0.025
 p2_ep_rat:      .float 2.0, 3.0, 4.0, 4.0, 4.0     /* an electric piano's tine: near harmonics, the third strongest */
 p2_ep_gain:     .float .4, .85, .3, 0, 0
 p2_ep_dec:      .float 0.2
-p2_xy_gain:     .float .3, 0, 0, 0, 0             /* recorded xylophones have nothing at partials 4 and 6 */
+p2_xy_gain:     .float .006, 0, 0, 0, 0           /* recorded xylophones are all but pure: partial 2 at -50 dB, nothing at 4 and 6 */
 p2_tb_gain:     .float .65, .3, .12, 0, 0         /* tubular bells: partial 2 nearly as strong as the strike note */
 p2_bell_beat_hz:
     .long 0x3F147AE1, 0x3F8F5C29, 0x3FE147AE, 0x40147AE1  /* T2 */
@@ -1606,7 +1606,7 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
     .globl dsp_swell_tgt
 .globl dsp_reed
-dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture) */
+dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture), 11 synth lead */
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
@@ -2327,6 +2327,8 @@ dsp_fe_note_on:
 .Lno_spk_dn:
     cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; jne .Lno_reed ; mov eax, [rip + dsp_reed] ; dec eax ; cmp eax, 5 ; ja .Lno_reed ; lea rdx, [rip + p2_reed_att] ; vminss xmm1, xmm1, [rdx + rax*4]
 .Lno_reed:
+    cmp DWORD PTR [rip + dsp_reed], 11 ; jne .Lno_lead ; vminss xmm1, xmm1, [rip + p2_reed_att]   /* a lead synth starts at once: a melody's short notes must sound */
+.Lno_lead:
     mov eax, [rbx + PO_TEXTURE] ; mov edx, 0x162 ; bt edx, eax ; jnc .Lno_avar
     vmovaps xmm4, xmm1 ; call .Lnext_rng                 /* no two tongued, bowed or sung starts are alike */
     vmovss xmm1, [rip + pl_att_s] ; vdivss xmm1, xmm1, xmm4 ; vmulss xmm1, xmm1, xmm1 ; vminss xmm1, xmm1, [rdi - 128]

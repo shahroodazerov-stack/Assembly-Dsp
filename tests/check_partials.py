@@ -377,6 +377,17 @@ with tempfile.TemporaryDirectory() as d:
     good = h4 < h1 - 35
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  xylophone: partial 4 {h4 - h1:.1f} dB")
+    # A synth lead (GM 80) plays melodies: a 0.3 beat note must sound, not sit 25 dB down in a slow swell.
+    t = bytes([0, 0xC0, 80, 0, 0x90, 72, 90, 0x81, 0x10, 0x80, 72, 0, 0, 0xff, 0x2f, 0])
+    with open(mid, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+    subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][:14400]
+    db = 10 * math.log10(sum(v * v for v in pcm) / len(pcm) / 32768 ** 2 + 1e-12)
+    good = db > -42
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  synth lead: short note at {db:.0f} dBFS")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
