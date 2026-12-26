@@ -722,7 +722,7 @@ p1_str_lpk:  .long 0x3BF5C28F  /* ... + per semitone */
 p1_str_lps:  .float 0.63, -.046, -.32, .25   /* ... opened this much for the softest bowing around C3 and C4, less per semitone away from E3 (closed from C5 up), least and most */
 p1_str_lpc:  .float 0.015       /* darker around a cello's lowest string */
 p1_str_lph:  .float 0.04        /* ... and off again per semitone from F#5 to C#6 */
-p2_fl_hiss:  .float .25     /* broadband breath, added after the filter; does not thin out with pitch */
+p2_fl_hiss:  .float 0.22, 0.15, 0.45     /* broadband breath and its low-pass coefficient, added after the filter; does not thin out with pitch */
 p1_e4_felt:  .long 0x3963F389
 p1_br_mute_l: .long 0x3EA3D70A  /* mute: the top closes, leaving a 1-2 kHz nasal peak */
 p2_bs_pk:     .float 0.32, 0.15, 0.12, 0.03, 0.65  /* plucked bass partials 2-5, then the step from each to the next */
@@ -982,6 +982,8 @@ p1_str_2pi:     .long 0x40C90FDB  /* 6.2831853 (2*pi for exact 1/n Helmholtz der
 p1_str_wmin:    .long 0x3CB43958  /* 0.022 (bass floor on 2*pi*dt -> warm contrabass C2) */
 p2_fl_ov_min:   .float 0.44
 p2_fl_v_ov_b2:  .long 0x4029999A  /* 2.65 (Flute vel>64 H2/H3 jet overblow bloom -> 380-480 Hz) */
+p2_fl_sft:      .float 0.9, 0.42, 0.0061, 208, 0.6, 2.4   /* soft flute: velocity where it starts, octave lost, then D4 in phase steps and slope to C5, partials 3 and 4 gained */
+p2_fl_hi:       .float 1.2, 50, .9   /* flute partial n + 1 against n from 4 up: high on low notes, less with pitch (per phase step), at most */
 p2_fl_v_ov_b4:  .long 0x3F666666  /* 0.90 (Flute vel>64 H4 sparkle bloom) */
 p2_fl_v_ov_air: .long 0x3FE66666  /* 1.80 (Flute vel>64 embouchure air sheen) */
 
@@ -6327,6 +6329,7 @@ dsp_phys2_note_on:
     xor eax, eax
     mov DWORD PTR [r15 + V_FL_ENV_SLOW], eax
     mov QWORD PTR [r15 + V_FL_DP_PREV], rax
+    mov DWORD PTR [r15 + V_NZ_S], eax
     mov QWORD PTR [r15 + V_FL_BP_IC1], rax
     mov QWORD PTR [r15 + V_FL_BP_IC2], rax
     jmp .Lp2no_ret
@@ -6977,6 +6980,14 @@ dsp_phys2_osc_subblock:
     vmaxss xmm4, xmm4, [rbp - 124] ; vminss xmm4, xmm4, [rbp - 128]
     vmulss xmm3, xmm3, xmm4 ; vmulss xmm3, xmm3, xmm13 ; vmovss [rsp + 168], xmm3 /* b4 */
 
+    /* Below loud, real players have less octave, and from C5 up more of partials 3 and 4 */
+    vmovss xmm0, [rip + p2_fl_sft] ; vsubss xmm0, xmm0, [r15 + V_VEL] ; vmulss xmm0, xmm0, [rip + fe_3] ; vmaxss xmm0, xmm0, [rbp - 124] ; vminss xmm0, xmm0, [rbp - 128]
+    vmulss xmm4, xmm1, [rip + p2_fl_sft + 4] ; vfnmadd231ss xmm1, xmm4, xmm0 ; vmovss [rsp + 160], xmm1
+    vsubss xmm4, xmm12, [rip + p2_fl_sft + 8] ; vmulss xmm4, xmm4, [rip + p2_fl_sft + 12] ; vmaxss xmm4, xmm4, [rbp - 124] ; vminss xmm4, xmm4, [rbp - 128]
+    vmulss xmm0, xmm0, xmm4
+    vmulss xmm4, xmm2, [rip + p2_fl_sft + 16] ; vfmadd231ss xmm2, xmm4, xmm0 ; vmovss [rsp + 164], xmm2
+    vmulss xmm4, xmm3, [rip + p2_fl_sft + 20] ; vfmadd231ss xmm3, xmm4, xmm0 ; vmovss [rsp + 168], xmm3
+
     /* norm_jet = 1 / (1 + 0.38*b2 + 0.30*b3 + 0.20*b4) */
     vmovss xmm0, [rbp - 128]
     vfmadd231ss xmm0, xmm1, [rip + p2_fc_38]
@@ -7024,7 +7035,8 @@ dsp_phys2_osc_subblock:
 
     /* 1) 8-wide Chebyshev jet bore + chiff -> [rsp+0] (save across potential O2 wave8!) */
     vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rsp + 160] ; call .Lp2_cheb4 ; vmovaps ymm4, ymm0
-    vmovss xmm8, [rsp + 168] ; vmulss xmm8, xmm8, [rbp + 4] ; vmovss xmm7, [rbp + 4] ; call .Lp2_cheb_hi
+    vmovss xmm7, [rip + p2_fl_hi] ; vfnmadd231ss xmm7, xmm12, [rip + p2_fl_hi + 4]
+    vmaxss xmm7, xmm7, [rbp + 4] ; vminss xmm7, xmm7, [rip + p2_fl_hi + 8] ; vmulss xmm8, xmm7, [rsp + 168] ; call .Lp2_cheb_hi
     vbroadcastss ymm1, [rsp + 172] ; vmulps ymm4, ymm4, ymm1
 
     lea rdi, [r15 + V_FL_CHIFF_PH] ; vmovss xmm0, [rsp + 176] ; call dsp_sin_ramp8
@@ -7063,7 +7075,12 @@ dsp_phys2_osc_subblock:
     vmovss xmm0, [rbx + PO_SUB_G]  ; vmulss xmm0, xmm0, [rbp + 92] ; vmulss xmm0, xmm0, [rsp + 200] ; call .Lp2_mix_sub
 .Lfl_st:
     call .Lwhite8 ; vbroadcastss ymm1, [rsp + 196]
-    vmulps ymm0, ymm0, ymm1 ; mov rax, [rsp + 240] ; vmovups [rax + r13*4], ymm0
+    vmulps ymm0, ymm0, ymm1 ; vmovups [rsp], ymm0
+    vmovss xmm2, [r15 + V_NZ_S] ; vmovss xmm4, [rip + p2_fl_hiss + 4] ; vmovss xmm3, [r15 + V_VEL] ; vfmadd231ss xmm4, xmm3, [rip + p2_fl_hiss + 8] ; mov rax, [rsp + 240] ; lea rax, [rax + r13*4] ; xor ecx, ecx
+.Lfl_hs:                                           /* breath gets weaker with frequency */
+    vmovss xmm0, [rsp + rcx*4] ; vsubss xmm0, xmm0, xmm2 ; vfmadd231ss xmm2, xmm0, xmm4 ; vmovss [rax + rcx*4], xmm2
+    inc ecx ; cmp ecx, 8 ; jb .Lfl_hs
+    vmovss [r15 + V_NZ_S], xmm2
     vmovups [r14 + VR_PREL + r13*4], ymm14
     vmovups [r14 + VR_PRER + r13*4], ymm15
     jmp .Los_done
