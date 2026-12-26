@@ -777,6 +777,8 @@ leg_dk:       .float 0.29      /* 3 dB */
 leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
 leg_dk_up:    .float 0.0011105 /* 150 ms */
 st_fill_mid:  .float 0.0017361   /* 0.25 / 144 */
+br_rel_min:   .float 0.7        /* s to -60 dB: about 130 ms to -20 dB, as recorded trumpets */
+fill_held:    .float -2.0
 st_swell:     .float 0.135      /* per semitone above C3, up to C4, and per unit of fill */
 br_fill_v:    .float 1.08       /* a trumpet swells by this minus the velocity, at most br_fill_max */
 br_fill_max:  .float 0.28
@@ -876,7 +878,8 @@ p1_br_side_hi: .long 0X3F051EB8
 p1_br_side_p2: .long 0X3F510069
 p1_br_sub_slp: .long 0X42C80000
 p1_br_tr_r8: .long 0X3F7F7FA0
-p1_br_air:  .float 0.3, 0.155, 0.07, 0.08, 0.012     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient; the horn's second low-pass, and its air when soft */
+p1_br_air:  .float 0.3, 0.19, 0.07, 0.08, 0.012, 0.45     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient; the horn's second low-pass, and its air when soft; the trumpet's second low-pass */
+p1_br_horn_up: .float 1.012   /* horns +0.1 dB: room for less hall under held brass */
 p1_br_nz_hp: .long 0X3DCB9E5B
 p2_fc_950: .long 0X446D8000
 p2_fc_4800: .long 0X45960000
@@ -2342,7 +2345,10 @@ dsp_fe_note_on:
     vdivss xmm0, xmm0, [rbx + PO_DEC_TAU] ; call .Lexp_neg ; vmovss [r15 + V_DEC_R8], xmm0
     vmovss xmm0, [rdi - 16]  ; vmulss xmm0, xmm0, [rsp + 28]
     mov eax, [rbx + PO_TEXTURE] ; lea rdx, [rip + fe_tex_rel] ; vmulss xmm0, xmm0, [rdx + rax*4]
-    vdivss xmm0, xmm0, [rbx + PO_REL_TAU] ; call .Lexp_neg ; vmovss [r15 + V_REL_R8], xmm0
+    vmovss xmm1, [rbx + PO_REL_TAU] ; cmp eax, 5 ; jne .Lno_rel_br ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lno_rel_br
+    vmaxss xmm1, xmm1, [rip + br_rel_min]   /* a trumpet's tube and bell ring on briefly after the breath stops */
+.Lno_rel_br:
+    vdivss xmm0, xmm0, xmm1 ; call .Lexp_neg ; vmovss [r15 + V_REL_R8], xmm0
     vmovss xmm0, [rdi - 16]  ; vmulss xmm0, xmm0, [rsp + 28]
     vdivss xmm0, xmm0, [rbx + PO_FENV_TAU] ; call .Lexp_neg ; vmovss [r15 + V_FENV_R8], xmm0
     mov eax, [rbx + PO_TRANS_R8] ; mov [rbp + VF_TRANS_R8], eax
@@ -3062,7 +3068,10 @@ dsp_fe_block_env:
     vmovss xmm3, [rsp + 36]                 /* env_next */
     vmulss xmm3, xmm3, xmm2                 /* * plk_blend */
     /* Trumpets and softly bowed strings speak at once but take longer to fill out: gain 1 - fill / (1 + (t / T)^4), T 0.6 s, trumpet 0.3 s */
-    vmovss xmm0, [r15 + V_FILL] ; vucomiss xmm0, [rdi - 124] ; jbe .Lbe_nfill
+    vmovss xmm0, [r15 + V_FILL] ; vucomiss xmm0, [rdi - 124] ; ja .Lbe_fill_on
+    vucomiss xmm0, [rip + fill_held] ; ja .Lbe_nfill                       /* 0 or slurred; -2 - x = released at x */
+    vmovss xmm1, [rip + fill_held] ; vsubss xmm0, xmm1, xmm0 ; vfnmadd231ss xmm3, xmm3, xmm0 ; jmp .Lbe_nfill
+.Lbe_fill_on:
     vcvtsi2ss xmm1, xmm1, DWORD PTR [r15 + V_AGE] ; vmulss xmm1, xmm1, [rip + st_fill_t]
     cmp DWORD PTR [rbx + PO_TEXTURE], 5 ; jne .Lbe_fill_mid ; vmulss xmm1, xmm1, [rip + br_fill_t] ; jmp .Lbe_fill_st
 .Lbe_fill_mid:                              /* strings around C4 take longest: T * 1.3 there, back to 0.6 s at C3 and C5 */
@@ -3070,6 +3079,8 @@ dsp_fe_block_env:
     vcvtsi2ss xmm0, xmm0, eax ; vmulss xmm0, xmm0, [rip + st_fill_mid] ; vfnmadd231ss xmm1, xmm1, xmm0 ; vmovss xmm0, [r15 + V_FILL]
 .Lbe_fill_st:
     vmulss xmm1, xmm1, xmm1 ; vfmadd213ss xmm1, xmm1, [rdi - 128] ; vdivss xmm0, xmm0, xmm1 ; vfnmadd231ss xmm3, xmm3, xmm0
+    cmp BYTE PTR [r15 + V_STAGE], 4 ; jb .Lbe_nfill                        /* released: the breath or bow has stopped, so it fills no further */
+    vmovss xmm1, [rip + fill_held] ; vsubss xmm1, xmm1, xmm0 ; vmovss [r15 + V_FILL], xmm1
 .Lbe_nfill:
     /* Slurred: one player cannot hold two notes, so the old one gives way a little until its key goes up, and comes back if that takes over 0.3 s */
     cmp BYTE PTR [r15 + V_STAGE], 4 ; jae .Lbe_dk_g                  /* released: as it is */
@@ -5379,6 +5390,8 @@ dsp_phys1_osc_subblock:
     vsqrtss xmm3, xmm3, xmm3
     vmovss  xmm2, [rbx + PO_OSC1_G] ; vfmadd231ss xmm2, xmm0, [rbp - 52]
     vdivss  xmm2, xmm2, xmm3 ; vmulss xmm2, xmm2, [rip + p1_br_out_trim]
+    cmp     DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_tpt ; vmulss xmm2, xmm2, [rip + p1_br_horn_up]
+.Lbr_tpt:
     vmovss [r14 + BRS_MIXG], xmm2
 
     xor     r13d, r13d
@@ -5470,7 +5483,7 @@ dsp_phys1_osc_subblock:
 .Lbr_air:
     vmulss  xmm11, xmm11, [rbx + PO_OSC1_G] ; call .Lwhite8 ; vmovaps [r14 + BRS_NZTMP], ymm0
     vmovss  xmm2, [r15 + V_NZ_S + 8] ; lea eax, [r13 + 8] ; mov ecx, r13d
-    vmovss  xmm3, [r15 + V_BODY + 12] ; vmovss xmm5, [rbp - 128] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_airl ; vmovss xmm5, [rip + p1_br_air + 12]
+    vmovss  xmm3, [r15 + V_BODY + 12] ; vmovss xmm5, [rip + p1_br_air + 20] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_airl ; vmovss xmm5, [rip + p1_br_air + 12]
 .Lbr_airl:
     mov     edi, ecx ; and edi, 7 ; vmovss xmm0, [r14 + rdi*4 + BRS_NZTMP] ; vsubss xmm0, xmm0, xmm2 ; vfmadd231ss xmm2, xmm0, [rip + p1_br_air + 8]
     vsubss  xmm0, xmm2, xmm3 ; vfmadd231ss xmm3, xmm0, xmm5 ; vmulss xmm0, xmm3, xmm11

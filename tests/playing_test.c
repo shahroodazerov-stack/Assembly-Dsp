@@ -195,6 +195,20 @@ static long fill(int preset, int vel) {
     }
     return late_e * 100 / (early_e + 1);
 }
+/* Energy left 50..100 ms after release, per 10000 of the held level: dry trumpet, 4 notes. */
+static long ring(void) {
+    unsigned char p[40], *q = preset_get(6 * 256 + 7 * 16 + 5);
+    long held = 0, after = 0;
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p);
+    for (int k = 0; k < 4; k++) {
+        dsp_note_on(0, 62 + 2 * k, 85); dsp_render_block(a, N); held += energy(a + 2 * 19200, 4800);
+        dsp_note_off(62 + 2 * k); dsp_render_block(b, N); after += energy(b + 2 * 2400, 2400) * 2;
+        for (int i = 0; i < 130; i++) dsp_render_block(gap, 480);
+    }
+    return after * 100 / (held / 100 + 1);
+}
 /* Loudest / quietest 0.1 s (energy x100) of a dry held string note from 1 to 3 s, average of 4 notes. */
 static long heave(int note) {
     unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 1);
@@ -284,6 +298,7 @@ static int duet(void) {
 static int run(void) {
     if (slur() > 250 || !duet()) return 21;                                                 /* slurred: one note gives way to the next, without a jump in level */
     if (fill(6 * 256 + 7 * 16 + 5, 75) < 92) return 20;                                      /* a trumpet speaks at once, then blooms */
+    if (ring() < 50) { return 22; }                                                          /* a released trumpet rings on briefly */
     if (heave(36) < 400) return 18;                                                          /* a held low string section moves in level */
     if (brass_vibrato(60) > 2400 || brass_vibrato(255) < 5000) return 19;                     /* trumpet: hardly any vibrato at preset depths, still wide at full depth */
     if (fill(4 * 256 + 4 * 16 + 1, 30) * 2 < fill(4 * 256 + 4 * 16 + 1, 110) * 7) return 17;                                             /* a softly bowed note fills out slowly */
