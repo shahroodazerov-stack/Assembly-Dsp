@@ -231,7 +231,7 @@ denormal stalls.
   **Expression:** MIDI CC11 turns the dry mix down on the General MIDI curve (`dsp_set_expr`), before the effects so tails ring on; CC121 resets it.
   **Half pedal:** CC64 from 32 to 95 lets a released piano note ring about four times longer; below 32 the dampers close fully, from 96 up notes are held (`dsp_set_half`).
   **Swell:** `dsp_set_swell` (mod wheel or key pressure, whichever is stronger) leans into held
-  strings, brass, choir and flute: louder and with more bow, lip or breath effort, over about 40 ms.
+  strings, brass, choir and flute: louder, with more bow, lip or breath effort and a deeper vibrato (`swell_vib`), over about 40 ms.
   **Piano ringing:** a held note falls fast at first, then its aftersound fades at about half
   the preset's decay rate (85 % from F5 up), about 35 dB down after 4 s at C4.
   **Plucked strings:** harp and plucked bass lose their first energy fast and their last slowly:
