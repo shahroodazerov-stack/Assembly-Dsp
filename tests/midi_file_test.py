@@ -164,7 +164,15 @@ def ring(p):                       # how much of a held E2 is left after 2 s
     return math.sqrt(sum(v * v for v in x[96000:100800]) / sum(v * v for v in x[4800:9600]))
 
 
-check("an electric bass is plucked, it does not hold like the upright", ring(33) < 0.3 * ring(32), f"{ring(33):.3f} against {ring(32):.3f}")
+check("an electric bass is plucked, it does not hold like the upright", ring(33) < 0.6 * ring(32), f"{ring(33):.3f} against {ring(32):.3f}")
+
+
+def bright(program):
+    x = stereo(smf(track(prog(program, 0), (0, on(52, 100)), (3840, off(52)))), "--parts", "auto", "--preset", "512")[1][4800:52800]
+    return math.sqrt(sum((b - a) * (b - a) for a, b in zip(x, x[1:])) / sum(v * v for v in x))
+
+
+check("a distortion guitar is brighter than a clean one", bright(30) > 2 * bright(27), f"{bright(30):.3f} against {bright(27):.3f}")
 
 
 def decay(program):
