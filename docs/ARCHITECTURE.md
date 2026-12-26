@@ -228,6 +228,7 @@ denormal stalls.
   **Note endings:** `fe_tex_rel` scales each preset's release: flute, choir, organ and brass stop 1.7–2.5
   times sooner, harp rings 1.8 times longer. Piano keys from F♯6 up have no damper, as on a real
   piano, so they ring on after release.
+  Flute and trumpet slurs dip a little: the new note starts lower (`leg_dk_wind`). Strings below C4 let the old note go sooner (`fc_leg_rel_lo`).
   **Expression:** MIDI CC11 turns the dry mix down on the General MIDI curve (`dsp_set_expr`), before the effects so tails ring on; CC121 resets it.
   **Half pedal:** CC64 from 32 to 95 lets a released piano note ring about four times longer; below 32 the dampers close fully, from 96 up notes are held (`dsp_set_half`).
   **Swell:** `dsp_set_swell` (mod wheel or key pressure, whichever is stronger) leans into held

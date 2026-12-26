@@ -774,6 +774,7 @@ st_fill_v:    .float 0.75       /* only below this velocity, */
 st_fill_k:    .float 0.9        /* and this much per unit of velocity below it */
 st_fill_t:    .float 3.4722222e-5  /* 1 / (0.6 s * 48000) */
 leg_dk:       .float 0.29      /* 3 dB */
+leg_dk_wind:  .float 0.75
 leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
 leg_dk_up:    .float 0.0011105 /* 150 ms */
 st_fill_mid:  .float 0.0017361   /* 0.25 / 144 */
@@ -1076,6 +1077,7 @@ fe_tex_soft_oct:.byte 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 4, 3, 0, 3
 fc_leg_reach:   .float 1.0, 0.0, 0.0, 0.0, 0.7, 1.0, 0.0, 0.3
 fc_leg_sl:      .float 0.991701
 fc_leg_rel:     .float 0.997226
+fc_leg_rel_lo:  .float 0.995
 fc_leg_a90:     .float 2.314815e-4  /* 1 / (0.09 s * 48000) */
 fc_leg_a30:     .float 6.944444e-4
 
@@ -8235,7 +8237,9 @@ dsp_note_off:
     /* Left for a legato note less than 0.4 s ago: the player has moved on, so fade within ~60 ms */
     cmp rcx, [rip + dsp_leg_old] ; jne .Ldoff_nlg ; mov rax, [rip + dsp_leg_new]
     mov QWORD PTR [rip + dsp_leg_old], 0 ; cmp DWORD PTR [rax + 4], LEG_AGE + 19200 ; ja .Ldoff_nlg
-    vmovss xmm0, [rcx + 216] ; vminss xmm0, xmm0, [rip + fc_leg_rel] ; vmovss [rcx + 216], xmm0
+    vmovss xmm1, [rip + fc_leg_rel] ; cmp DWORD PTR [rip + p_base + 4], 1 ; jne 1f ; cmp BYTE PTR [rcx + 3], 60 ; jae 1f
+    vmovss xmm1, [rip + fc_leg_rel_lo]      /* a low bowed note lets go sooner, or it muddies the next one's pitch */
+1:  vmovss xmm0, [rcx + 216] ; vminss xmm0, xmm0, xmm1 ; vmovss [rcx + 216], xmm0
 .Ldoff_nlg:
     mov BYTE PTR [rcx + 2], 0 ; mov BYTE PTR [rcx + 1], 4
     vmovss xmm0, [rcx + 12] ; vmaxss xmm0, xmm0, [rip + fe_0001_f]
@@ -8326,7 +8330,12 @@ dsp_note_on:
     mov DWORD PTR [r15 + 4], LEG_AGE ; mov DWORD PTR [r15 + 376], 0 ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0xBF800000
     cmp DWORD PTR [rip + p_base + PO_BIAS + PO_SUSTAIN], 0 ; jne .Lon_lsu ; mov DWORD PTR [r15 + V_BIAS + V_FILL], 0
 .Lon_lsu:
-    mov eax, [rip + leg_dk] ; mov [r15 + V_BIAS + V_DUCK], eax          /* both 3 dB down make one player's level */
+    mov eax, [rip + leg_dk]                                             /* both 3 dB down make one player's level */
+    cmp DWORD PTR [rip + p_base + 4], 8 ; je .Lon_tng ; cmp DWORD PTR [rip + p_base + 4], 5 ; jne .Lon_dk
+    cmp DWORD PTR [rip + p_base + PO_BIAS + PO_WAVE1], 3 ; jne .Lon_dk
+.Lon_tng: mov eax, [rip + leg_dk_wind]                                  /* flute, trumpet: the new note begins a little lower, as breath and valves do */
+.Lon_dk:
+    mov [r15 + V_BIAS + V_DUCK], eax
     /* Attack 3x faster, within 30..90 ms */
     cmp DWORD PTR [r15 + 116], 0 ; je .Lon_lat
     vmovss xmm0, [r15 + 100] ; vmulss xmm0, xmm0, [rbp + DC_3] ; vmaxss xmm0, xmm0, [rip + fc_leg_a90] ; vminss xmm0, xmm0, [rip + fc_leg_a30] ; vmovss [r15 + 100], xmm0
