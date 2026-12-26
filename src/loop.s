@@ -70,6 +70,9 @@ lp_num:   .zero 4                  /* number of the loop being saved or opened *
 .globl loop_save_req, loop_save_pid
 loop_save_req: .zero 4             /* 1 = x11.s should start the writer */
 loop_save_pid: .zero 4
+.globl loop_muted
+loop_muted: .zero 4                /* bit per layer */
+lp_muted:   .zero 4                /* as heard in the last block */
 lp_edge:  .zero 4                  /* 1 = the loop starts, 2 = it stops */
 lp_peak:  .zero 4
 lp_gain:  .zero 4                  /* limiter, 0 = not running */
@@ -107,6 +110,7 @@ lp_gain:  .zero 4                  /* limiter, 0 = not running */
 
 /* .Lbegin(eax = layer from 1): the next block is its first */
 .Lbegin:
+    lea ecx, [rax - 1] ; btr DWORD PTR [rip + loop_muted], ecx ; btr DWORD PTR [rip + lp_muted], ecx
     mov [rip + lp_wr], eax ; mov DWORD PTR [rip + lp_wrote], 0 ; mov DWORD PTR [rip + lp_new], 0
     xor eax, eax ; cmp DWORD PTR [rip + lp_peak], LP_QUIET ; seta al ; mov [rip + lp_in], eax ; ret
 
@@ -121,7 +125,7 @@ loop_mark:
 .Lmk_1: call .Lcomp ; mov DWORD PTR [rip + loop_state], 2 ; mov DWORD PTR [rip + lp_lag], 0 ; mov DWORD PTR [rip + loop_pos], 0 ; mov DWORD PTR [rip + loop_layers], 1 ; call .Lloose
     mov eax, [rip + click_on] ; mov [rip + loop_grid], eax ; test eax, eax ; jz 1f ; call click_mark ; mov [rip + loop_early], eax
 1:  mov eax, 1 ; jmp .Lbegin
-.Lloose: xor eax, eax ; mov [rip + loop_grid], eax ; mov [rip + loop_due], eax ; mov [rip + loop_beats], eax ; mov [rip + loop_early], eax ; ret
+.Lloose: xor eax, eax ; mov [rip + loop_muted], eax ; mov [rip + lp_muted], eax ; mov [rip + loop_grid], eax ; mov [rip + loop_due], eax ; mov [rip + loop_beats], eax ; mov [rip + loop_early], eax ; ret
 .Lmk_r: ret
 
 /* .Lclose: the first phrase ends here and repeats */
@@ -176,8 +180,16 @@ loop_undo:
     mov DWORD PTR [rip + loop_state], 3 ; xor eax, eax ; xchg eax, [rip + lp_new] ; test eax, eax ; jnz .Lone
 1:  mov DWORD PTR [rip + lp_wr], 0 ; mov rdi, [rip + lp_drop] ; test rdi, rdi ; jz 2f ; call .Lunmap                   /* two undos within one block */
 2:  xor eax, eax ; mov ecx, [rip + loop_layers] ; sub ecx, 1 ; adc ecx, 0 ; mov [rip + loop_layers], ecx ; lea rdx, [rip + lp_ptr] ; xchg rax, [rdx + rcx*8] ; mov [rip + lp_drop], rax
+    btr DWORD PTR [rip + lp_muted], ecx ; btr DWORD PTR [rip + loop_muted], ecx ; jnc 4f
+    mov rdi, rax ; mov QWORD PTR [rip + lp_drop], 0 ; push rax ; call .Lunmap ; pop rax ; jmp 3f                /* muted: nothing to fade */
+4:
     cmp DWORD PTR [rip + loop_state], 3 ; je 3f ; mov rdi, rax ; mov QWORD PTR [rip + lp_drop], 0 ; call .Lunmap        /* was not sounding */
 3:  cmp DWORD PTR [rip + loop_layers], 0 ; jne .Lone ; mov DWORD PTR [rip + loop_state], 0 ; call .Lloose ; jmp .Lone
+
+/* loop_mute(esi = layer from 0) -> eax = 1 */
+.globl loop_mute
+loop_mute: cmp esi, [rip + loop_layers] ; jae 1f ; btc DWORD PTR [rip + loop_muted], esi
+1:  mov eax, 1 ; ret
 
 /* .Lname(edi = layer from 1, rcx = 48 bytes) -> rdi = file name */
 .Lname:
@@ -248,11 +260,16 @@ loop_mix:
 1:  mov [rip + loop_at], r12d
 5:  xor r13d, r13d
 2:  cmp r13d, [rip + loop_layers] ; jae .Lmx_dr
-    lea rsi, [rip + lp_ptr] ; mov rsi, [rsi + r13*8] ; lea rsi, [rsi + r12*4] ; inc r13d ; inc r15d
+    lea rsi, [rip + lp_ptr] ; mov rsi, [rsi + r13*8] ; lea rsi, [rsi + r12*4] ; mov eax, r13d ; inc r13d
+    bt DWORD PTR [rip + loop_muted], eax ; jnc 6f ; bt DWORD PTR [rip + lp_muted], eax ; jc 2b                /* silent */
+    inc r15d ; movss xmm0, [rip + .Lk_one] ; movss xmm1, [rip + .Lk_down] ; jmp 4f                            /* fades out */
+6:  inc r15d ; bt DWORD PTR [rip + lp_muted], eax ; jnc 7f ; xorps xmm0, xmm0 ; movss xmm1, [rip + .Lk_up] ; jmp 4f
+7:
     movss xmm0, [rip + .Lk_one] ; xorps xmm1, xmm1 ; cmp r14d, 1 ; jb 4f ; jne 3f ; xorps xmm0, xmm0 ; movss xmm1, [rip + .Lk_up] ; jmp 4f
 3:  movss xmm1, [rip + .Lk_down]
 4:  lea rdi, [rip + lp_acc] ; call .Lacc ; jmp 2b
 .Lmx_dr:
+    mov eax, [rip + loop_muted] ; mov [rip + lp_muted], eax
     mov r13, [rip + lp_drop] ; test r13, r13 ; jz .Lmx_w ; mov QWORD PTR [rip + lp_drop], 0
     inc r15d
     lea rsi, [r13 + r12*4] ; movss xmm0, [rip + .Lk_one] ; movss xmm1, [rip + .Lk_down] ; lea rdi, [rip + lp_acc] ; call .Lacc

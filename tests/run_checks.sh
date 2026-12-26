@@ -303,7 +303,7 @@ if gcc -O2 -nostdlib -static -ffreestanding -fno-stack-protector -Wl,-e,playing_
         -o "$OUT/playing_test" tests/playing_test.c build/[!c]*.o \
         >"$OUT/playing.log" 2>&1; then
     "$OUT/playing_test"; rc=$?
-    if [ "$rc" -eq 0 ]; then pass "live playing: repeats ring on, vary in touch and start, never stack a key; tremolo, tremulant, legato without jumps in level, quick brass/choir starts, slow filling of soft string and trumpet notes, moving low strings, small brass vibrato, touch range, note endings, piano and plucked-string ringing, slides into pitch, swells and live drums in the cue's room work"; else fail "live playing check $rc (see tests/playing_test.c)"; fi
+    if [ "$rc" -eq 0 ]; then pass "live playing: repeats ring on, vary in touch and start, never stack a key; tremolo, tremulant, legato without jumps in level, quick brass/choir starts, slow filling of soft string and trumpet notes, moving low strings, small brass vibrato, touch range, note endings, trumpet release, piano and plucked-string ringing, slides into pitch, swells and live drums in the cue's room work"; else fail "live playing check $rc (see tests/playing_test.c)"; fi
 else
     fail "live playing test did not build"; sed -n '1,6p' "$OUT/playing.log" | sed 's/^/      /'
 fi
