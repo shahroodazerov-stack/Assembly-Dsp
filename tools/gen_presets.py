@@ -1805,11 +1805,12 @@ CUE_VOICES = {
     (7, 8): dict(noise=(150, 180), reso=(90, 120), sub=(0, 0)),  # thin
     (3, 8): dict(cutoff=(146, 160)),  # airy, caring
     (13, 8): dict(reso=(80, 110)), (15, 8): dict(reso=(90, 120)), (6, 8): dict(reso=(90, 120)),  # perky, soaring, bold
-    # Organ (mix = upperwork, sub = 16' stop, lfo_shape 3 = tremulant): only large organs draw the 16'
+    # Organ (mix = upperwork, sub = 16' stop, lfo_shape 3 = tremulant): only large organs draw the 16'.
+    # Small pipes speak at once (attack 12-18 = 20-42 ms); the organ that drifts (12) and those that bloom keep their swell.
     **{(c, 9): dict(sub=(28, 60)) for c in (0, 1, 5, 6, 7, 9)},
-    (2, 9): dict(sub=(0, 0), mix=(40, 80), reverb=(80, 130)), (10, 9): dict(sub=(0, 0), mix=(40, 80), reverb=(80, 130)),
-    (3, 9): dict(sub=(0, 0), mix=(30, 70), reverb=(40, 90), lfo_shape=(3, 3), lfo_rate=(196, 204), lfo_depth=(50, 70)),
-    (4, 9): dict(sub=(0, 0), mix=(60, 100), reverb=(70, 120)), (8, 9): dict(sub=(0, 0), mix=(60, 100)),
+    (2, 9): dict(attack=(12, 18), sub=(0, 0), mix=(40, 80), reverb=(80, 130)), (10, 9): dict(attack=(12, 18), sub=(0, 0), mix=(40, 80), reverb=(80, 130)),
+    (3, 9): dict(attack=(12, 18), sub=(0, 0), mix=(30, 70), reverb=(40, 90), lfo_shape=(3, 3), lfo_rate=(196, 204), lfo_depth=(50, 70)),
+    (4, 9): dict(attack=(12, 18), sub=(0, 0), mix=(60, 100), reverb=(70, 120)), (8, 9): dict(attack=(12, 18), sub=(0, 0), mix=(60, 100)),
     (12, 9): dict(sub=(0, 0), mix=(50, 90)),
     (11, 9): dict(sub=(28, 60), wave1=(3, 3), mix=(220, 235)),  # every stop out
     (13, 9): dict(sub=(0, 0), reverb=(30, 80), lfo_shape=(3, 3), lfo_rate=(200, 208), lfo_depth=(105, 130)),  # calliope
