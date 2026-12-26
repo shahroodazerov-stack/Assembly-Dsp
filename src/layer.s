@@ -100,7 +100,12 @@ lay_audition_off: mov edi, LAY_AUDITION
 lay_release:
     cmp QWORD PTR [rip + lay_d], 0 ; je .Llp_0 ; push rdi ; LCALL perf_release ; pop rdi ; ret
 lay_pedal:
-    cmp QWORD PTR [rip + lay_d], 0 ; je .Llp_0 ; push rdi ; push rsi ; LCALL perf_pedal_set ; pop rsi ; pop rdi ; ret
+    cmp QWORD PTR [rip + lay_d], 0 ; je .Llp_0 ; push rdi ; push rsi ; call .Lay_sync ; LCALL perf_pedal_set ; pop rsi ; pop rdi ; ret
+
+/* .Lay_sync: the copy's expression and half pedal follow this image's. Before its pedal moves, so what it lets go knows. */
+.Lay_sync:
+    push rdi ; mov rcx, [rip + lay_d] ; lea rax, [rip + dsp_expr_tgt] ; mov edx, [rax] ; mov [rax + rcx], edx
+    mov edi, [rip + dsp_half_on] ; LCALL dsp_set_half ; pop rdi ; ret
 
 /* lay_quiet: silence. The next key starts the copy's engine afresh. */
 .globl lay_quiet
@@ -122,7 +127,7 @@ lay_live:
 .Lal_m:
     call .Lay_act ; test eax, eax ; jz .Lal_r
     mov rax, [r12 + UI_MACROS] ; cmp rax, [rip + lay_mac] ; je 1f ; mov [rip + lay_mac], rax ; lea rdi, [rip + lay_mac] ; LCALL dsp_set_macros
-1:  mov r13, [rip + lay_d]
+1:  call .Lay_sync ; mov r13, [rip + lay_d]
     lea rcx, [rip + dsp_bend_tgt] ; mov eax, [rcx] ; mov [rcx + r13], eax ; lea rcx, [rip + dsp_swell_tgt] ; mov eax, [rcx] ; mov [rcx + r13], eax
     lea rdi, [rip + lay_buf] ; mov esi, ebp ; LCALL dsp_render_block
     lea rcx, [rip + lay_ui] ; mov eax, [rcx + r13 + UI_CUR_PRESET] ; and eax, 15 ; lea rcx, [rip + .Llay_g] ; movzx eax, WORD PTR [rcx + rax*2]

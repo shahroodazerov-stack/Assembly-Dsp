@@ -207,7 +207,7 @@ try:
     # Second sound, set up by the slots: felt piano (cue 0) with the strings of the same scene.
     slot = lambda second, split, level: struct.pack("<I4B8b", 1, 0, second, split, level, *[0] * 8)
     with open(os.path.join(tmp, ".celluloid86"), "wb") as f:
-        f.write(slot(2, 60, 100) + slot(2, 0, 100) + slot(2, 0, 0) + slot(0, 0, 0) + bytes(64))
+        f.write(slot(2, 60, 100) + slot(2, 0, 100) + slot(2, 0, 0) + slot(0, 0, 0) + struct.pack("<I4B8b", 1, 0, 1, 60, 100, *[0] * 8) + bytes(48))
     app = launch()
     fd = os.open(midi, os.O_WRONLY)
     rms = lambda x: math.sqrt(sum(v * v for v in x) / len(x))
@@ -229,6 +229,15 @@ try:
     send(0xE0, 0, 64, 0x80, 50, 0); time.sleep(3)
     xdo("key", "F3"); xdo("key", "space"); time.sleep(3); a = rms(tail(0.3)); xdo("key", "space"); time.sleep(3.2); b = rms(tail(0.2))
     check("Play plays both and stops both", a > 2 * single[1] and b < a / 4, f"{a:.0f} {b:.0f}")
+    xdo("key", "F3"); time.sleep(0.3); send(0xB0, 11, 0, 0x90, 50, 100); time.sleep(1); a = rms(tail(0.3))
+    send(0x80, 50, 0); time.sleep(1); send(0xB0, 11, 127); time.sleep(2)
+    check("expression turns the second sound down too", a < single[0] / 20, f"{a:.0f} {single[0]:.0f}")
+    def let_go(pedal):
+        """Level of a second-sound piano note (split, so it sounds alone) a while after the key is up."""
+        xdo("key", "F6"); time.sleep(0.3); send(0xB0, 64, pedal, 0x90, 50, 100); time.sleep(0.8)
+        send(0x80, 50, 0); time.sleep(1); v = rms(tail(0.3)); send(0xB0, 64, 0); time.sleep(2.5); return v, rms(tail(0.2))
+    off, half = let_go(0), let_go(64)
+    check("half pedal reaches the second sound", half[0] > 3 * off[0] and half[1] < half[0] / 3, f"{off} {half}")
     # Nothing was recording: the last phrase is still there, second sound, kit, pedal and bend included.
     time.sleep(11); xdo("key", "F2"); time.sleep(0.3); size = os.path.getsize(pcm)
     send(0xB0, 64, 127, 0x90, 50, 100, 72, 90); time.sleep(0.5); send(0x99, 38, 100, 0xE0, 0, 96); time.sleep(0.5)
@@ -249,8 +258,8 @@ try:
     r = subprocess.run([BIN, "--render", p, "--midi", os.path.join(tmp, "celluloid86-idea-001.mid"), "--preset", "0", "--parts", "auto"], capture_output=True, text=True)
     check("and plays back with the same sounds", r.returncode == 0 and "Channel 1: 0000" in r.stdout and "Channel 2: 0001" in r.stdout and "drum" in r.stdout, r.stdout)
     xdo("key", "F3"); time.sleep(0.2)
-    # Export with the pedal down: exactly the two cues, the strings at their trimmed level (peaks above 27,000 are bent).
-    send(0xB0, 64, 127); xdo("key", "p"); out = os.path.join(tmp, "celluloid86-0000.wav")
+    # Export with the pedal down and expression off (neither belongs in the file): exactly the two cues, the strings at their trimmed level (peaks above 27,000 are bent).
+    send(0xB0, 64, 127, 0xB0, 11, 0); xdo("key", "p"); out = os.path.join(tmp, "celluloid86-0000.wav")
     pcm16 = lambda p: array.array("h", open(p, "rb").read()[44:])
     for _ in range(80):
         if os.path.exists(out) and os.path.getsize(out) == 1152044:
@@ -261,7 +270,7 @@ try:
         p = os.path.join(tmp, f"part{cue}.wav")
         subprocess.run([BIN, "--render", p, "--preset", str(cue), "--note", str(title()[2]), "--velocity", "108", "--gate-ms", "4200", "--duration", "6"], check=True, stdout=subprocess.DEVNULL)
         parts.append(pcm16(p))
-    got = pcm16(out); send(0xB0, 64, 0)
+    got = pcm16(out); send(0xB0, 64, 0, 0xB0, 11, 127)
     worst = max((abs(g - x - y * 23100 / 32768) for g, x, y in zip(got, *parts) if abs(g) < 26900), default=99) if len(got) == len(parts[0]) else -1
     check("export holds both sounds", 0 <= worst < 3, f"off by {worst:.1f} of 32768")
     xdo("key", "shift+F9"); time.sleep(0.3)
