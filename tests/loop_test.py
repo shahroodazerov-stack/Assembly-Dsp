@@ -49,7 +49,8 @@ try:
     ref = whole[at - n:at]; rest = whole[at:at + 3 * n] - np.resize(ref, 3 * n)
     on = [int(np.argmax(np.abs(rest[a:a + n]) > 300)) + a for a in (0, n - 6000)]
     check("a layer repeats in time with what was heard", abs(on[1] - on[0] - (n - 3072)) < 100, f"{on} {n}")
-    play_for(1); two = heard(5); check("both layers repeat", period(two)[1] <= 8 and period(two)[0] == n, period(two))
+    # The limiter releases over 0.4 s, so it needs a round or two after the layer ends before rounds match.
+    play_for(n / 48000 * 2 + 1); two = heard(5); check("both layers repeat", period(two)[1] <= 8 and period(two)[0] == n, period(two))
 
     xdo("key", "slash"); xdo("key", "a"); xdo("key", "BackSpace"); xdo("key", "Escape"); time.sleep(0.3)
     whole = heard(1.2 * n / 48000 + 0.1)[-n:]
