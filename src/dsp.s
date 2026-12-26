@@ -1563,6 +1563,7 @@ dsp_e4x:        .zero 16 * V_SIZE    /* piano/harp partials 9..56: 6 banks of (p
 .balign 32
 p_ss_ratios:    .zero 32
 .balign 32
+    .globl p_base
 p_base:         .zero 256
 .balign 32
 p_prev:

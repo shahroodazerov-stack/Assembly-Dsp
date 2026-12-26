@@ -120,6 +120,28 @@ def stereo(data, *opts):
 duo = lambda pan=0, vol=100: smf(track(prog(0, 0), (0, on(60)), (1920, off(60))),
                                  track(prog(48, 1), cc(10, pan, 1), cc(7, vol, 1), (0, on(67, 100, 1)), (1920, off(67, 1))),
                                  track((0, on(38, 120, 9)), (9, off(38, 9))))
+
+
+def heard(x):  # seconds until a third of the loudest 5 ms (-10 dB)
+    e = [math.sqrt(sum(v * v for v in x[i:i + 240]) / 240) for i in range(0, min(len(x), 96000), 240)]
+    return next(i for i, v in enumerate(e) if v >= max(e) * .316) / 200
+
+
+def band(piano, strings):
+    return stereo(smf(track(prog(0, 0), cc(7, piano, 0), (960, on(72)), (960, off(72))),
+                      track(prog(48, 1), cc(7, strings, 1), (960, on(60, 100, 1)), (960, off(60, 1)))),
+                  "--parts", "auto")[1]
+
+
+p, q = band(100, 0), band(0, 100)
+check("slow strings are heard with the piano", abs(heard(p) - heard(q)) < .06 and heard(p) > 1.2, (heard(p), heard(q)))
+check("the first note keeps its start", onset(q) > .99, onset(q))
+blip = smf(track(prog(48, 0), (0, on(60)), (5, off(60)), (2, on(64)), (480, off(64))), track((960, on(36, 1, 9))))
+_, x = render(blip, "--parts", "auto")
+check("a very short note does not stick", max(map(abs, x[-4800:])) < 100, max(map(abs, x[-4800:])))
+_, again = render(blip, "--parts", "auto")
+check("song timing repeats exactly", x == again)
+
 r, l, rt = stereo(duo(), "--parts", "auto", "--preset", "741")
 check("instruments pick the sounds", [v.split()[1:3] for v in r.stdout.splitlines()[:2]] == [["1:", "0736"], ["2:", "0737"]], r.stdout.split("\n")[:2])
 check("hard left pan", level(l, 67, 0.3, 0.2) > 10 * level(rt, 67, 0.3, 0.2) and level(rt, 60, 0.2) > 100)
