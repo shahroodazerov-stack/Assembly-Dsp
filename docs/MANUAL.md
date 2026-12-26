@@ -96,6 +96,7 @@ scales up to 2560×1600.
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
 | <kbd>P</kbd> | Export the active cue to `./celluloid86-XXXX.wav` (6 s, 48 kHz stereo) |
 | <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> | Notes C, C♯, D, D♯, E, F, F♯, G, G♯, A, A♯, B, C relative to the current octave. Hold several for chords; notes stop on release |
+| Click or slide on the piano | Play that key; sliding plays each key on the way. The lower on a key you click, the louder |
 | Drag / wheel / double-click a slider | Adjust its live offset (−100..+100) / step it by 5 / reset it. The small tick marks the preset's own value |
 | Wheel or scrollbar on the cue list | Scroll without changing the selected cue |
 | <kbd>Esc</kbd> / <kbd>Q</kbd> | Close the sheet, search or list first, then quit; stops audio and closes the display |

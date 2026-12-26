@@ -55,9 +55,11 @@
 .ifdef PLUG                            /* clap_ui.s: the host has its own recorder, export and shortcuts */
 .equ HINT_R,        STAT_X-14
 .set MOUSE_DOWN,    plug_press
+.set MOUSE_UP,      plug_release
 .else
 .equ HINT_R,        SONG_X-8
 .set MOUSE_DOWN,    perf_press
+.set MOUSE_UP,      perf_release
 .endif
 .equ STAT_Y,        10
 .equ STAT_W,        284
@@ -150,6 +152,7 @@
 .equ SEC_H,         26
 .equ LEV_X,         750               /* its level */
 .equ LEV_W,         54
+.equ KEY_DRAG,      12                /* a piano key is held by the mouse: sliding plays the next */
 .equ LEV_DRAG,      11                /* UI_DRAG_KNOB while held: plugin parameter - 4, like the faders */
 .equ KNOB_X0,       301
 .equ KNOB_DX,       82
@@ -1599,14 +1602,17 @@ ui_render_band:
     mov BYTE PTR [r12 + UI_MACROS + r9], 0 ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 1
 .La9_g: movsx ecx, BYTE PTR [r12 + UI_MACROS + r9] ; mov [r12 + UI_DRAG_START_VAL], ecx ; jmp .La_y
 .La10: mov [r12 + UI_VOICING], r9d ; jmp .La_y
-.La11:
-    lea r9d, [r13 - KEY_X0] ; cmp r14d, KEY_Y0+BLACK_H ; jge .Lkw ; push rbx ; push r15 ; xor ebx, ebx
+.La11: call .Lpiano ; mov DWORD PTR [r12 + UI_DRAG_KNOB], KEY_DRAG ; mov [r12 + UI_DRAG_START_VAL], eax
+    xor edi, edi ; jmp .Lkn_v                               /* mouse = key id 0 */
+.Lkn_go: mov edx, 108
+.Lkn_v: mov esi, eax ; call MOUSE_DOWN ; jmp .La_y
+.Lpiano: /* piano key under (r13d, r14d) -> eax = note, edx = velocity: the lower on the key, the louder */
+    mov ecx, KEY_H ; lea r9d, [r13 - KEY_X0] ; cmp r14d, KEY_Y0+BLACK_H ; jge .Lkw ; push rbx ; push r15 ; xor ebx, ebx
 .Lkb_l: call .Lbk_geom ; mov r8d, r13d ; sub r8d, r15d ; cmp r8d, BLACK_W ; jb .Lkb_h ; inc ebx ; cmp ebx, 10 ; jb .Lkb_l
-.Lkb_h: cmp ebx, 10 ; pop r15 ; pop rbx ; jb .Lkn_set
-.Lkw: mov eax, r9d ; mov ecx, KEY_W ; call .Ldiv_u ; mov ecx, 7 ; call .Ldiv_u
-    lea r8, [rip + .Ls_white_semi] ; movzx esi, BYTE PTR [r8 + rdx] ; call .Lkey_midi
-.Lkn_set: xor edi, edi                                  /* mouse = key id 0 */
-.Lkn_go: mov esi, eax ; mov edx, 108 ; call MOUSE_DOWN ; jmp .La_y
+.Lkb_h: cmp ebx, 10 ; pop r15 ; pop rbx ; mov ecx, KEY_H ; jae .Lkw ; mov ecx, BLACK_H ; jmp .Lkv
+.Lkw: push rcx ; mov eax, r9d ; mov ecx, KEY_W ; call .Ldiv_u ; mov ecx, 7 ; call .Ldiv_u
+    lea r8, [rip + .Ls_white_semi] ; movzx esi, BYTE PTR [r8 + rdx] ; call .Lkey_midi ; pop rcx
+.Lkv: push rax ; mov eax, r14d ; sub eax, KEY_Y0 ; imul eax, eax, 87 ; cdq ; idiv ecx ; lea edx, [rax + 40] ; pop rax ; ret
 .La12: call .Lpos ; lea eax, [rax + rsi*8] ; jmp .Lgo
 .La13: mov eax, esi ; shl eax, 12 ; jmp .Lgo
 .La14: call io_clock_us ; mov ecx, [rip + ui_count] ; test ecx, ecx ; jz .La_n ; xor edx, edx ; div rcx ; mov eax, edx ; jmp .Lgo
@@ -1788,12 +1794,18 @@ ui_hover:
 
 .globl ui_drag
 ui_drag:
-    push r12 ; mov r12, rdi ; mov r8d, [r12 + UI_DRAG_KNOB] ; cmp r8d, LEV_DRAG ; je .Ldg_l ; cmp r8d, 8 ; ja .Ldn ; je .Ldg_b
+    push r12 ; mov r12, rdi ; mov r8d, [r12 + UI_DRAG_KNOB] ; cmp r8d, LEV_DRAG ; je .Ldg_l ; cmp r8d, KEY_DRAG ; je .Ldg_k ; cmp r8d, 8 ; ja .Ldn ; je .Ldg_b
     mov eax, [r12 + UI_DRAG_START_Y] ; sub eax, edx ; imul eax, eax, 10 ; cdq ; mov ecx, 9 ; idiv ecx ; add eax, [r12 + UI_DRAG_START_VAL]
     mov ecx, -100 ; mov edx, 100 ; call io_clamp
     cmp [r12 + UI_MACROS + r8], al ; je .Ldn
     mov [r12 + UI_MACROS + r8], al ; call .La_m ; pop r12 ; ret
 .Ldg_l: call .Llev ; pop r12 ; ret
+.Ldg_k: push r13 ; push r14 ; mov r13d, esi ; mov r14d, edx
+    lea eax, [r13 - KEY_X0] ; cmp eax, 14*KEY_W ; jae 1f ; lea eax, [r14 - KEY_Y0] ; cmp eax, KEY_H ; jae 1f
+    call .Lpiano ; cmp eax, [r12 + UI_DRAG_START_VAL] ; je 1f ; mov [r12 + UI_DRAG_START_VAL], eax
+    push rax ; push rdx ; xor edi, edi ; call MOUSE_UP ; pop rdx ; pop rsi ; xor edi, edi ; call MOUSE_DOWN ; mov eax, 1 ; jmp 2f
+1:  xor eax, eax
+2:  pop r14 ; pop r13 ; pop r12 ; ret
 .Ldg_b: call .Lbar ; pop r12 ; ret
 .Ldn: xor eax, eax ; pop r12 ; ret
 
