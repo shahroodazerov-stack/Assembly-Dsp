@@ -746,6 +746,7 @@ p1_pz_lp:     .float 6.91152         /* fingertip corner over the note's frequen
 p1_pz_lpm:    .float .042           /* and its lowest corner: between a cello and a viola on the C below middle C */
 p1_hp_loss:   .float 91.7       /* harp: below C5 the string loss eases with pitch (1 / C5 in phase steps) */
 p1_hp_dec:    .float 2.0, 0.02, -.4
+p1_br_tbn:    .float 1.3, 0.15       /* a song's trombone: brassier when blown hard, and brighter all round */
 p1_br_dyn1:   .float 1.9         /* brightness against loudness: x (1.9 - 0.9 x) */
 p1_br_dyn2:   .float 0.9
 p1_br_tb_n0:  .float 57.0
@@ -1606,7 +1607,7 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
     .globl dsp_swell_tgt
 .globl dsp_reed
-dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture), 11 synth lead */
+dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture), 11 synth lead, 12 muted trumpet, 13 trombone */
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
@@ -5401,6 +5402,8 @@ dsp_phys1_osc_subblock:
 .Lbr_lk:
     vmovss  xmm0, [r15 + V_VEL]
     vmovss  xmm1, [rip + dsp_swell_cur] ; vfmadd231ss xmm0, xmm1, [rbp - 108]    /* swell: up to +0.35 velocity of brassiness */
+    cmp DWORD PTR [rip + dsp_reed], 13 ; jne .Lbr_ntb ; vmulss xmm0, xmm0, [rip + p1_br_tbn] ; vaddss xmm0, xmm0, [rip + p1_br_tbn + 4]
+.Lbr_ntb:
     vmovss  xmm1, [rbp - 36] ; vsubss xmm1, xmm1, xmm0 ; vmaxss xmm1, xmm1, [rbp - 124]
     vmovaps xmm3, xmm0 ; vfmadd231ss xmm0, xmm1, xmm2     /* a long low horn is bright even when blown softly */
     vmovss  xmm1, [r8 + BRI_VK] ; vfmadd213ss xmm3, xmm1, [r8 + BRI_VC]                 /* the brassy edge needs force, less so on a long tube */
