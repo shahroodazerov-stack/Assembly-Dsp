@@ -93,7 +93,8 @@ scales up to 2560×1600.
 | <kbd>'</kbd> or `Metronome` | Metronome on / off. You hear it, but takes and loops do not hold it |
 | <kbd>\</kbd> | Tap the tempo: press in time, twice or more |
 | <kbd>`</kbd> or `Arp off` | Arpeggiator: off, up, down, up and down |
-| <kbd>Shift</kbd>+<kbd>`</kbd> or `2 per beat` | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
+| <kbd>Ctrl</kbd>+<kbd>`</kbd> or `1 oct` | Arpeggiator range: 1, 2 or 3 octaves |
+| <kbd>Shift</kbd>+<kbd>`</kbd> or `2/beat` | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
 | <kbd>Shift</kbd>+<kbd>1</kbd>..<kbd>8</kbd> | Mute / unmute that loop layer; the numbered buttons on the scope do the same |
 | <kbd>Shift</kbd>+<kbd>Backspace</kbd> | Bring back the layer you removed last |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
@@ -213,7 +214,7 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   still counts, but the first repeat then starts a moment late. The loop keeps its tempo until you empty it.
   If you switch the metronome on over a loop played without it, it takes the tempo that fits that loop.
 - **Arpeggiator:** press <kbd>`</kbd> and hold some keys: their notes play one after another. It
-  starts at two notes per beat; <kbd>Shift</kbd>+<kbd>`</kbd> changes that. With the metronome on, the notes sit
+  starts at two notes per beat; <kbd>Shift</kbd>+<kbd>`</kbd> changes that, and <kbd>Ctrl</kbd>+<kbd>`</kbd> lets the pattern climb over 1, 2 or 3 octaves. With the metronome on, the notes sit
   on its beat, so loops stay in time; use it whenever you loop an arpeggio. The sustain pedal holds
   notes in the pattern. Drums and the second sound are not arpeggiated, so a split gives you a bass under it.
   Keys already held when you switch it on must be pressed again. Saved MIDI files hold the notes as played out.

@@ -17,6 +17,13 @@ def heard(sec):
         f.seek(size - n); return np.frombuffer(f.read(n), "<i2").astype(int)[::2]
 
 
+def play_for(sec):
+    """Wait until `sec` more seconds of sound have been played. A busy machine plays late, so the clock cannot tell."""
+    goal = os.path.getsize(pcm) + int(sec * 192000); end = time.time() + 3 * sec + 5
+    while os.path.getsize(pcm) < goal and time.time() < end:
+        time.sleep(0.05)
+
+
 def period(x):
     """Length after which the sound repeats, in frames, and the largest difference."""
     return min((int(np.abs(x[n:] - x[:-n]).max()), n) for n in range(384 * 60, len(x) - 24000, 384))[::-1]
@@ -36,49 +43,49 @@ try:
 
     # Another cue on top: only the new layer may differ.
     xdo("key", "Right"); xdo("key", "comma"); time.sleep(0.3); check("changing the cue leaves the loop alone", period(heard(5))[1] <= 2)
-    before = os.path.getsize(pcm); send(0x99, 38, 110); time.sleep(0.3); xdo("key", "comma"); time.sleep(n / 48000 * 3 + 1)
+    before = os.path.getsize(pcm); send(0x99, 38, 110); time.sleep(0.3); xdo("key", "comma"); play_for(n / 48000 * 3 + 1)
 
     whole = np.fromfile(pcm, "<i2").astype(int)[::2]; at = before // 4
     ref = whole[at - n:at]; rest = whole[at:at + 3 * n] - np.resize(ref, 3 * n)
     on = [int(np.argmax(np.abs(rest[a:a + n]) > 300)) + a for a in (0, n - 6000)]
     check("a layer repeats in time with what was heard", abs(on[1] - on[0] - (n - 3072)) < 100, f"{on} {n}")
-    time.sleep(1); two = heard(5); check("both layers repeat", period(two)[1] <= 8 and period(two)[0] == n, period(two))
+    play_for(1); two = heard(5); check("both layers repeat", period(two)[1] <= 8 and period(two)[0] == n, period(two))
 
     xdo("key", "slash"); xdo("key", "a"); xdo("key", "BackSpace"); xdo("key", "Escape"); time.sleep(0.3)
     whole = heard(1.2 * n / 48000 + 0.1)[-n:]
     same = lambda a, b: min(np.abs(np.roll(a, k) - b).max() for k in range(0, n, 384))
     check("Backspace in the search leaves the loop alone", same(whole, two[-n:]) <= 2)
-    xdo("key", "shift+2"); time.sleep(n / 48000 * 2 + 0.5)
+    xdo("key", "shift+2"); play_for(n / 48000 * 2 + 0.5)
     check("Shift+2 mutes the second layer", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
-    xdo("key", "shift+2"); time.sleep(n / 48000 * 2 + 0.5)
+    xdo("key", "shift+2"); play_for(n / 48000 * 2 + 0.5)
     check("and brings it back", same(heard(n / 48000)[-n:], two[-n:]) <= 8)
-    xdo("mousemove", "319", "253", "click", "1"); time.sleep(n / 48000 * 2 + 0.5)    # the "2" button on the scope
+    xdo("mousemove", "319", "253", "click", "1"); play_for(n / 48000 * 2 + 0.5)    # the "2" button on the scope
     check("the layer button mutes it too", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
-    xdo("mousemove", "319", "253", "click", "1"); time.sleep(n / 48000 * 2 + 0.5)
+    xdo("mousemove", "319", "253", "click", "1"); play_for(n / 48000 * 2 + 0.5)
     # The limiter of the two layers lets go over a few time constants: wait them out.
-    xdo("key", "BackSpace"); time.sleep(n / 48000 + 2.5)
+    xdo("key", "BackSpace"); play_for(n / 48000 + 2.5)
     check("undo brings the first phrase back", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
-    xdo("key", "shift+BackSpace"); time.sleep(n / 48000 * 2 + 0.5)
+    xdo("key", "shift+BackSpace"); play_for(n / 48000 * 2 + 0.5)
     check("Shift+Backspace brings the layer back", same(heard(n / 48000)[-n:], two[-n:]) <= 8)
-    xdo("key", "BackSpace"); time.sleep(n / 48000 + 2.5)
+    xdo("key", "BackSpace"); play_for(n / 48000 + 2.5)
     check("and it can be removed again", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
-    xdo("key", "BackSpace"); time.sleep(8); xdo("key", "shift+BackSpace"); time.sleep(n / 48000 * 2 + 0.5)
+    xdo("key", "BackSpace"); time.sleep(8); xdo("key", "shift+BackSpace"); play_for(n / 48000 * 2 + 0.5)
     check("even the only layer comes back", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
     xdo("key", "period"); time.sleep(1.5); size = os.path.getsize(pcm); time.sleep(0.5)
     check("stop is silent and frees the player", os.path.getsize(pcm) == size and abs(heard(0.01)[-1]) < 200, heard(0.01)[-1])
-    xdo("key", "period"); time.sleep(n / 48000 + 1); check("and starts again", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
+    xdo("key", "period"); play_for(n / 48000 + 1); check("and starts again", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
 
     # A take started while the loop plays holds the loop.
-    xdo("key", "c"); time.sleep(n / 48000 + 0.5); xdo("key", "c"); time.sleep(0.3)
+    xdo("key", "c"); play_for(n / 48000 + 0.5); xdo("key", "c"); time.sleep(0.3)
     w = np.fromfile(os.path.join(tmp, "celluloid86-take-001.wav"), "<i2")[22:].astype(int)[::2]
     check("a take includes the loop", same(w[:n], first[-n:]) <= 2)
     # The same with the mouse. In the stopped loop the Stop button is gone, and the first button plays.
     click = lambda x: (xdo("mousemove", "--window", wid, x, 221, "click", 1), time.sleep(0.2))
     grows = lambda: (time.sleep(1.5), os.path.getsize(pcm), time.sleep(0.5), os.path.getsize(pcm))[1::2]
-    click(687); a, b = grows(); click(687); c, d = grows(); click(594); time.sleep(n / 48000 + 1); again = same(heard(n / 48000)[-n:], first[-n:])
+    click(687); a, b = grows(); click(687); c, d = grows(); click(594); play_for(n / 48000 + 1); again = same(heard(n / 48000)[-n:], first[-n:])
     check("the window's buttons stop and start the loop", a == b == c == d and again <= 2, (a, b, c, d, again))
     # Saving writes one WAV per layer; after a restart an empty loop opens them again.
-    xdo("key", "comma"); time.sleep(0.1); send(0x99, 38, 110); time.sleep(0.3); xdo("key", "comma"); time.sleep(n / 48000 * 3 + 1); two = heard(n / 48000)[-n:]
+    xdo("key", "comma"); time.sleep(0.1); send(0x99, 38, 110); time.sleep(0.3); xdo("key", "comma"); play_for(n / 48000 * 3 + 1); two = heard(n / 48000)[-n:]
     click(823); time.sleep(0.5)
     names = [os.path.join(tmp, f"celluloid86-loop-001-{k}.wav") for k in (1, 2, 3)]
     stems = [np.fromfile(f, "<i2")[22:].astype(int)[::2] for f in names[:2]]
@@ -90,13 +97,13 @@ try:
     for b in (good[:-1536], good[:40] + b"\xff\xff\xff\xff" + good[44:], good[:22] + b"\1" + good[23:], good[:20]):
         open(bad, "wb").write(b); size = os.path.getsize(pcm); xdo("key", "period"); time.sleep(0.4)
         check("a damaged loop stays closed", os.path.getsize(pcm) == size and app.poll() is None)
-    os.remove(bad); click(687); time.sleep(n / 48000 * 3 + 0.5)
+    os.remove(bad); click(687); play_for(n / 48000 * 3 + 0.5)
     check("the last saved loop opens again", same(heard(n / 48000)[-n:], two) <= 8, same(heard(n / 48000)[-n:], two))
-    xdo("key", "BackSpace"); time.sleep(n / 48000 + 2); check("with its layers", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
+    xdo("key", "BackSpace"); play_for(n / 48000 + 2); check("with its layers", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
     # Nine loud layers stay below full scale.
     for k in range(9):
         xdo("key", "comma"); time.sleep(0.1); send(0x90, 40 + 5 * k, 127, 45 + 5 * k, 127); time.sleep(0.4); send(0x80, 40 + 5 * k, 0, 45 + 5 * k, 0); xdo("key", "comma"); time.sleep(0.1)
-    time.sleep(n / 24000); x = heard(4)
+    play_for(n / 24000); x = heard(4)
     check("nine layers on top stay clean of clipping", 15000 < np.abs(x).max() < 32000 and app.poll() is None, np.abs(x).max())
     for k in range(9):
         xdo("key", "BackSpace"); time.sleep(0.05)
