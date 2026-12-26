@@ -250,14 +250,15 @@ with tempfile.TemporaryDirectory() as d:
     good = air < -27
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  soft flute C6: breath hiss {air:.1f} dB")
-    # Air and bow noise, heard halfway between partials from 1 to 4 kHz, as in recorded trumpets, horns and bowed strings.
-    for name, preset, key, velocity, floor in (("trumpet G4", 7 * 256 + 5, 67, 120, -72), ("horn C4", 5, 60, 120, -72), ("soft strings C5", 257, 72, 30, -72)):
+    # Air and bow noise, heard halfway between partials, as in recorded trumpets, horns and bowed strings.
+    for name, preset, key, velocity, top, floor in (("trumpet G4", 7 * 256 + 5, 67, 120, 4000, -72), ("horn C5", 8 * 256 + 5, 72, 120, 2000, -87),
+                                                 ("soft strings C5", 257, 72, 30, 4000, -72)):
         pluck(preset, key, velocity)
         with wave.open(path) as w:
             pcm = array("h", w.readframes(w.getnframes()))[0::2][24000:48000]
         window = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / len(pcm))) for i, v in enumerate(pcm)]
         f0 = 440 * 2 ** ((key - 69) / 12)
-        gaps = [(k + 0.5) * f0 for k in range(1, 20) if 1000 < (k + 0.5) * f0 < 4000]
+        gaps = [(k + part) * f0 for k in range(1, 20) for part in (0.4, 0.45, 0.5, 0.55, 0.6) if 1000 < (k + 0.5) * f0 < top]
         power = sum(abs(sum(v * cmath.exp(-2j * math.pi * f / 48000 * i) for i, v in enumerate(window))) ** 2 for f in gaps) / len(gaps)
         noise = 10 * math.log10(power / sum(v * v for v in window) / len(window))
         good = noise > floor

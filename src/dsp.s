@@ -875,7 +875,7 @@ p1_br_side_hi: .long 0X3F051EB8
 p1_br_side_p2: .long 0X3F510069
 p1_br_sub_slp: .long 0X42C80000
 p1_br_tr_r8: .long 0X3F7F7FA0
-p1_br_air:  .float 0.18, 0.18, 0.07     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient */
+p1_br_air:  .float 0.3, 0.18, 0.07, 0.08, 0.012     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient; the horn's second low-pass, and its air when soft */
 p1_br_nz_hp: .long 0X3DCB9E5B
 p2_fc_950: .long 0X446D8000
 p2_fc_4800: .long 0X45960000
@@ -4519,6 +4519,7 @@ dsp_phys1_note_on:
     vxorps  ymm0, ymm0, ymm0
     vmovups [r12 + V384_EQ_ST], ymm0          /* B0/B1 SVF states = 0 */
     mov     QWORD PTR [r15 + V_BODY], 0       /* B2 LP state = 0 */
+    mov     DWORD PTR [r15 + V_BODY + 12], 0  /* air noise */
     mov     QWORD PTR [r15 + V_NZ_S], 0
     mov     eax, [rip + p1_br_tr_r8] ; mov [r12 + V384_TRANS_R8], eax
 
@@ -5465,7 +5466,9 @@ dsp_phys1_osc_subblock:
 .Lbr_nznf:
     vmovss  xmm1, [rbp - 128] ; vmovss xmm2, [r14 + BRS_ECUR] ; vfnmadd231ss xmm1, xmm2, [rbp - 100]
     vmulss  xmm0, xmm0, xmm1 ; vmulss xmm0, xmm0, [rip + p1_br_ign_nz]
+    vxorps  xmm1, xmm1, xmm1 ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lbr_hnz        /* a horn has only its darker air below */
     vmovss  xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rbp + 0]
+.Lbr_hnz:
     vmaxss  xmm2, xmm0, xmm1 ; vucomiss xmm2, [rbp - 104] ; jbe .Lbr_nx
     vmovss  xmm3, [rbp - 96] ; vmovss xmm5, [r15 + V_VEL] ; vfmadd231ss xmm3, xmm5, [rbp - 88]
     vfmadd213ss xmm0, xmm3, xmm1 ; vmovaps xmm11, xmm0
@@ -5476,18 +5479,19 @@ dsp_phys1_osc_subblock:
     vmovups ymm0, [r8 + r13*4] ; vfmadd231ps ymm0, ymm3, ymm4 ; vmovups [r8 + r13*4], ymm0
     vmovups ymm0, [r9 + r13*4] ; vfmadd231ps ymm0, ymm3, ymm4 ; vmovups [r9 + r13*4], ymm0
 .Lbr_nx:
-    /* The player's air: noise that follows the tone, strongest below 2 kHz. A horn has it only when blown hard */
-    vmovss  xmm11, [r15 + V_VEL] ; vmulss xmm1, xmm11, xmm11 ; vmulss xmm1, xmm1, [rip + p1_br_air]
+    /* The player's air: noise that follows the tone, strongest below 2 kHz. A horn's is darker, and faint until blown hard */
+    vmovss  xmm11, [r15 + V_VEL] ; vmulss xmm1, xmm11, xmm11 ; vmulss xmm1, xmm1, xmm11 ; vmovss xmm2, [rip + p1_br_air] ; vfmadd213ss xmm1, xmm2, [rip + p1_br_air + 16]
     vmulss  xmm11, xmm11, [rip + p1_br_air + 4] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_air ; vmovaps xmm11, xmm1
 .Lbr_air:
     vmulss  xmm11, xmm11, [rbx + PO_OSC1_G] ; call .Lwhite8 ; vmovaps [r14 + BRS_NZTMP], ymm0
     vmovss  xmm2, [r15 + V_NZ_S + 8] ; vmovss xmm4, [rip + p1_br_air + 8] ; lea eax, [r13 + 8] ; mov ecx, r13d
+    vmovss  xmm3, [r15 + V_BODY + 12] ; vmovss xmm5, [rbp - 128] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_airl ; vmovss xmm5, [rip + p1_br_air + 12]
 .Lbr_airl:
     mov     edi, ecx ; and edi, 7 ; vmovss xmm0, [r14 + rdi*4 + BRS_NZTMP] ; vsubss xmm0, xmm0, xmm2 ; vfmadd231ss xmm2, xmm0, xmm4
-    vmulss  xmm0, xmm2, xmm11
+    vsubss  xmm0, xmm2, xmm3 ; vfmadd231ss xmm3, xmm0, xmm5 ; vmulss xmm0, xmm3, xmm11
     vaddss  xmm1, xmm0, [r8 + rcx*4] ; vmovss [r8 + rcx*4], xmm1 ; vaddss xmm1, xmm0, [r9 + rcx*4] ; vmovss [r9 + rcx*4], xmm1
     inc     ecx ; cmp ecx, eax ; jb .Lbr_airl
-    vmovss  [r15 + V_NZ_S + 8], xmm2
+    vmovss  [r15 + V_NZ_S + 8], xmm2 ; vmovss [r15 + V_BODY + 12], xmm3
     /* Smooth 6 kHz tenv decay */
     vmovss  xmm0, [r14 + BRS_TENV] ; vmulss xmm0, xmm0, [r15 + 256 + V384_TRANS_R8] ; vmovss [r14 + BRS_TENV], xmm0
     add     r13d, 8 ; jmp .Lbr_sub
