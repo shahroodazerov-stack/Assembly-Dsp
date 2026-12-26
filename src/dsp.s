@@ -847,7 +847,7 @@ p1_str_bd_hi: .long 0X3E28F5C3
 p1_str_cb_tap: .long 0X41180000
 p1_str_ros_hpa: .float 0.03         /* bow noise starts near 230 Hz: below that the bodies do not carry it */
 .Lp1_i32: .float 0.03125
-p1_str_ros_nz: .float 0.8          /* bow noise about 45 dB below the tone in every 2/3 octave, as measured on recorded violins, violas and cellos */
+p1_str_ros_nz: .float 0.8, 5, 0.8 /* bow noise about 45 dB below the tone in every 2/3 octave, as measured on recorded violins, violas and cellos; [1] more of it for each step of velocity below [2] */
 p1_str_ros_lp0: .long 0X3E801D38
 p1_str_ros_lpsp: .long 0X3E6B98A3
 p1_str_ros_attk: .long 0X3D1BA5E3
@@ -876,6 +876,7 @@ p1_br_side_hi: .long 0X3F051EB8
 p1_br_side_p2: .long 0X3F510069
 p1_br_sub_slp: .long 0X42C80000
 p1_br_tr_r8: .long 0X3F7F7FA0
+p1_br_air:  .float 0.3, 0.155, 0.07, 0.08, 0.012     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient; the horn's second low-pass, and its air when soft */
 p1_br_nz_hp: .long 0X3DCB9E5B
 p2_fc_950: .long 0X446D8000
 p2_fc_4800: .long 0X45960000
@@ -988,7 +989,7 @@ p1_str_2pi:     .long 0x40C90FDB  /* 6.2831853 (2*pi for exact 1/n Helmholtz der
 p1_str_wmin:    .long 0x3CB43958  /* 0.022 (bass floor on 2*pi*dt -> warm contrabass C2) */
 p2_fl_ov_min:   .float 0.44
 p2_fl_v_ov_b2:  .long 0x4029999A  /* 2.65 (Flute vel>64 H2/H3 jet overblow bloom -> 380-480 Hz) */
-p2_fl_sft:      .float 0.9, 0.42, 0.0061, 208, 0.6, 2.4   /* soft flute: velocity where it starts, octave lost, then D4 in phase steps and slope to C5, partials 3 and 4 gained */
+p2_fl_sft:      .float 0.9, 0.7, 0.0061, 208, 0.6, 2.4   /* soft flute: velocity where it starts, octave lost, then D4 in phase steps and slope to C5, partials 3 and 4 gained */
 p2_fl_hi:       .float 1.2, 50, .9   /* flute partial n + 1 against n from 4 up: high on low notes, less with pitch (per phase step), at most */
 p2_fl_v_ov_b4:  .long 0x3F666666  /* 0.90 (Flute vel>64 H4 sparkle bloom) */
 p2_fl_v_ov_air: .long 0x3FE66666  /* 1.80 (Flute vel>64 embouchure air sheen) */
@@ -4517,10 +4518,12 @@ dsp_phys1_note_on:
     vaddss  xmm1, xmm0, [rip + p1_br_ph3] ; vroundss xmm2, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm2 ; vmovss [r15 + V_PH3], xmm1
     vmulss  xmm1, xmm0, [rbp - 120] ; vmovss [r15 + V_PH_SUB], xmm1
     mov     DWORD PTR [r15 + V_PH4], 0        /* V_BR_ENS = 0 */
+    mov     DWORD PTR [r15 + V_NZ_S + 8], 0   /* air noise */
     mov     eax, [rbp - 12] ; mov [r15 + V_STIFF_B], eax /* V_BR_APREV = 0.06 */
     vxorps  ymm0, ymm0, ymm0
     vmovups [r12 + V384_EQ_ST], ymm0          /* B0/B1 SVF states = 0 */
     mov     QWORD PTR [r15 + V_BODY], 0       /* B2 LP state = 0 */
+    mov     DWORD PTR [r15 + V_BODY + 12], 0  /* air noise */
     mov     QWORD PTR [r15 + V_NZ_S], 0
     mov     eax, [rip + p1_br_tr_r8] ; mov [r12 + V384_TRANS_R8], eax
 
@@ -5085,6 +5088,9 @@ dsp_phys1_osc_subblock:
     vmovss  xmm1, [rbp - 116] ; vfmadd231ss xmm1, xmm4, [rbp - 72]
     vmovss  xmm2, [rbp - 112] ; vmovss xmm3, [rdx + P1C_ENV1] ; vfmadd231ss xmm2, xmm3, [rbp - 100]
     vmulss  xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rip + p1_str_ros_nz]
+    vmovss  xmm2, [rip + p1_str_ros_nz + 8] ; vsubss xmm2, xmm2, xmm4 ; vxorps xmm3, xmm3, xmm3 ; vmaxss xmm2, xmm2, xmm3   /* a slow, light bow rustles more against its tone */
+    vmulss  xmm2, xmm2, [rip + p1_str_ros_nz + 4] ; vucomiss xmm3, [rbx + PO_SUSTAIN] ; jae .Lstr_nsn ; vfmadd231ss xmm1, xmm1, xmm2
+.Lstr_nsn:
     vaddss  xmm0, xmm0, xmm1 ; vmulss xmm0, xmm0, xmm13 ; vmovss [r14 + STS_ROS_G], xmm0
 
     vmovss  xmm1, [r15 + V_LFO_PH]
@@ -5458,17 +5464,32 @@ dsp_phys1_osc_subblock:
     vmovups ymm2, [r9 + r13*4] ; vfmadd231ps ymm2, ymm0, ymm1 ; vmovups [r9 + r13*4], ymm2
 .Lbr_nsb:
 
+    /* The player's air: noise that follows the tone, strongest below 2 kHz. A horn's is darker, and faint until blown hard */
+    vmovss  xmm11, [r15 + V_VEL] ; vmulss xmm1, xmm11, xmm11 ; vmulss xmm1, xmm1, xmm11 ; vmovss xmm2, [rip + p1_br_air] ; vfmadd213ss xmm1, xmm2, [rip + p1_br_air + 16]
+    vmulss  xmm11, xmm11, [rip + p1_br_air + 4] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_air ; vmovaps xmm11, xmm1
+.Lbr_air:
+    vmulss  xmm11, xmm11, [rbx + PO_OSC1_G] ; call .Lwhite8 ; vmovaps [r14 + BRS_NZTMP], ymm0
+    vmovss  xmm2, [r15 + V_NZ_S + 8] ; lea eax, [r13 + 8] ; mov ecx, r13d
+    vmovss  xmm3, [r15 + V_BODY + 12] ; vmovss xmm5, [rbp - 128] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_airl ; vmovss xmm5, [rip + p1_br_air + 12]
+.Lbr_airl:
+    mov     edi, ecx ; and edi, 7 ; vmovss xmm0, [r14 + rdi*4 + BRS_NZTMP] ; vsubss xmm0, xmm0, xmm2 ; vfmadd231ss xmm2, xmm0, [rip + p1_br_air + 8]
+    vsubss  xmm0, xmm2, xmm3 ; vfmadd231ss xmm3, xmm0, xmm5 ; vmulss xmm0, xmm3, xmm11
+    vaddss  xmm1, xmm0, [r8 + rcx*4] ; vmovss [r8 + rcx*4], xmm1 ; vaddss xmm1, xmm0, [r9 + rcx*4] ; vmovss [r9 + rcx*4], xmm1
+    inc     ecx ; cmp ecx, eax ; jb .Lbr_airl
+    vmovss  [r15 + V_NZ_S + 8], xmm2 ; vmovss [r15 + V_BODY + 12], xmm3
     /* Lip-Ignition Embouchure Air-Puff (800-3400 Hz BP) + Velvet Sustain Noise */
     vmovss  xmm0, [rbx + PO_TRANS_G] ; vmulss xmm0, xmm0, xmm4
     cmp     DWORD PTR [r14 + BRS_FIRST], 0 ; je .Lbr_nznf ; vmulss xmm0, xmm0, [rbp - 120]
 .Lbr_nznf:
     vmovss  xmm1, [rbp - 128] ; vmovss xmm2, [r14 + BRS_ECUR] ; vfnmadd231ss xmm1, xmm2, [rbp - 100]
     vmulss  xmm0, xmm0, xmm1 ; vmulss xmm0, xmm0, [rip + p1_br_ign_nz]
+    vxorps  xmm1, xmm1, xmm1 ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; jne .Lbr_hnz        /* a horn has only its darker air above */
     vmovss  xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rbp + 0]
+.Lbr_hnz:
     vmaxss  xmm2, xmm0, xmm1 ; vucomiss xmm2, [rbp - 104] ; jbe .Lbr_nx
     vmovss  xmm3, [rbp - 96] ; vmovss xmm5, [r15 + V_VEL] ; vfmadd231ss xmm3, xmm5, [rbp - 88]
     vfmadd213ss xmm0, xmm3, xmm1 ; vmovaps xmm11, xmm0
-    call    .Lwhite8 ; vmovaps [r14 + BRS_NZTMP], ymm0
+    /* same noise as the air: an extra draw would shift the pitch drift, which shares the generator */
     lea     rdi, [r14 + BRS_NZTMP] ; vmovss xmm1, [rip + p1_br_nz_hp] ; vmovss xmm2, [rip + p1_nz_3400]
     call    .Lp1_bp8
     vbroadcastss ymm4, xmm11 ; vmovaps ymm3, [r14 + BRS_NZTMP]
@@ -6990,13 +7011,16 @@ dsp_phys2_osc_subblock:
     vmaxss xmm4, xmm4, [rbp - 124] ; vminss xmm4, xmm4, [rbp - 128]
     vmulss xmm3, xmm3, xmm4 ; vmulss xmm3, xmm3, xmm13 ; vmovss [rsp + 168], xmm3 /* b4 */
 
-    /* Below loud, real players have less octave, and from C5 up more of partials 3 and 4 */
-    vmovss xmm0, [rip + p2_fl_sft] ; vsubss xmm0, xmm0, [r15 + V_VEL] ; vmulss xmm0, xmm0, [rip + fe_3] ; vmaxss xmm0, xmm0, [rbp - 124] ; vminss xmm0, xmm0, [rbp - 128]
-    vmulss xmm4, xmm1, [rip + p2_fl_sft + 4] ; vfnmadd231ss xmm1, xmm4, xmm0 ; vmovss [rsp + 160], xmm1
-    vsubss xmm4, xmm12, [rip + p2_fl_sft + 8] ; vmulss xmm4, xmm4, [rip + p2_fl_sft + 12] ; vmaxss xmm4, xmm4, [rbp - 124] ; vminss xmm4, xmm4, [rbp - 128]
-    vmulss xmm0, xmm0, xmm4
-    vmulss xmm4, xmm2, [rip + p2_fl_sft + 16] ; vfmadd231ss xmm2, xmm4, xmm0 ; vmovss [rsp + 164], xmm2
+    /* Below loud, real players have less octave up to C5, and more of partials 3 and 4 from C5 up */
+    vmovss xmm14, [rip + p2_fl_sft] ; vsubss xmm14, xmm14, [r15 + V_VEL] ; vmaxss xmm14, xmm14, [rbp - 124]
+    vmulss xmm0, xmm14, [rip + fe_3] ; vminss xmm0, xmm0, [rbp - 128]                   /* 1 for soft and medium */
+    vmulss xmm14, xmm14, [rip + fc_1_5]                                                    /* 1 for soft, 0.5 for medium */
+    vsubss xmm4, xmm12, [rip + p2_fl_sft + 8] ; vmulss xmm4, xmm4, [rip + p2_fl_sft + 12] ; vmaxss xmm4, xmm4, [rbp - 124]
+    vsubss xmm7, xmm4, [rbp - 128] ; vmulss xmm7, xmm7, [rbp - 112] ; vmaxss xmm7, xmm7, [rbp - 124] ; vminss xmm7, xmm7, [rbp - 128]     /* 0 at C5, 1 from B5 up */
+    vminss xmm4, xmm4, [rbp - 128] ; vmulss xmm0, xmm0, xmm4                              /* 0 at D4, 1 from C5 up */
+    vmulss xmm4, xmm2, [rip + p2_fl_sft + 16] ; vfmadd231ss xmm2, xmm4, xmm0 ; vmulss xmm4, xmm14, xmm7 ; vfmadd231ss xmm2, xmm2, xmm4 ; vmovss [rsp + 164], xmm2
     vmulss xmm4, xmm3, [rip + p2_fl_sft + 20] ; vfmadd231ss xmm3, xmm4, xmm0 ; vmovss [rsp + 168], xmm3
+    vfnmadd231ss xmm14, xmm14, xmm7 ; vmulss xmm14, xmm14, [rip + p2_fl_sft + 4] ; vfnmadd231ss xmm1, xmm1, xmm14 ; vmovss [rsp + 160], xmm1
 
     /* norm_jet = 1 / (1 + 0.38*b2 + 0.30*b3 + 0.20*b4) */
     vmovss xmm0, [rbp - 128]
