@@ -846,7 +846,7 @@ p1_str_bd_hi: .long 0X3E28F5C3
 p1_str_cb_tap: .long 0X41180000
 p1_str_ros_hpa: .float 0.03         /* bow noise starts near 230 Hz: below that the bodies do not carry it */
 .Lp1_i32: .float 0.03125
-p1_str_ros_nz: .float 0.8          /* bow noise about 45 dB below the tone in every 2/3 octave, as measured on recorded violins, violas and cellos */
+p1_str_ros_nz: .float 0.8, 5, 0.8 /* bow noise about 45 dB below the tone in every 2/3 octave, as measured on recorded violins, violas and cellos; [1] more of it for each step of velocity below [2] */
 p1_str_ros_lp0: .long 0X3E801D38
 p1_str_ros_lpsp: .long 0X3E6B98A3
 p1_str_ros_attk: .long 0X3D1BA5E3
@@ -875,6 +875,7 @@ p1_br_side_hi: .long 0X3F051EB8
 p1_br_side_p2: .long 0X3F510069
 p1_br_sub_slp: .long 0X42C80000
 p1_br_tr_r8: .long 0X3F7F7FA0
+p1_br_air:  .float 0.18, 0.18, 0.07     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient */
 p1_br_nz_hp: .long 0X3DCB9E5B
 p2_fc_950: .long 0X446D8000
 p2_fc_4800: .long 0X45960000
@@ -4513,6 +4514,7 @@ dsp_phys1_note_on:
     vaddss  xmm1, xmm0, [rip + p1_br_ph3] ; vroundss xmm2, xmm1, xmm1, 9 ; vsubss xmm1, xmm1, xmm2 ; vmovss [r15 + V_PH3], xmm1
     vmulss  xmm1, xmm0, [rbp - 120] ; vmovss [r15 + V_PH_SUB], xmm1
     mov     DWORD PTR [r15 + V_PH4], 0        /* V_BR_ENS = 0 */
+    mov     DWORD PTR [r15 + V_NZ_S + 8], 0   /* air noise */
     mov     eax, [rbp - 12] ; mov [r15 + V_STIFF_B], eax /* V_BR_APREV = 0.06 */
     vxorps  ymm0, ymm0, ymm0
     vmovups [r12 + V384_EQ_ST], ymm0          /* B0/B1 SVF states = 0 */
@@ -5081,6 +5083,9 @@ dsp_phys1_osc_subblock:
     vmovss  xmm1, [rbp - 116] ; vfmadd231ss xmm1, xmm4, [rbp - 72]
     vmovss  xmm2, [rbp - 112] ; vmovss xmm3, [rdx + P1C_ENV1] ; vfmadd231ss xmm2, xmm3, [rbp - 100]
     vmulss  xmm1, xmm1, xmm2 ; vmulss xmm1, xmm1, [rbx + PO_NOISE_G] ; vmulss xmm1, xmm1, [rip + p1_str_ros_nz]
+    vmovss  xmm2, [rip + p1_str_ros_nz + 8] ; vsubss xmm2, xmm2, xmm4 ; vxorps xmm3, xmm3, xmm3 ; vmaxss xmm2, xmm2, xmm3   /* a slow, light bow rustles more against its tone */
+    vmulss  xmm2, xmm2, [rip + p1_str_ros_nz + 4] ; vucomiss xmm3, [rbx + PO_SUSTAIN] ; jae .Lstr_nsn ; vfmadd231ss xmm1, xmm1, xmm2
+.Lstr_nsn:
     vaddss  xmm0, xmm0, xmm1 ; vmulss xmm0, xmm0, xmm13 ; vmovss [r14 + STS_ROS_G], xmm0
 
     vmovss  xmm1, [r15 + V_LFO_PH]
@@ -5471,6 +5476,18 @@ dsp_phys1_osc_subblock:
     vmovups ymm0, [r8 + r13*4] ; vfmadd231ps ymm0, ymm3, ymm4 ; vmovups [r8 + r13*4], ymm0
     vmovups ymm0, [r9 + r13*4] ; vfmadd231ps ymm0, ymm3, ymm4 ; vmovups [r9 + r13*4], ymm0
 .Lbr_nx:
+    /* The player's air: noise that follows the tone, strongest below 2 kHz. A horn has it only when blown hard */
+    vmovss  xmm11, [r15 + V_VEL] ; vmulss xmm1, xmm11, xmm11 ; vmulss xmm1, xmm1, [rip + p1_br_air]
+    vmulss  xmm11, xmm11, [rip + p1_br_air + 4] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_air ; vmovaps xmm11, xmm1
+.Lbr_air:
+    vmulss  xmm11, xmm11, [rbx + PO_OSC1_G] ; call .Lwhite8 ; vmovaps [r14 + BRS_NZTMP], ymm0
+    vmovss  xmm2, [r15 + V_NZ_S + 8] ; vmovss xmm4, [rip + p1_br_air + 8] ; lea eax, [r13 + 8] ; mov ecx, r13d
+.Lbr_airl:
+    mov     edi, ecx ; and edi, 7 ; vmovss xmm0, [r14 + rdi*4 + BRS_NZTMP] ; vsubss xmm0, xmm0, xmm2 ; vfmadd231ss xmm2, xmm0, xmm4
+    vmulss  xmm0, xmm2, xmm11
+    vaddss  xmm1, xmm0, [r8 + rcx*4] ; vmovss [r8 + rcx*4], xmm1 ; vaddss xmm1, xmm0, [r9 + rcx*4] ; vmovss [r9 + rcx*4], xmm1
+    inc     ecx ; cmp ecx, eax ; jb .Lbr_airl
+    vmovss  [r15 + V_NZ_S + 8], xmm2
     /* Smooth 6 kHz tenv decay */
     vmovss  xmm0, [r14 + BRS_TENV] ; vmulss xmm0, xmm0, [r15 + 256 + V384_TRANS_R8] ; vmovss [r14 + BRS_TENV], xmm0
     add     r13d, 8 ; jmp .Lbr_sub
