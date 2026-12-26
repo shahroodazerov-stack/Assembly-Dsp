@@ -82,6 +82,7 @@ scales up to 2560×1600.
 | <kbd>V</kbd> | Cycle chord voicing (`Note`, `5th`, `Triad`, `Open`) |
 | <kbd>1</kbd>..<kbd>8</kbd>, then <kbd>-</kbd> / <kbd>=</kbd> / <kbd>0</kbd> | Select a slider, then lower / raise / reset it |
 | <kbd>R</kbd> | Reset all live Timbre DNA macro tweaks to 0 |
+| <kbd>Left Ctrl</kbd> (hold) | Soft pedal: notes you play are softer. A MIDI soft pedal (CC67) does the same |
 | <kbd>Shift</kbd> (hold) | Sustain pedal: released notes keep ringing until you let go |
 | <kbd>C</kbd> or click `Rec` | Start / stop recording what you play to `./celluloid86-take-NNN.wav` (never overwrites a take), with the notes in a `.mid` file beside it |
 | <kbd>I</kbd> or `Save idea` | Save the last phrase you played as `./celluloid86-idea-NNN.mid`, even if you were not recording |
@@ -174,7 +175,7 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
 - **MIDI keyboard:** the first readable `/dev/snd/midiC*D*` port is used, on all
   channels, and is picked up within a few seconds when plugged in later. Set
   `CELLULOID_MIDI=/dev/snd/midiC2D0` to choose a port. Your user needs read access
-  to it (usually the `audio` group). Handled: note on/off with velocity, sustain
+  to it (usually the `audio` group). Handled: note on/off with velocity, soft pedal (CC67), sustain
   pedal (CC64), mod wheel (CC1, moves the Motion macro) and all notes off
   (CC120/123). On strings, brass, choir and flute, the mod wheel and key pressure
   (aftertouch) also swell held notes: up to about 5 dB louder (8 dB on brass) and brighter. Pitch bend moves
