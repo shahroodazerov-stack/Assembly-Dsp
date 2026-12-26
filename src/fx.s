@@ -354,6 +354,7 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
+ens_hall_side:   .float 1.45         /* late-tail side in a shared hall */
 dly_acoustic:    .float 0.4
 rev_late_back:   .float 0.35         /* the early echoes, which place the player, stay */
 rev_late_choir:  .float 0.55         /* choir: less far back, or an open vowel gains fundamental from the hall it loses */
@@ -3071,6 +3072,9 @@ fx_render_reverb_stage2:
     vmovss [rip + rev_mid_lp], xmm1
     vfmadd231ss xmm7, xmm3, [rip + v_rev_mcomp]                 /* mid_out */
 
+    cmp QWORD PTR [rip + fx_room_lock], 0 ; je .Lrev_seated     /* a shared hall spreads wider around an orchestra */
+    vmulss xmm0, xmm0, [rip + ens_hall_side]
+.Lrev_seated:
     vaddss xmm2, xmm7, xmm0             /* late_raw_L = mid_out + side_hp2 */
     vsubss xmm3, xmm7, xmm0             /* late_raw_R = mid_out - side_hp2 */
     vunpcklps xmm1, xmm2, xmm3          /* [late_raw_L, late_raw_R] */
