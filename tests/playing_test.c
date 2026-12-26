@@ -260,16 +260,16 @@ static long vibrato(int wheel) {
     dsp_note_off(69); dsp_set_swell(0); for (int i = 0; i < 300; i++) dsp_render_block(gap, 480);
     return sum;
 }
-/* Dry strings let go after `blocks` x 10 ms: energy 250..300 ms later per 1000 of the energy just before. */
-static long tail(int blocks) {
-    unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 1);
+/* Dry strings or horn let go after `blocks` x 10 ms: energy from `at` samples later, 50 ms, per 1000 of the energy just before. */
+static long tail(int blocks, int preset, int at) {
+    unsigned char p[40], *q = preset_get(preset);
     for (int i = 0; i < 40; i++) p[i] = q[i];
     p[24] = p[25] = p[26] = p[27] = 0;
     dsp_init(p);
     dsp_note_on(0, 60, 100);
     for (int i = 0; i < blocks; i++) dsp_render_block(gap, 480);
     long was = energy(gap, 480); dsp_note_off(60); dsp_render_block(a, N);
-    long now = energy(a + 2 * 12000, 2400);
+    long now = energy(a + 2 * at, 2400);
     for (int i = 0; i < 300; i++) dsp_render_block(gap, 480);
     return now * 1000 / (was + 1);
 }
@@ -366,7 +366,7 @@ static int run(void) {
     { long e = expr(); if (e < 30 || e > 120) return 23; }                                   /* CC11 expression follows the GM curve */
     { long n = half(0, 0), h = half(1, 0); if (h < 4 * n + 4 || half(1, 1) * 8 > h) return 24; }   /* half pedal lets a note ring longer, lifting damps it */
     { long v0 = vibrato(0), v1 = vibrato(127); if (v1 * 2 < v0 * 3) return 25; }          /* the wheel adds vibrato */
-    if (tail(10) * 2 > tail(80)) return 26;                                                  /* a short stroke stops sooner than a held note */
+    if (tail(10, 4 * 256 + 4 * 16 + 1, 12000) * 2 > tail(80, 4 * 256 + 4 * 16 + 1, 12000) || tail(10, 3 * 256 + 2 * 16 + 5, 4800) * 2 > tail(80, 3 * 256 + 2 * 16 + 5, 4800)) return 26;                                                  /* a short stroke stops sooner than a held note */
     if (heave(36) < 400) return 18;                                                          /* a held low string section moves in level */
     if (brass_vibrato(60) > 2400 || brass_vibrato(255) < 5000) return 19;                     /* trumpet: hardly any vibrato at preset depths, still wide at full depth */
     if (fill(4 * 256 + 4 * 16 + 1, 30) * 2 < fill(4 * 256 + 4 * 16 + 1, 110) * 7) return 17;                                             /* a softly bowed note fills out slowly */
