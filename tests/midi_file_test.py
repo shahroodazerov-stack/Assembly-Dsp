@@ -133,6 +133,10 @@ def band(piano, strings):
                   "--parts", "auto")[1]
 
 
+sw = smf(track(prog(0, 0), (0, on(60)), (480, off(60)), prog(73, 0), (0, on(72)), (480, off(72))))
+r, _, _ = stereo(sw, "--parts", "auto")
+check("a program change switches the sound", len({v.split()[2] for v in r.stdout.splitlines() if v.startswith("Channel")}) == 2, r.stdout)
+
 p, q = band(100, 0), band(0, 100)
 check("slow strings are heard with the piano", abs(heard(p) - heard(q)) < .06 and heard(p) > 1.2, (heard(p), heard(q)))
 check("the first note keeps its start", onset(q) > .99, onset(q))
