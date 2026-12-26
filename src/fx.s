@@ -354,6 +354,7 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
+dly_acoustic:    .float 0.4
 rev_late_back:   .float 0.35         /* the early echoes, which place the player, stay */
 rev_late_choir:  .float 0.55         /* choir: less far back, or an open vowel gains fundamental from the hall it loses */
 rev_late_sl:     .float 0.00020833   /* per sample: moves within ~0.1 s */
@@ -702,6 +703,10 @@ dsp_fx_update_live:
     vmulss xmm1, xmm1, [rip + sh_c001]
     vmulss xmm1, xmm1, [rbx + FP_REV_MIX]
     vmovss [rbx + FP_REV_MIX], xmm1
+    /* Real instruments have no tape echo: the acoustic textures (shimmer level < 100) get 8 dB less of it */
+    lea rcx, [rip + fx_tex_oct_u8] ; cmp BYTE PTR [rcx + rax], 100 ; jae .Lfxu_echo
+    vmovss xmm1, [rbx + FP_DLY_MIX] ; vmulss xmm1, xmm1, [rip + dly_acoustic] ; vmovss [rbx + FP_DLY_MIX], xmm1
+.Lfxu_echo:
     lea rcx, [rip + fx_tex_t60_u8]
     movzx eax, BYTE PTR [rcx + rax]
     vcvtsi2ss xmm1, xmm1, eax
