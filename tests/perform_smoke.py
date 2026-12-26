@@ -305,6 +305,10 @@ try:
     at(752, 476, "mousedown", 1); at(777, 476); xdo("mouseup", 1); at(594, 221, "click", 4); xdo("key", "shift+F9"); time.sleep(0.3)
     got = open(os.path.join(tmp, ".celluloid86"), "rb").read()[112:120]
     check("second sound controls in the window", got == slot(2, 59, 50)[:8], list(got))
+    full = pixels(178, 728, 8, 6)                              # F9, just saved: it is what sounds
+    xdo("key", "1"); xdo("key", "equal"); time.sleep(0.4); changed = pixels(178, 728, 8, 6)
+    xdo("key", "shift+F9"); time.sleep(0.4)
+    check("the saved sound that is playing is filled in", full != changed and pixels(178, 728, 8, 6) == full)
     # A player that ends (a speaker was unplugged) stops Play, and the next Play starts a new one.
     xdo("key", "space"); time.sleep(0.6); live = title()[4]
     subprocess.run(["pkill", "-P", str(app.pid)]); time.sleep(0.6); stopped = title()
