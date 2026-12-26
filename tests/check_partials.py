@@ -338,6 +338,19 @@ with tempfile.TemporaryDirectory() as d:
     good = h5 < h1 - 15
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  tuba: partial 5 {h5 - h1:.1f} dB")
+    # Recorded accordions (GM 21) are rich in upper partials; as an organ patch this was almost a sine.
+    t = bytes([0, 0xC0, 21, 0, 0x90, 60, 90, 0x8f, 0, 0x80, 60, 0, 0, 0xff, 0x2f, 0])
+    with open(mid, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+    subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][14400:48000]
+    def peak(f):
+        return 20 * math.log10(max(abs(sum(v * cmath.exp(-2j * math.pi * f * (1 + d / 1000) * i / 48000) for i, v in enumerate(pcm))) for d in range(-6, 7, 2)) + 1)
+    h1, h2 = peak(261.63), peak(523.25)
+    good = h2 > h1 - 12
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  accordion: partial 2 {h2 - h1:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11

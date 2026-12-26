@@ -117,7 +117,7 @@
 /* General MIDI instrument -> sound texture */
 .Lgm_tex:
     tex 4, 0  ; tex 2, 2 ; tex 2, 0  ; tex 6, 2  ; tex 1, 3 ; tex 1, 7      /* pianos; mallets and music box, tubular bells, dulcimer */
-    tex 8, 9  ; tex 8, 7  ; tex 8, 13                /* organs, guitars, basses */
+    tex 5, 9  ; tex 2, 8 ; tex 1, 9 ; tex 8, 7  ; tex 8, 13                /* organs, guitars, basses */
     tex 5, 1  ; tex 2, 7  ; tex 1, 15                /* bowed strings, pizzicato and harp, timpani */
     tex 4, 1  ; tex 3, 6  ; tex 1, 15 ; tex 2, 5 ; tex 1, 8 ; tex 5, 5     /* string ensembles, voices, orchestra hit, brass */
     tex 16, 8 ; tex 8, 10 ; tex 3, 14 ; tex 1, 6 ; tex 4, 14   /* reeds and flutes, leads, pads with a choir pad */
@@ -129,7 +129,7 @@
 /* General MIDI instrument -> seat on stage (CC10 units from the centre, minus = left) and level (16 = as is).
  * The levels even out how loud the textures are in each instrument's own register. */
 .Lgm_seat:
-    seat 4, -18, 19 ; seat 2, -18, 9 ; seat 2, -18, 19 ; seat 4, -29, 16 ; seat 1, -29, 56 ; seat 3, -29, 16 ; seat 8, 0, 11               /* piano, mallets, organ */
+    seat 4, -18, 19 ; seat 2, -18, 9 ; seat 2, -18, 19 ; seat 4, -29, 16 ; seat 1, -29, 56 ; seat 3, -29, 16 ; seat 5, 0, 11 ; seat 2, 0, 16 ; seat 1, 0, 11               /* piano, mallets, organ */
     seat 5, 25, 34  ; seat 3, 25, 16  ; seat 1, 0, 23 ; seat 5, 0, 29 ; seat 2, 0, 23  /* guitars (mellow pluck, so turned up), basses; basses sit 3 dB under even (songs were far heavier below 60 Hz than orchestras) */
     seat 1, -47, 14 ; seat 1, 18, 18 ; seat 1, 40, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -14, 18  ; seat 1, -50, 19 ; seat 1, -25, 16             /* tremolo and pizzicato strings, harp, timpani */
@@ -721,9 +721,11 @@ perf_rec_write:
 /* .Lreed(rbx = channel): oboe, english horn and bassoon (GM 68-70) and clarinet (71) get a reed's partials; marimba (12) gets wooden bars */
 .Lreed:
     cmp ebx, 9 ; je 2f ; movzx edx, BYTE PTR [rbp + SG_PROG + rbx]
-    mov eax, 5 ; cmp edx, 12 ; je 3f
+    mov eax, 7 ; cmp edx, 12 ; je 3f
     mov eax, 4 ; cmp edx, 58 ; je 3f
-    mov eax, 6 ; lea ecx, [rdx - 4] ; cmp ecx, 1 ; jbe 3f
+    mov eax, 5 ; cmp edx, 21 ; je 3f
+    mov eax, 6 ; cmp edx, 22 ; je 3f
+    mov eax, 8 ; lea ecx, [rdx - 4] ; cmp ecx, 1 ; jbe 3f
     mov eax, 3 ; lea ecx, [rdx - 64] ; cmp ecx, 3 ; jbe 3f
     mov eax, 2 ; cmp edx, 71 ; je 3f
     mov eax, 1 ; lea ecx, [rdx - 68] ; cmp ecx, 2 ; ja 2f
