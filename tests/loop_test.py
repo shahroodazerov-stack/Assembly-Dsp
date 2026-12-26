@@ -52,6 +52,9 @@ try:
     check("Shift+2 mutes the second layer", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
     xdo("key", "shift+2"); time.sleep(n / 48000 * 2 + 0.5)
     check("and brings it back", same(heard(n / 48000)[-n:], two[-n:]) <= 8)
+    xdo("mousemove", "319", "253", "click", "1"); time.sleep(n / 48000 * 2 + 0.5)    # the "2" button on the scope
+    check("the layer button mutes it too", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
+    xdo("mousemove", "319", "253", "click", "1"); time.sleep(n / 48000 * 2 + 0.5)
     # The limiter of the two layers lets go over a few time constants: wait them out.
     xdo("key", "BackSpace"); time.sleep(n / 48000 + 2.5)
     check("undo brings the first phrase back", same(heard(n / 48000)[-n:], first[-n:]) <= 2)

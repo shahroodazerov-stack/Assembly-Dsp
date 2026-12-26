@@ -93,7 +93,7 @@ scales up to 2560×1600.
 | <kbd>\</kbd> | Tap the tempo: press in time, twice or more |
 | <kbd>`</kbd> or `Arp off` | Arpeggiator: off, up, down, up and down |
 | <kbd>Shift</kbd>+<kbd>`</kbd> or `2 per beat` | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
-| <kbd>Shift</kbd>+<kbd>1</kbd>..<kbd>8</kbd> | Mute / unmute that loop layer |
+| <kbd>Shift</kbd>+<kbd>1</kbd>..<kbd>8</kbd> | Mute / unmute that loop layer; the numbered buttons on the scope do the same |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
