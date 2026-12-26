@@ -351,6 +351,19 @@ with tempfile.TemporaryDirectory() as d:
     good = h2 > h1 - 12
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  accordion: partial 2 {h2 - h1:.1f} dB")
+    # Recorded muted trumpets (GM 59) speak in about 40 ms; as the plain brass cue ours took over a quarter second.
+    t = bytes([0, 0xC0, 59, 0, 0x90, 60, 90, 0x8f, 0, 0x80, 60, 0, 0, 0xff, 0x2f, 0])
+    with open(mid, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+    subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][:96000]
+    lv = [sum(v * v for v in pcm[i:i + 480]) for i in range(0, len(pcm) - 480, 240)]
+    top = max(lv)
+    ms = (next(i for i, v in enumerate(lv) if v > .8 * top) - next(i for i, v in enumerate(lv) if v > .01 * top)) * 5
+    good = ms < 250
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  muted trumpet: up to level in {ms} ms")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
