@@ -76,6 +76,7 @@
 .equ SG_QN,     244                /* events waiting in perf_q */
 .equ SG_SIZE,   248
 .equ Q_MAX,     512
+.equ PV,        4                  /* sounds one channel can take in a song */
 .equ PB_N,      240                /* 5 ms */
 .equ PB_BLOCKS, 240                /* 1.2 s probe */
 .equ PB_MAX,    19200              /* slow parts lead by at most 400 ms */
@@ -162,8 +163,15 @@ perf_wav:       .space WAV_HDR
 perf_blk:       .space MF_BLOCK * 4
 perf_q:         .space Q_MAX * 16      /* delayed song events: due frame, message */
 perf_env:       .space PB_BLOCKS * 8    /* probe note loudness per 5 ms */
-perf_lead:      .space 16 * 4           /* frames each channel's part starts early */
-perf_note:      .space 16               /* its first note */
+perf_lead:      .space PV * 16 * 4      /* frames each part starts early */
+perf_note:      .space 16               /* first note of each channel's part in this round */
+perf_vnote:     .space PV * 16
+perf_vprog:     .space PV * 16          /* [round][channel] instrument */
+perf_vused:     .space PV * 4           /* channels with a part in that round */
+perf_cur:       .space 16               /* instrument each channel is on as the song plays */
+perf_lrow:      .space 8                /* this round's leads */
+perf_k:         .space 4                /* round being played */
+perf_nv:        .space 4                /* rounds: most instruments any channel takes */
 perf_ui:        .space UI_SIZE         /* stand-in UI state for offline renders */
 perf_trk:       .space MF_TRACKS * TK_SIZE
 .balign 4
@@ -591,8 +599,7 @@ perf_rec_write:
     push r13 ; push r14 ; mov r13d, eax
     call .Lmidi_byte_st ; call .Ltk_byte ; jc .Lse_x ; and eax, 0x7F ; mov r14d, eax
     mov ecx, r13d ; and ecx, 0xE0 ; cmp ecx, 0xC0 ; jne .Lse_two_b ; test r13b, 0x10 ; jnz .Lse_at
-    mov ecx, r13d ; and ecx, 15 ; cmp DWORD PTR [rbp + SG_MODE], SM_SCAN ; jne .Lse_ok
-    bt [rbp + SG_USED], ecx ; jc .Lse_ok ; mov [rbp + SG_PROG + rcx], r14b ; jmp .Lse_ok                 /* instrument of the first note */
+    mov ecx, r13d ; and ecx, 15 ; cmp ecx, 9 ; je .Lse_ok ; lea rdx, [rip + perf_cur] ; mov [rdx + rcx], r14b ; jmp .Lse_ok
 .Lse_at:                                                /* channel pressure */
     mov ecx, r13d ; and ecx, 15 ; cmp DWORD PTR [rbp + SG_MODE], SM_SCAN ; je .Lse_ok ; bt [rbp + SG_MASK], ecx ; jnc .Lse_ok
     call .Lmidi_byte ; jmp .Lse_ok
@@ -600,6 +607,10 @@ perf_rec_write:
     call .Ltk_byte ; jc .Lse_x ; and eax, 0x7F ; mov ecx, r13d ; and ecx, 15
     cmp DWORD PTR [rbp + SG_MODE], SM_SCAN ; je .Lse_scn
     bt [rbp + SG_MASK], ecx ; jnc .Lse_ok
+    cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; jne .Lse_all ; cmp DWORD PTR [rip + perf_nv], 1 ; je .Lse_all
+    mov edx, r13d ; and edx, 0xF0 ; cmp edx, 0x90 ; jne .Lse_all ; test eax, eax ; jz .Lse_all
+    call .Lpart_of ; cmp edx, [rip + perf_k] ; jne .Lse_ok            /* another pass plays this note */
+.Lse_all:
     mov ecx, r13d ; and ecx, 0xF0 ; cmp ecx, 0xB0 ; jne .Lse_nmx ; cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; jne .Lse_nmx
     lea rdx, [rbp + SG_VOL] ; cmp r14d, 7 ; je .Lse_mx ; inc rdx ; cmp r14d, 11 ; je .Lse_mx ; inc rdx ; cmp r14d, 10 ; jne .Lse_nmx
 .Lse_mx: mov [rdx], al ; call .Lmix_gain ; jmp .Lse_ok
@@ -622,9 +633,30 @@ perf_rec_write:
 .Lse_x:  pop r14 ; pop r13 ; jmp .Ltk_stop
 .Lse_scn:                                                          /* scan: which channels play notes? */
     bt [rbp + SG_MASK], ecx ; jnc .Lse_ok ; mov edx, r13d ; and edx, 0xF0 ; cmp edx, 0x90 ; jne .Lse_ok
-    test eax, eax ; jz .Lse_ok ; bts [rbp + SG_USED], ecx ; jc .Lse_ok
-    lea rdx, [rip + perf_note] ; mov [rdx + rcx], r14b ; jmp .Lse_ok                                        /* first note: the probe's pitch */
+    test eax, eax ; jz .Lse_ok ; bts [rbp + SG_USED], ecx
+    call .Lpart_of ; bts [r8], ecx ; jc .Lse_ok
+    lea r8, [rip + perf_cur] ; mov r9b, [r8 + rcx] ; shl edx, 4 ; add edx, ecx
+    lea r8, [rip + perf_vprog] ; mov [r8 + rdx], r9b ; lea r8, [rip + perf_vnote] ; mov [r8 + rdx], r14b ; jmp .Lse_ok   /* first note: the probe's pitch */
 .Lmidi_byte_st: mov eax, r13d ; jmp .Lmidi_byte
+
+/* .Lpart_of(ecx = channel) -> edx = the round that plays its current instrument, or the first still free for it,
+ * r8 -> that round's channel mask; round 0 when a channel takes more than PV. Keeps eax, ecx. */
+.Lpart_of:
+    xor edx, edx
+.Lpo_l: lea r8, [rip + perf_vused] ; lea r8, [r8 + rdx*4] ; bt [r8], ecx ; jnc .Lpo_d
+    mov r9d, edx ; shl r9d, 4 ; add r9d, ecx ; lea r8, [rip + perf_vprog] ; mov r9b, [r8 + r9]
+    lea r8, [rip + perf_cur] ; cmp r9b, [r8 + rcx] ; je .Lpo_h
+    inc edx ; cmp edx, PV ; jb .Lpo_l
+    xor edx, edx
+.Lpo_h: lea r8, [rip + perf_vused] ; lea r8, [r8 + rdx*4]
+.Lpo_d: ret
+
+/* .Lround(edi = k): parts, instruments, first notes, cues and lead table of one round -> CF = bad part list */
+.Lround:
+    mov [rip + perf_k], edi ; lea rax, [rip + perf_vused] ; mov eax, [rax + rdi*4] ; mov [rbp + SG_USED], eax
+    mov eax, edi ; shl eax, 6 ; lea rdx, [rip + perf_lead] ; add rdx, rax ; mov [rip + perf_lrow], rdx
+    shl edi, 4 ; lea rsi, [rip + perf_vprog] ; lea rax, [rsi + rdi] ; vmovdqu xmm0, [rax] ; vmovdqu [rbp + SG_PROG], xmm0
+    lea rsi, [rip + perf_vnote] ; vmovdqu xmm0, [rsi + rdi] ; vmovdqu [rip + perf_note], xmm0 ; jmp .Lpick_parts
 
 /* .Lslow(edi = cue) -> ZF clear if it speaks late: bowed (not pizzicato), brass, choir, flute, organ; keeps rcx */
 .Lslow:
@@ -738,6 +770,7 @@ perf_rec_write:
 .Lsong_play:
     push rbx ; push r13 ; push r14 ; push r15
     xor eax, eax ; mov [rbp + SG_ACC], rax ; mov [rbp + SG_TICK], rax ; mov [rbp + SG_FRAC], rax ; mov [rbp + SG_POS], rax
+    mov [rip + perf_cur], rax ; mov [rip + perf_cur + 8], rax
     mov eax, 500000 ; cmp DWORD PTR [rbp + SG_SMPTE], 0 ; je .Lsp_tp ; add eax, eax
 .Lsp_tp: mov [rbp + SG_TEMPO], eax
     mov WORD PTR [rbp + SG_VOL], 100 | 127 << 8 ; mov al, [rbp + SG_SEAT] ; mov [rbp + SG_PAN], al
@@ -844,15 +877,23 @@ perf_render_midi:
     lea r14, [r14 + rcx + 8] ; mov [rbp + SG_BODY], r14 ; mov [rbp + SG_FEND], r13
 
     /* Dry run: finds damaged files, the length and the channels in use */
+    xor eax, eax ; mov [rip + perf_vused], rax ; mov [rip + perf_vused + 8], rax
     mov DWORD PTR [rip + perf_rec_on], 1 ; mov DWORD PTR [rbp + SG_MODE], SM_SCAN ; call .Lsong_play ; jc .Lsg_e
     cmp QWORD PTR [rbp + SG_PARTS], 0 ; je .Lsg_o
-    call .Lpick_parts ; jc .Lsg_e
+    /* A later instrument gets a round of its own, unless the list names the cues */
+    mov rsi, [rbp + SG_PARTS] ; mov ecx, 1 ; cmp DWORD PTR [rsi], 0x6F747561 ; jne .Lsg_nv ; cmp BYTE PTR [rsi + 4], 0 ; jne .Lsg_nv
+    mov ecx, PV ; lea rax, [rip + perf_vused]
+.Lsg_cv: cmp DWORD PTR [rax + rcx*4 - 4], 0 ; jne .Lsg_nv ; dec ecx ; cmp ecx, 1 ; ja .Lsg_cv
+.Lsg_nv: mov [rip + perf_nv], ecx
+    xor edi, edi ; call .Lround ; jc .Lsg_e
     mov rsi, [rbp + SG_LEN] ; add rsi, MF_TAIL ; cmp rsi, MF_MAX_MIX ; ja .Lsg_e ; mov [rbp + SG_CAP], rsi
     shl rsi, 3 ; xor edi, edi ; mov edx, PROT_READ|PROT_WRITE ; mov r10d, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE
     mov r8, -1 ; xor r9d, r9d ; mov eax, NR_mmap ; syscall ; test rax, rax ; js .Lsg_e ; mov [rbp + SG_MIX], rax
 .Lsg_o:
     mov rcx, [rip + perf_prog] ; test rcx, rcx ; jz .Lsg_np
-    mov eax, 1 ; cmp QWORD PTR [rbp + SG_PARTS], 0 ; je .Lsg_n1 ; popcnt eax, DWORD PTR [rbp + SG_USED]
+    mov eax, 1 ; cmp QWORD PTR [rbp + SG_PARTS], 0 ; je .Lsg_n1
+    xor eax, eax ; xor edx, edx ; lea rsi, [rip + perf_vused]
+.Lsg_pc_n: popcnt edi, DWORD PTR [rsi + rdx*4] ; add eax, edi ; inc edx ; cmp edx, [rip + perf_nv] ; jb .Lsg_pc_n
 .Lsg_n1: imul rax, [rbp + SG_LEN] ; mov [rcx + 8], rax
 .Lsg_np:
     mov rdi, [rbp + SG_OUT] ; call io_open_write ; test eax, eax ; js .Lsg_e
@@ -863,15 +904,23 @@ perf_render_midi:
     mov DWORD PTR [rbp + SG_MODE], SM_MIX ; xor ebx, ebx
     mov edx, [rbp + SG_CUE] ; and edx, -16 ; inc edx ; call .Lsong_load    /* everybody plays in the strings' hall */
     mov edi, 1 ; call dsp_fx_lock_room
-    xor ebx, ebx ; mov DWORD PTR [rbp + SG_LMAX], 0                       /* how late does each part speak? */
+    mov DWORD PTR [rbp + SG_LMAX], 0                                      /* how late does each part speak? */
+    xor r15d, r15d
+.Lsg_lr:
+    mov edi, r15d ; call .Lround
+    xor ebx, ebx
 .Lsg_lm:
-    lea rax, [rip + perf_lead] ; mov DWORD PTR [rax + rbx*4], 0
+    mov rax, [rip + perf_lrow] ; mov DWORD PTR [rax + rbx*4], 0
     bt [rbp + SG_USED], ebx ; jnc .Lsg_ln ; cmp ebx, 9 ; je .Lsg_ln
     movzx edi, WORD PTR [rbp + SG_CUES + rbx*2] ; call .Lslow ; jz .Lsg_ln
     movzx edx, WORD PTR [rbp + SG_CUES + rbx*2] ; call .Lsong_load ; call .Lreed ; call .Lprobe
-    mov eax, [rbp + SG_LEAD] ; lea rcx, [rip + perf_lead] ; mov [rcx + rbx*4], eax
+    mov eax, [rbp + SG_LEAD] ; mov rcx, [rip + perf_lrow] ; mov [rcx + rbx*4], eax
     cmp eax, [rbp + SG_LMAX] ; jbe .Lsg_ln ; mov [rbp + SG_LMAX], eax
 .Lsg_ln: inc ebx ; cmp ebx, 16 ; jb .Lsg_lm
+    inc r15d ; cmp r15d, [rip + perf_nv] ; jb .Lsg_lr
+    xor r15d, r15d
+.Lsg_pr:
+    mov edi, r15d ; call .Lround
     xor ebx, ebx
 .Lsg_pt:
     bt [rbp + SG_USED], ebx ; jnc .Lsg_pn
@@ -894,9 +943,10 @@ perf_render_midi:
     mov [rbp + SG_SEAT], cl ; movzx ecx, BYTE PTR [rdx + rax*2 + 1] ; lea rdx, [rip + .Lgm_tex] ; movzx eax, BYTE PTR [rdx + rax]
     xor eax, r14d ; test al, 15 ; mov eax, 16 ; cmovnz ecx, eax ; mov [rbp + SG_TRIM], ecx   /* level only fits its own texture */
 .Lsg_pp: xor eax, eax ; bts eax, ebx ; mov [rbp + SG_MASK], eax
-    mov edx, r14d ; call .Lsong_load ; call .Lreed ; lea rax, [rip + perf_lead] ; mov eax, [rax + rbx*4] ; mov [rbp + SG_LEAD], eax
+    mov edx, r14d ; call .Lsong_load ; call .Lreed ; mov rax, [rip + perf_lrow] ; mov eax, [rax + rbx*4] ; mov [rbp + SG_LEAD], eax
     call .Lsong_play ; jc .Lsg_x
 .Lsg_pn: inc ebx ; cmp ebx, 16 ; jb .Lsg_pt
+    inc r15d ; cmp r15d, [rip + perf_nv] ; jb .Lsg_pr
 
     /* Turn the whole mix down only if its peak needs it, so nothing clips or pumps */
     mov rsi, [rbp + SG_MIX] ; mov r13, [rbp + SG_LEN] ; mov rcx, r13 ; xorps xmm0, xmm0 ; movss xmm3, [rip + .Lmx_top]
