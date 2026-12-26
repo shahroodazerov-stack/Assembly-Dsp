@@ -314,7 +314,7 @@ perf_key_down:
     cmp esi, KC_BACKSPACE ; jne 1f ; mov al, [rcx + KC_SHIFT_L] ; or al, [rcx + KC_SHIFT_R] ; jnz loop_redo
 1:  lea eax, [rsi - KC_1] ; cmp eax, 8 ; jae 1f ; cmp eax, [rip + loop_layers] ; jae 1f
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz 1f ; mov esi, eax ; jmp loop_mute
-1:  cmp esi, KC_ARP ; jne 1f ; mov al, [rcx + KC_SHIFT_L] ; or al, [rcx + KC_SHIFT_R] ; jz arp_cycle ; jmp arp_speed
+1:  cmp esi, KC_ARP ; jne 1f ; test DWORD PTR [rip + perf_soft], PD_SHIFT ; jnz arp_octaves ; mov al, [rcx + KC_SHIFT_L] ; or al, [rcx + KC_SHIFT_R] ; jz arp_cycle ; jmp arp_speed
 1:
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
