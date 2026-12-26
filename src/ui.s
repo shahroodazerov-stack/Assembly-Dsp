@@ -373,7 +373,7 @@
     str S_REC "Rec" ; str S_RECT "%u:%2" ; str S_SLOT "Sound saved" ; str S_TAKE "Saved celluloid86-take-%3.wav" ; str S_TAKEBAD "Cannot write here"
     str S_LP0 "+ Loop" ; str S_LP1 "Cancel" ; str S_LP2 "Close loop" ; str S_LP3 "+ Layer" ; str S_LP4 "End layer" ; str S_LP5 "Play loop"
     str S_LPUNDO "Undo" ; str S_LPSAVE "Save" ; str S_LPOPEN "Open" ; str S_LPOK "Saved celluloid86-loop-%3" ; str S_LPNONE "No loop found here" ; str S_LPWAIT "Play your first note" ; str S_LPTIME "Recording %u:%2" ; str S_LPLAY "Layer %u of 8" ; str S_LPNEW "Recording a layer"
-    str S_JLPS "Stop the loop, or start it again" ; str S_JLPU "Remove the last layer of the loop"
+    str S_JLPS "Stop the loop, or start it again" ; str S_JLPU "Remove the last layer. Shift+Bksp brings it back"
     str S_ARP0 "Arp off" ; str S_ARP1 "Arp up" ; str S_ARP2 "Arp down" ; str S_ARP3 "Arp up and down" ; str S_ADIV "%u per beat"
     str S_JARP "Arpeggiator: held keys play one after another" ; str S_JADIV "Arpeggiator: notes per beat, 1 to 4"
     str S_UNUM "%u" ; str S_JMUTE "Loop layer: mute or unmute"
