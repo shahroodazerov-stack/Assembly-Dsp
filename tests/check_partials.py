@@ -364,6 +364,12 @@ with tempfile.TemporaryDirectory() as d:
     good = ms < 250
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  muted trumpet: up to level in {ms} ms")
+    def near(f):
+        return 20 * math.log10(max(abs(sum(v * cmath.exp(-2j * math.pi * f * (1 + d / 1000) * i / 48000) for i, v in enumerate(pcm[24000:72000:2] ))) for d in range(-6, 7, 2)) + 1)
+    h1, h5 = near(261.63 * 2), near(261.63 * 10)  # every other sample: frequencies doubled
+    good = h5 - h1 > -14
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  muted trumpet: partial 5 {h5 - h1:.1f} dB")
     # Recorded xylophones (GM 13) have nothing at partial 4; the plain bell voice put one there.
     t = bytes([0, 0xC0, 13, 0, 0x90, 72, 90, 0x8f, 0, 0x80, 72, 0, 0, 0xff, 0x2f, 0])
     with open(mid, "wb") as f:

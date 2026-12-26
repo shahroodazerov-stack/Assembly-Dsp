@@ -144,6 +144,7 @@
 .section .bss
 .balign 8
 perf_kn:        .space PF_KEYS * 2     /* per key: note | voicing << 8, PF_NONE = silent */
+perf_mute:      .space 16             /* the muted trumpet filter's last inputs */
 perf_kst:       .space 256             /* X keys: 0 up, 1 down, 2/3 release pending */
 .globl perf_cnt
 perf_cnt:       .space 128             /* keys currently holding each pitch */
@@ -552,6 +553,8 @@ perf_rec_write:
 .Lsr_x: call .Lmix_add ; jmp .Lsr_l
 .Lsr_d: pop r15 ; pop rbx ; ret
 
+.balign 16
+.Lmx_mute: .float .95, .95, .95, .95, 55, 55, 55, 55     /* corner; makeup */
 /* .Lmix_add(rdi = s16 stereo, esi = frames): add one part to the float mix with its channel volume and pan */
 .Lmix_add:
     mov rax, [rbp + SG_POS] ; mov rdx, [rbp + SG_MIX] ; lea rdx, [rdx + rax*8]
@@ -561,12 +564,20 @@ perf_rec_write:
     mov rcx, [rbp + SG_CAP] ; sub rcx, rax ; cmp rsi, rcx ; cmova rsi, rcx
     add rax, rsi ; mov [rbp + SG_POS], rax ; cmp rax, [rbp + SG_LEN] ; jbe .Lma_t ; mov [rbp + SG_LEN], rax
 .Lma_t: test esi, esi ; jz .Lma_d
+    xorps xmm5, xmm5 ; xorps xmm6, xmm6 ; cmp DWORD PTR [rip + dsp_reed], 12 ; jne .Lma_l
+    test rax, rax ; jz .Lma_l ; movq xmm5, QWORD PTR [rip + perf_mute] ; movq xmm6, QWORD PTR [rip + perf_mute + 8]
 .Lma_l:
     movaps xmm1, xmm2 ; subps xmm1, xmm3 ; mulps xmm1, xmm4 ; addps xmm3, xmm1
-    movd xmm0, [rdi] ; pmovsxwd xmm0, xmm0 ; cvtdq2ps xmm0, xmm0 ; mulps xmm0, xmm3
+    movd xmm0, [rdi] ; pmovsxwd xmm0, xmm0 ; cvtdq2ps xmm0, xmm0
+    cmp DWORD PTR [rip + dsp_reed], 12 ; jne .Lma_om
+    /* a mute in the bell: two one-pole high-passes take the body out and leave a nasal top */
+    movaps xmm1, xmm0 ; mulps xmm5, [rip + .Lmx_mute] ; subps xmm0, xmm5 ; movaps xmm5, xmm1
+    movaps xmm1, xmm0 ; mulps xmm6, [rip + .Lmx_mute] ; subps xmm0, xmm6 ; movaps xmm6, xmm1
+    mulps xmm0, [rip + .Lmx_mute + 16]
+.Lma_om: mulps xmm0, xmm3
     movq xmm1, QWORD PTR [rdx] ; addps xmm0, xmm1 ; movq QWORD PTR [rdx], xmm0
     add rdi, 4 ; add rdx, 8 ; dec esi ; jnz .Lma_l
-.Lma_d: movq QWORD PTR [rbp + SG_GCUR], xmm3 ; ret
+.Lma_d: movq QWORD PTR [rbp + SG_GCUR], xmm3 ; movq QWORD PTR [rip + perf_mute], xmm5 ; movq QWORD PTR [rip + perf_mute + 8], xmm6 ; ret
 
 /* .Lmix_gain: volume and expression of the current part -> target gains (GM square law, unity at the default
  * volume 100); pan turns the player's far side down in front of the effects, so the shared room stays centred. */
@@ -756,6 +767,7 @@ perf_rec_write:
     mov eax, 11 ; lea ecx, [rdx - 80] ; cmp ecx, 7 ; jbe 3f
     mov eax, 9 ; cmp edx, 13 ; je 3f
     mov eax, 10 ; cmp edx, 14 ; je 3f
+    mov eax, 12 ; cmp edx, 59 ; je 3f
     mov eax, 7 ; cmp edx, 12 ; je 3f
     mov eax, 4 ; cmp edx, 58 ; je 3f
     mov eax, 5 ; cmp edx, 21 ; je 3f
