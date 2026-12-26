@@ -2326,7 +2326,10 @@ dsp_fe_note_on:
     vmulss xmm1, xmm1, [rip + pl_att] ; vmulss xmm0, xmm0, xmm1 ; call dsp_exp2 ; vmulss xmm1, xmm0, xmm4 ; mov eax, [rbx + PO_TEXTURE]
 .Lno_avar:
     cmp eax, 13 ; jne .Lno_bsa ; cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_bsa
+    cmp BYTE PTR [rip + dsp_guitar], 2 ; je .Lno_bse
     vmaxss xmm1, xmm1, [rip + p2_bs_att]    /* a plucked bass string blooms instead of clicking on */
+    jmp .Lno_bsa
+.Lno_bse: vminss xmm1, xmm1, [rip + p1_eb_att]      /* an electric bass speaks at once */
 .Lno_bsa:
     vmaxss xmm1, xmm1, [rip + fe_0002]
     vucomiss xmm1, [rdi + 72]
@@ -2366,7 +2369,8 @@ dsp_fe_note_on:
     cmp DWORD PTR [rbx + PO_TEXTURE], 13 ; jne .Lno_dkpz
     vmovss xmm0, [rip + fe_u8_dec] ; vdivss xmm0, xmm0, [rsp + 16]   /* plucked bass: the hand damps every key alike */
     lea eax, [r12 - 36] ; vcvtsi2ss xmm1, xmm1, eax ; vmulss xmm1, xmm1, [rip + p2_bs_dec + 4] ; vmaxss xmm1, xmm1, [rip + p2_bs_dec + 8]
-    vaddss xmm1, xmm1, [rdi - 128] ; vmulss xmm1, xmm1, [rip + p2_bs_dec] ; jmp .Lno_dkm
+    vaddss xmm1, xmm1, [rdi - 128] ; vmulss xmm1, xmm1, [rip + p2_bs_dec] ; cmp BYTE PTR [rip + dsp_guitar], 2 ; jne .Lno_dkm
+    vmulss xmm1, xmm1, [rip + p1_eb_dec] ; jmp .Lno_dkm    /* and dies sooner */
 .Lno_dkpz:
     cmp DWORD PTR [rbx + PO_TEXTURE], 1 ; jne .Lno_dkp
     vmovaps xmm4, xmm0                      /* pizzicato: the finger damps the string, short ones most */
@@ -7570,7 +7574,8 @@ dsp_phys2_osc_subblock:
     /* Plucked string: partials 1-4 as recorded, 5-12 falling away */
     vmovss xmm0, [rip + p2_bs_lo] ; vdivss xmm0, xmm0, [r14 + VR_DT1] ; vsubss xmm0, xmm0, [rip + p2_bs_lo + 4]
     vmaxss xmm0, xmm0, [rbp - 124] ; vminss xmm0, xmm0, [rbp - 128] ; vmovss [rsp], xmm0         /* 0 from C2 up, 1 from G1 down */
-    vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rip + p2_bs_pk] ; call .Lp2_cheb4
+    vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rip + p2_bs_pk] ; cmp BYTE PTR [rip + dsp_guitar], 2 ; jne .Lp2bs_up ; lea rdi, [rip + p1_eb_pk]
+.Lp2bs_up: call .Lp2_cheb4
     vmovss xmm12, [r14 + VR_DT1] ; vmovss xmm8, [rip + p2_bs_pk + 12] ; vmovss xmm7, [rip + p2_bs_pk + 16]
     vmovss xmm1, [rsp] ; vfmadd231ss xmm8, xmm8, xmm1 ; call .Lp2_cheb_hi
     vmovups ymm0, [r14 + VR_PH1_8] ; call dsp_sin8
@@ -8700,6 +8705,9 @@ dsp_apply_params:
 .balign 4
 p1_gt_dec:  .float 5.0
 p1_gt_bri:  .float 0.22
+p1_eb_att:  .float 0.003
+p1_eb_dec:  .float 0.32
+p1_eb_pk:   .float 0.32, 0.4, 0.12, 0.03   /* electric bass: a stronger third partial */
 .section .bss
 .globl dsp_guitar
-dsp_guitar: .zero 1                      /* set while a song plays a General MIDI guitar part */
+dsp_guitar: .zero 1                      /* 1: a General MIDI guitar part, 2: an electric bass part, set while a song plays one */
