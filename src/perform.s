@@ -130,7 +130,7 @@
  * The levels even out how loud the textures are in each instrument's own register. */
 .Lgm_seat:
     seat 8, -18, 19 ; seat 8, -29, 16 ; seat 8, 0, 11               /* piano, mallets, organ */
-    seat 8, 25, 16  ; seat 8, 0, 23                                 /* guitars, basses; basses sit 3 dB under even (songs were far heavier below 60 Hz than orchestras) */
+    seat 5, 25, 34  ; seat 3, 25, 16  ; seat 8, 0, 23                                 /* guitars (mellow pluck, so turned up), basses; basses sit 3 dB under even (songs were far heavier below 60 Hz than orchestras) */
     seat 1, -47, 14 ; seat 1, 18, 18 ; seat 1, 40, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -14, 18  ; seat 1, -50, 19 ; seat 1, -25, 16             /* tremolo and pizzicato strings, harp, timpani */
     seat 4, -14, 16  ; seat 3, 0, 14 ; seat 1, 0, 16                 /* string ensembles, voices, orchestra hit */
@@ -864,6 +864,7 @@ perf_render_midi:
     mov edi, r14d ; call preset_get ; mov rdi, rax ; lea rsi, [rsp + 24] ; call preset_build_name
     lea rdi, [rsp + 80] ; lea rsi, [rip + .Lfmt_part] ; mov rdx, rsp ; call io_fmt
     lea rdi, [rsp + 80] ; call io_print ; add rsp, 160
+    movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 24 ; cmp eax, 5 ; setb BYTE PTR [rip + dsp_guitar]     /* overdriven and distortion guitars stay bright */
     movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; lea rdx, [rip + .Lgm_seat] ; movzx ecx, BYTE PTR [rdx + rax*2]
     mov [rbp + SG_SEAT], cl ; movzx ecx, BYTE PTR [rdx + rax*2 + 1] ; lea rdx, [rip + .Lgm_tex] ; movzx eax, BYTE PTR [rdx + rax]
     xor eax, r14d ; test al, 15 ; mov eax, 16 ; cmovnz ecx, eax ; mov [rbp + SG_TRIM], ecx   /* level only fits its own texture */

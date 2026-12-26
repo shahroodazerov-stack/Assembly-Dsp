@@ -2345,7 +2345,8 @@ dsp_fe_note_on:
     vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
     cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; jne .Lno_dknh
     lea eax, [r12 - 60] ; vcvtsi2ss xmm1, xmm1, eax ; vminss xmm1, xmm1, [rdi - 124] ; vmulss xmm1, xmm1, [rip + p1_hp_dec + 4] ; vmaxss xmm1, xmm1, [rip + p1_hp_dec + 8]
-    vaddss xmm1, xmm1, [rdi - 128] ; vmulss xmm1, xmm1, [rip + p1_hp_dec] ; jmp .Lno_dkm   /* gut harp strings */
+    vaddss xmm1, xmm1, [rdi - 128] ; vmulss xmm1, xmm1, [rip + p1_hp_dec] ; cmp BYTE PTR [rip + dsp_guitar], 0 ; je .Lno_dkm   /* gut harp strings */
+    vmulss xmm1, xmm1, [rip + p1_gt_dec] ; jmp .Lno_dkm   /* a guitar dies sooner */
 .Lno_dknh:
     cmp DWORD PTR [rbx + PO_SUSTAIN], 0 ; jne .Lno_dkp
     cmp DWORD PTR [rbx + PO_TEXTURE], 13 ; jne .Lno_dkpz
@@ -4428,6 +4429,9 @@ dsp_phys1_note_on:
     vfmadd231ss xmm0, xmm11, [rip + p1_e4_345]
     vmovss  xmm1, [rbx + PO_OSC2_G] ; vfmadd231ss xmm0, xmm1, [rbp - 92]
     vmulss  xmm0, xmm0, xmm10 ; vmaxss xmm0, xmm0, [rbp - 92]
+    cmp     BYTE PTR [rip + dsp_guitar], 0 ; je .Lp1no_hbri
+    vmulss  xmm0, xmm0, [rip + p1_gt_bri]    /* soft fingers near the middle of the string */
+.Lp1no_hbri:
     vmovss  xmm1, [rbp - 128] ; vdivss xmm0, xmm1, xmm0 ; vbroadcastss ymm0, xmm0 ; vmovaps ymm14, ymm0
     vmulps  ymm0, ymm0, [rip + p1_e4_nm1_vec] ; vmulps ymm0, ymm0, ymm0 ; vaddps ymm0, ymm0, [rip + v_one]
     vmulps  ymm1, ymm5, [rip + p1_e4_harp_w] ; vdivps ymm0, ymm1, ymm0
@@ -8659,3 +8663,11 @@ dsp_apply_params:
     add rsp, 96 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; pop rbp ; ret
 
 .section .note.GNU-stack,"",@progbits
+
+.section .rodata
+.balign 4
+p1_gt_dec:  .float 5.0
+p1_gt_bri:  .float 0.22
+.section .bss
+.globl dsp_guitar
+dsp_guitar: .zero 1                      /* set while a song plays a General MIDI guitar part */
