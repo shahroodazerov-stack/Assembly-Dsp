@@ -380,7 +380,7 @@ perf_tick:
 .Lmp_r: mov eax, r14d ; pop r14 ; pop r13 ; pop rbx ; ret
 
 .Lmidi_panic:
-    mov edi, 8192 ; call dsp_set_bend ; xor edi, edi ; mov [rip + perf_swell], di ; call dsp_set_swell ; mov edi, 127 ; call dsp_set_expr
+    mov edi, 8192 ; call dsp_set_bend ; xor edi, edi ; mov [rip + perf_swell], di ; call dsp_set_swell ; mov edi, 127 ; call dsp_set_expr ; xor edi, edi ; call dsp_set_half
     mov edi, PF_MIDI ; mov esi, PF_KEYS ; call .Lrelease_range
     mov edi, PD_MIDI ; xor esi, esi ; jmp perf_pedal_set
 
@@ -410,7 +410,8 @@ perf_midi_msg:
     mov esi, eax ; shl esi, 8 ; or esi, ecx ; shl esi, 8 ; or esi, 0xE0 ; xor edi, edi ; push rax ; call log_ctrl ; pop rax ; shl eax, 7 ; lea edi, [rax + rcx] ; jmp dsp_set_bend   /* pitch bend */
 .Lmb_ct:
     cmp edx, 0xA0 ; je .Lmb_at ; cmp edx, 0xB0 ; jne .Lmb_r
-    cmp ecx, 64 ; jne .Lmb_c1 ; xor edi, edi ; bts edi, r8d ; xor esi, esi ; cmp eax, 64 ; setae sil ; jmp perf_pedal_set
+    cmp ecx, 64 ; jne .Lmb_c1 ; xor edi, edi ; bts edi, r8d ; push rdi ; push rax ; lea edi, [rax - 32] ; cmp edi, 64 ; setb dil ; movzx edi, dil ; call dsp_set_half ; pop rax ; pop rdi
+    xor esi, esi ; cmp eax, 96 ; setae sil ; jmp perf_pedal_set               /* 32..95 = half pedal */
 .Lmb_c1:
     cmp ecx, 1 ; jne .Lmb_c2                            /* mod wheel -> Motion macro 0..+100 */
     mov esi, eax ; shl esi, 16 ; or esi, 0x01B0 ; mov edi, 1 ; push rax ; call log_ctrl ; pop rax

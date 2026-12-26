@@ -1056,6 +1056,8 @@ fc_swell_in:    .float 0.007874016
 fc_swell_sl:    .float 0.0277778
 fc_expr_sl:     .float 0.01
 fc_expr_min:    .float 1.0e-5
+fc_one:         .float 1.0
+fc_half_rel:    .float 0.25
 fc_swell_g:     .float 0.8      /* +5 dB at full */
 fc_swell_oct:   .float 1.0
 
@@ -1587,6 +1589,8 @@ dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
 dsp_expr_tgt:   .zero 4      /* how much expression (CC11) takes off: 0 = nothing */
 dsp_expr_cur:   .zero 4
+dsp_half_on:    .zero 4      /* half pedal: dampers only brush the strings */
+dsp_half_set:   .zero 4      /* voices released that way */
 dsp_trem_ph:    .zero 4
 .balign 8
 dsp_last_on:    .zero 8      /* the voice of the latest note */
@@ -8238,6 +8242,10 @@ dsp_note_off:
     cmp BYTE PTR [rcx + 3], PNO_UNDAMPED ; jb .Ldoff_dmp      /* no damper: no thump, no dulling, the string rings on */
     mov DWORD PTR [rcx + 208], 0 ; mov eax, [rip + fe_undamped_r8] ; mov [rcx + 216], eax ; jmp .Ldoff_nx
 .Ldoff_dmp:
+    cmp DWORD PTR [rip + dsp_half_on], 0 ; je 1f
+    vmovss xmm0, [rip + fc_one] ; vsubss xmm1, xmm0, [rcx + 216] ; vmulss xmm1, xmm1, [rip + fc_half_rel] ; vsubss xmm0, xmm0, xmm1 ; vmovss [rcx + 216], xmm0
+    mov eax, 16 ; sub eax, r8d ; bts [rip + dsp_half_set], eax
+1:
     vmovss xmm0, [rcx + 12] ; vucomiss xmm0, [rip + p1_0015] ; jbe .Ldoff_nx
     vmovss xmm1, [rcx + 8]
     vmovss xmm2, [rip + p1_035] ; vfmadd231ss xmm2, xmm1, [rip + p1_065]
@@ -8247,6 +8255,17 @@ dsp_note_off:
     vmulss xmm2, xmm2, [rip + p1_e4_0042] ; vmovss [rcx + 176 + 8], xmm2
 .Ldoff_nx:
     add rcx, V_SIZE ; dec r8d ; jnz .Ldoff_lp ; xor eax, eax ; ret
+
+.globl dsp_set_half
+/* dsp_set_half(edi = 0/1): half pedal. A piano note let go rings on 4x longer; lifting the foot damps it. */
+dsp_set_half:
+    mov [rip + dsp_half_on], edi ; test edi, edi ; jnz .Lsh_r
+    lea rcx, [rip + dsp_voices] ; xor eax, eax
+.Lsh_l:
+    btr [rip + dsp_half_set], eax ; jnc .Lsh_n ; cmp BYTE PTR [rcx + 1], 4 ; jne .Lsh_n
+    vmovss xmm0, [rip + fc_one] ; vsubss xmm1, xmm0, [rcx + 216] ; vdivss xmm1, xmm1, [rip + fc_half_rel] ; vsubss xmm0, xmm0, xmm1 ; vmovss [rcx + 216], xmm0
+.Lsh_n: add rcx, V_SIZE ; inc eax ; cmp eax, 16 ; jb .Lsh_l
+.Lsh_r: ret
 
 .globl dsp_note_on
 dsp_note_on:
