@@ -118,7 +118,7 @@
 /* General MIDI instrument -> sound texture */
 .Lgm_tex:
     tex 4, 0  ; tex 2, 2 ; tex 2, 0  ; tex 6, 2  ; tex 1, 3 ; tex 1, 7      /* pianos; mallets and music box, tubular bells, dulcimer */
-    tex 5, 9  ; tex 2, 8 ; tex 1, 9 ; tex 8, 7  ; tex 8, 13                /* organs, guitars, basses */
+    tex 5, 9  ; tex 2, 8 ; tex 1, 9 ; tex 5, 7 ; tex 2, 0 ; tex 1, 7 ; tex 8, 13  /* organs, guitars (overdrive and distortion on the sustaining saw voice), basses */
     tex 5, 1  ; tex 2, 7  ; tex 1, 15                /* bowed strings, pizzicato and harp, timpani */
     tex 4, 1  ; tex 3, 6  ; tex 1, 15 ; tex 2, 5 ; tex 1, 8 ; tex 5, 5     /* string ensembles, voices, orchestra hit, brass */
     tex 16, 8 ; tex 8, 10 ; tex 3, 14 ; tex 1, 6 ; tex 4, 14   /* reeds and flutes, leads, pads with a choir pad */

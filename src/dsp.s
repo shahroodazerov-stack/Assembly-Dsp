@@ -8723,7 +8723,7 @@ dsp_apply_params:
 p1_gt_dec:  .float 5.0
 p1_gt_bri:  .float 0.22
 p1_eb_att:  .float 0.003
-p1_eb_dec:  .float 0.32
+p1_eb_dec:  .float 0.13
 p1_eb_pk:   .float 0.32, 0.4, 0.12, 0.03   /* electric bass: a stronger third partial */
 .section .bss
 .globl dsp_guitar
