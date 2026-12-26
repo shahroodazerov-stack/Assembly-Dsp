@@ -1324,6 +1324,9 @@ p2_bell_mode_gain:
 p2_mar_rat:     .float 4.0, 9.2, 9.2, 9.2, 9.2     /* a marimba bar is tuned to 4 times the fundamental */
 p2_mar_gain:    .float .3, .06, 0, 0, 0
 p2_mar_tau:     .float 0.025
+p2_ep_rat:      .float 2.0, 3.0, 4.0, 4.0, 4.0     /* an electric piano's tine: near harmonics, the third strongest */
+p2_ep_gain:     .float .4, .85, .3, 0, 0
+p2_ep_dec:      .float 0.2
 p2_bell_beat_hz:
     .long 0x3F147AE1, 0x3F8F5C29, 0x3FE147AE, 0x40147AE1  /* T2 */
     .long 0x3F51EB85, 0x3FB5C28F, 0x40028F5C, 0x401EB852  /* T3 */
@@ -1599,7 +1602,7 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
     .globl dsp_swell_tgt
 .globl dsp_reed
-dsp_reed:       .zero 4      /* song parts in the flute texture: 0 none, 1 oboe, 2 clarinet (flute texture), 3 marimba (bell texture) */
+dsp_reed:       .zero 4      /* song parts in the flute texture: 0 none, 1 oboe, 2 clarinet (flute texture), 3 marimba, 4 electric piano (bell texture) */
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
@@ -2356,6 +2359,8 @@ dsp_fe_note_on:
 .Lno_dkb:
     cmp DWORD PTR [rip + dsp_reed], 3 ; jne .Lno_dkw ; vdivss xmm1, xmm1, [rip + p2_mar_tau]
 .Lno_dkw:
+    cmp DWORD PTR [rip + dsp_reed], 4 ; jne .Lno_dke ; vmulss xmm1, xmm1, [rip + p2_ep_dec]
+.Lno_dke:
     vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
     cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; jne .Lno_dknh
     lea eax, [r12 - 60] ; vcvtsi2ss xmm1, xmm1, eax ; vminss xmm1, xmm1, [rdi - 124] ; vmulss xmm1, xmm1, [rip + p1_hp_dec + 4] ; vmaxss xmm1, xmm1, [rip + p1_hp_dec + 8]
@@ -6860,6 +6865,8 @@ dsp_phys2_osc_subblock:
 
     cmp DWORD PTR [rip + dsp_reed], 3 ; jne .Lbm_wood ; lea rdx, [rip + p2_mar_rat] ; lea r11, [rip + p2_mar_gain]
 .Lbm_wood:
+    cmp DWORD PTR [rip + dsp_reed], 4 ; jne .Lbm_tine ; lea rdx, [rip + p2_ep_rat] ; lea r11, [rip + p2_ep_gain]
+.Lbm_tine:
     /* Modes 1..3: Independent Radially-Split Inharmonic Modes */
     xor ecx, ecx
 .Lbm_m13:

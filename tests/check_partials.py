@@ -312,6 +312,19 @@ with tempfile.TemporaryDirectory() as d:
     good = ms < 200
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  marimba: 20 dB down after {ms} ms")
+    # Recorded electric pianos (GM 4) are mostly fundamental; as a piano patch the upper partials stood far louder.
+    t = bytes([0, 0xC0, 4, 0, 0x90, 60, 90, 0x8f, 0, 0x80, 60, 0, 0, 0xff, 0x2f, 0])
+    with open(mid, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+    subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][2400:36000]
+    def tone(f):
+        return 20 * math.log10(abs(sum(v * cmath.exp(-2j * math.pi * f * i / 48000) for i, v in enumerate(pcm))) + 1)
+    h = [max(tone(261.63 * k * (1 + d / 1000)) for d in range(-4, 5)) for k in (1, 6)]
+    good = h[1] < h[0] - 37
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  electric piano: partial 6 {h[1] - h[0]:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
