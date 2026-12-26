@@ -218,6 +218,8 @@ try:
         send(0xB0, 64, 127, 0x90, note, 100); time.sleep(0.8); a = rms(tail(0.3))
         send(0x80, note, 0); time.sleep(3); b = rms(tail(0.3))
         send(0xB0, 64, 0); time.sleep(3.2); return a, b, rms(tail(0.2))
+    # The second sound is first made while the soft pedal is down: that must not stay with it.
+    xdo("key", "F6"); time.sleep(0.3); send(0xB0, 67, 127, 0x90, 50, 100); time.sleep(0.3); send(0x80, 50, 0, 0xB0, 67, 0); time.sleep(3)
     high, low, both, mute, single = held("F2", 72), held("F2", 50), held("F3", 72), held("F4", 72), held("F5", 72)
     say = " ".join("/".join(f"{v:.0f}" for v in t) for t in (high, low, both, mute, single))
     check("split: strings below, piano from the split up", low[1] > 0.6 * low[0] > 50 and high[1] < 0.6 * high[0], say)
@@ -238,6 +240,10 @@ try:
         send(0x80, 50, 0); time.sleep(1); v = rms(tail(0.3)); send(0xB0, 64, 0); time.sleep(2.5); return v, rms(tail(0.2))
     off, half = let_go(0), let_go(64)
     check("half pedal reaches the second sound", half[0] > 3 * off[0] and half[1] < half[0] / 3, f"{off} {half}")
+    def level_of(key):
+        xdo("key", key); time.sleep(0.3); send(0x90, 50, 100); time.sleep(0.8); v = rms(tail(0.5)); send(0x80, 50, 0); time.sleep(3); return v
+    main_piano, second_piano = level_of("F5"), level_of("F6")
+    check("a soft pedal held when the second sound began does not stay", second_piano > 0.8 * main_piano, f"{second_piano:.0f} {main_piano:.0f}")
     # Nothing was recording: the last phrase is still there, second sound, kit, pedal and bend included.
     time.sleep(11); xdo("key", "F2"); time.sleep(0.3); size = os.path.getsize(pcm)
     send(0xB0, 64, 127, 0x90, 50, 100, 72, 90); time.sleep(0.5); send(0x99, 38, 100, 0xE0, 0, 96); time.sleep(0.5)
