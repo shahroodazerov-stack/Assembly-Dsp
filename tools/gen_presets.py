@@ -1797,14 +1797,14 @@ CUE_VOICES = {
     (13, 7): dict(decay=(144, 168)),  # quick runs, damped
     # Flute
     # Flute: resonance and breath (noise) push it towards overblowing, a low cutoff makes it hollow
-    (2, 8): dict(lfo_depth=(10, 40), cutoff=(118, 130)), (14, 8): dict(lfo_depth=(10, 40), cutoff=(138, 152)),  # straight tone
+    (2, 8): dict(lfo_depth=(10, 40), cutoff=(118, 130), noise=(130, 150)), (14, 8): dict(lfo_depth=(10, 40), cutoff=(138, 152)),  # straight tone
     (11, 8): dict(drive=(120, 170), reso=(132, 148), noise=(160, 190)),  # overblown shriek
     (9, 8): dict(cutoff=(136, 150), noise=(150, 180)),  # smoky
-    (0, 8): dict(noise=(90, 110)), (1, 8): dict(cutoff=(128, 142), noise=(150, 180)),  # breathy; into cold air
-    (10, 8): dict(noise=(110, 130)), (4, 8): dict(noise=(100, 120)),
+    (0, 8): dict(noise=(108, 126)), (1, 8): dict(cutoff=(128, 142), noise=(150, 180)),  # breathy; into cold air
+    (10, 8): dict(noise=(140, 170)), (4, 8): dict(noise=(140, 170)),
     (7, 8): dict(noise=(150, 180), reso=(90, 120), sub=(0, 0)),  # thin
     (3, 8): dict(cutoff=(146, 160)),  # airy, caring
-    (13, 8): dict(reso=(80, 110)), (15, 8): dict(reso=(90, 120)), (6, 8): dict(reso=(90, 120)),  # perky, soaring, bold
+    (13, 8): dict(reso=(80, 110)), (15, 8): dict(reso=(90, 120), noise=(130, 150)), (6, 8): dict(reso=(90, 120)),  # perky, soaring, bold
     # Organ (mix = upperwork, sub = 16' stop, lfo_shape 3 = tremulant): only large organs draw the 16'.
     # Small pipes speak at once (attack 12-18 = 20-42 ms); the organ that drifts (12) and those that bloom keep their swell.
     **{(c, 9): dict(sub=(28, 60)) for c in (0, 1, 5, 6, 7, 9)},
