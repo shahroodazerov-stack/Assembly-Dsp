@@ -217,6 +217,7 @@ denormal stalls.
   Above C3 they start as loud as before but swell to a higher level (`st_swell`), up to 5 dB more at velocity 30 from C4 up.
   **Trumpet bloom:** the same fill, over about 0.3 s: held notes end 2 dB above their start, 1 dB when loud. Short notes keep their level.
   **Trumpet release:** never faster than recorded trumpets, about 130 ms to -20 dB (`br_rel_min`), so back-to-back notes dip less.
+  Once the key is up the fill stops where it is, for trumpets and soft strings, so a very short note does not swell as it ends.
   **Held notes:** below C4 a string section's level wanders more, by about 1.9 dB at C3 and below as in recorded
   sections, growing over the first second so short notes stay even. Brass vibrato follows the square of the
   depth: about 1 cent at preset depths, as in recordings, and unchanged at full depth. Horns use about twice that rule, up to the same maximum.
