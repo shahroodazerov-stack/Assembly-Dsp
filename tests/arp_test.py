@@ -53,6 +53,11 @@ try:
     xdo("key", "grave"); xdo("key", "grave"); xdo("key", "grave")   # back to off
     p, t, ends = play(5, 0, 60, 64)
     check("off: notes sound together as before", p == [60, 64] and ends and app.poll() is None, p)
+    for at in ((338, 402), (455, 402)):               # the buttons: arp up, then 4 -> 1 per beat
+        xdo("mousemove", *map(str, at), "click", "1"); time.sleep(0.3)
+    p, t, ends = play(6, 0, 67, 60)
+    step = [b - a for a, b in zip(t, t[1:])]
+    check("mouse: up, one per beat", p[:3] == [60, 67, 60] and all(abs(s - 0.6) < 0.03 for s in step) and ends, f"{p} {step[:3]}")
 finally:
     for pr in reversed(procs):
         if pr.poll() is None:
