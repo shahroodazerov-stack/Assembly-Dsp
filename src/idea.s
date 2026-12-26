@@ -52,7 +52,7 @@ log_n:      .zero 4
 log_t0:     .zero 4
 log_now:    .zero 4                /* frames rendered so far */
 log_take:   .zero 4                /* 1 = a WAV take is running */
-log_ctl:    .zero 12               /* last bend, wheel and pressure: status | data */
+log_ctl:    .zero 16               /* last bend, wheel, pressure and expression: status | data */
 
 .section .text
 /* log_note(edi = status without channel, esi, edx = data): keeps every register but rax */
@@ -91,7 +91,7 @@ log_start:
     cmp DWORD PTR [rip + perf_pedal], 0 ; je 1f ; mov esi, 0xB0 | 64 << 8 | 127 << 16 ; call .Llc_go
 1:  xor ebx, ebx
 2:  lea rcx, [rip + log_ctl] ; mov esi, [rcx + rbx*4] ; test esi, esi ; jz 3f ; call .Llc_go
-3:  inc ebx ; cmp ebx, 3 ; jb 2b ; pop rbx ; ret
+3:  inc ebx ; cmp ebx, 4 ; jb 2b ; pop rbx ; ret
 
 /* .Lout(eax = message, edx = bytes, ecx = frame since the start): rbp = writer, r12 = output pointer; keeps ecx */
 .Lout:

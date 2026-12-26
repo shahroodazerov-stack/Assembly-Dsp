@@ -378,7 +378,7 @@ perf_tick:
 .Lmp_r: mov eax, r14d ; pop r14 ; pop r13 ; pop rbx ; ret
 
 .Lmidi_panic:
-    mov edi, 8192 ; call dsp_set_bend ; xor edi, edi ; mov [rip + perf_swell], di ; call dsp_set_swell
+    mov edi, 8192 ; call dsp_set_bend ; xor edi, edi ; mov [rip + perf_swell], di ; call dsp_set_swell ; mov edi, 127 ; call dsp_set_expr
     mov edi, PF_MIDI ; mov esi, PF_KEYS ; call .Lrelease_range
     mov edi, PD_MIDI ; xor esi, esi ; jmp perf_pedal_set
 
@@ -420,7 +420,10 @@ perf_midi_msg:
 .Lswell:                                                /* the stronger of wheel and pressure; keeps eax */
     movzx edi, BYTE PTR [rip + perf_swell] ; movzx ecx, BYTE PTR [rip + perf_swell + 1]
     cmp edi, ecx ; cmovb edi, ecx ; jmp dsp_set_swell
-.Lmb_c2: cmp ecx, 120 ; je .Lmb_off ; cmp ecx, 123 ; jne .Lmb_r
+.Lmb_c2: cmp ecx, 11 ; jne .Lmb_c3                     /* expression */
+    mov esi, eax ; shl esi, 16 ; or esi, 0x0BB0 ; mov edi, 3 ; push rax ; call log_ctrl ; pop rax ; mov edi, eax ; jmp dsp_set_expr
+.Lmb_c3: cmp ecx, 121 ; jne .Lmb_c4 ; mov edi, 127 ; jmp dsp_set_expr   /* reset all controllers */
+.Lmb_c4: cmp ecx, 120 ; je .Lmb_off ; cmp ecx, 123 ; jne .Lmb_r
 .Lmb_off:                                               /* this channel's notes and pedal only */
     push r8 ; mov edi, r8d ; shl edi, 7 ; add edi, PF_MIDI ; lea esi, [rdi + 128] ; call .Lrelease_range
     pop r8 ; xor edi, edi ; bts edi, r8d ; xor esi, esi ; jmp perf_pedal_set
