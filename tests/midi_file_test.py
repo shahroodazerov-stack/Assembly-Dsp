@@ -155,6 +155,14 @@ g, h = rough(pick(25)[2400:26400]), rough(pick(46)[2400:26400])
 check("a guitar is mellower than a harp", g < 0.7 * h, f"brightness {g:.3f} against {h:.3f}")
 
 
+def ring(p):                       # how much of a held E2 is left after 2 s
+    x = stereo(smf(track(prog(p, 0), (0, on(40, 90)), (3840, off(40)))), "--parts", "auto", "--preset", "512")[1]
+    return math.sqrt(sum(v * v for v in x[96000:100800]) / sum(v * v for v in x[4800:9600]))
+
+
+check("an electric bass is plucked, it does not hold like the upright", ring(33) < 0.3 * ring(32), f"{ring(33):.3f} against {ring(32):.3f}")
+
+
 def decay(program):
     _, a, b = stereo(smf(track(prog(program, 0), *[(0, on(n, 110)) for n in (60, 64, 67)], (480, off(60)), (0, off(64)), (0, off(67)))),
                      "--parts", "auto", "--preset", "741")
