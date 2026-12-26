@@ -7107,7 +7107,10 @@ dsp_phys2_osc_subblock:
     mov eax, [rip + dsp_reed] ; dec eax ; cmp eax, 5 ; ja .Lfl_nr ; inc eax
     shl eax, 4 ; lea rcx, [rip + p2_reed - 16] ; add rcx, rax
     vmovss xmm1, [rcx] ; vmovss xmm2, [rcx + 4] ; vmovss xmm3, [rcx + 8]
-    vmovss [rsp + 160], xmm1 ; vmovss [rsp + 164], xmm2 ; vmovss [rsp + 168], xmm3
+    cmp eax, 3 * 16 ; jb 1f ; cmp eax, 4 * 16 ; ja 1f   /* sax and tuba blown harder are brighter: partials x 2 v^2 */
+    vmovss xmm7, [r15 + V_VEL] ; vmulss xmm7, xmm7, xmm7 ; vaddss xmm7, xmm7, xmm7
+    vmulss xmm1, xmm1, xmm7 ; vmulss xmm2, xmm2, xmm7 ; vmulss xmm3, xmm3, xmm7
+1:  vmovss [rsp + 160], xmm1 ; vmovss [rsp + 164], xmm2 ; vmovss [rsp + 168], xmm3
 .Lfl_nr:
     /* norm_jet = 1 / (1 + 0.38*b2 + 0.30*b3 + 0.20*b4) */
     vmovss xmm0, [rbp - 128]
