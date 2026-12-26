@@ -54,6 +54,9 @@ loop_at:    .zero 4
 .globl loop_comp
 loop_comp:  .zero 4                /* how late played notes are: LP_LAG, but 0 for the arpeggiator, which is not */                /* place in the loop of the block that was mixed last, -1 = none */
 .balign 8
+lp_kept:  .zero 16                 /* grid, due, beats, early of the loop that was emptied */
+lp_redo:  .zero 4                  /* layers above loop_layers that can come back */
+.balign 8
 lp_drop:  .zero 8                  /* undone layer that still has to fade out */
 .globl loop_state, loop_layers, loop_pos, loop_len
 loop_state:  .zero 4               /* 0 empty, 1 waiting for the first note, 2 first phrase, 3 playing, 4 adding a layer, 5 stopped */
@@ -80,6 +83,9 @@ lp_gain:  .zero 4                  /* limiter, 0 = not running */
 .section .text
 /* .Lmap(esi = layer) -> SF set on failure */
 .Lmap:
+    push rbx ; push rsi ; mov ebx, esi ; mov DWORD PTR [rip + lp_redo], 0 ; mov QWORD PTR [rip + lp_drop], 0
+2:  cmp ebx, LP_LAYERS ; jae 3f ; lea rcx, [rip + lp_ptr] ; xor edi, edi ; xchg rdi, [rcx + rbx*8] ; inc ebx ; test rdi, rdi ; jz 2b ; call .Lunmap ; jmp 2b
+3:  pop rsi ; pop rbx
     push rsi ; xor edi, edi ; mov esi, LP_BYTES ; mov edx, PROT_READ|PROT_WRITE ; mov r10d, MAP_PRIVATE|MAP_ANONYMOUS ; mov r8, -1 ; xor r9d, r9d
     mov eax, NR_mmap ; syscall ; pop rsi ; test rax, rax ; js 1f ; lea rcx, [rip + lp_ptr] ; mov [rcx + rsi*8], rax
 1:  ret
@@ -174,17 +180,29 @@ loop_stop:
 1:  call .Lcut ; mov DWORD PTR [rip + lp_new], 0 ; mov DWORD PTR [rip + loop_state], 5 ; mov DWORD PTR [rip + lp_edge], 2 ; jmp .Lone
 .Lplay: mov DWORD PTR [rip + loop_state], 3 ; mov DWORD PTR [rip + loop_pos], 0 ; mov DWORD PTR [rip + lp_edge], 1 ; jmp .Lone
 
-/* loop_undo -> eax = 1: stop waiting, or take the last layer away; without layers the loop is empty */
+/* loop_undo -> eax = 1: stop waiting, or take the last layer away; without layers the loop is empty.
+ * A layer taken from a closed loop stays in memory, so loop_redo can bring it back. */
 loop_undo:
     mov eax, [rip + loop_state] ; test eax, eax ; jz .Lone ; cmp eax, 4 ; jne 1f
     mov DWORD PTR [rip + loop_state], 3 ; xor eax, eax ; xchg eax, [rip + lp_new] ; test eax, eax ; jnz .Lone
-1:  mov DWORD PTR [rip + lp_wr], 0 ; mov rdi, [rip + lp_drop] ; test rdi, rdi ; jz 2f ; call .Lunmap                   /* two undos within one block */
-2:  xor eax, eax ; mov ecx, [rip + loop_layers] ; sub ecx, 1 ; adc ecx, 0 ; mov [rip + loop_layers], ecx ; lea rdx, [rip + lp_ptr] ; xchg rax, [rdx + rcx*8] ; mov [rip + lp_drop], rax
-    btr DWORD PTR [rip + lp_muted], ecx ; btr DWORD PTR [rip + loop_muted], ecx ; jnc 4f
-    mov rdi, rax ; mov QWORD PTR [rip + lp_drop], 0 ; push rax ; call .Lunmap ; pop rax ; jmp 3f                /* muted: nothing to fade */
-4:
-    cmp DWORD PTR [rip + loop_state], 3 ; je 3f ; mov rdi, rax ; mov QWORD PTR [rip + lp_drop], 0 ; call .Lunmap        /* was not sounding */
-3:  cmp DWORD PTR [rip + loop_layers], 0 ; jne .Lone ; mov DWORD PTR [rip + loop_state], 0 ; call .Lloose ; jmp .Lone
+1:  mov DWORD PTR [rip + lp_wr], 0
+    mov ecx, [rip + loop_layers] ; sub ecx, 1 ; adc ecx, 0 ; mov [rip + loop_layers], ecx ; lea rdx, [rip + lp_ptr] ; mov rax, [rdx + rcx*8]
+    btr DWORD PTR [rip + lp_muted], ecx ; btr DWORD PTR [rip + loop_muted], ecx ; setc r8b
+    cmp DWORD PTR [rip + loop_state], 3 ; jb 4f                                                                       /* never closed: gone */
+    inc DWORD PTR [rip + lp_redo] ; cmp DWORD PTR [rip + loop_state], 3 ; jne 3f ; test r8b, r8b ; jnz 3f
+    mov [rip + lp_drop], rax ; jmp 3f                                                                                  /* fades out */
+4:  mov QWORD PTR [rdx + rcx*8], 0 ; test rax, rax ; jz 3f ; mov rdi, rax ; call .Lunmap
+3:  cmp DWORD PTR [rip + loop_layers], 0 ; jne .Lone ; mov DWORD PTR [rip + loop_state], 0
+    lea rsi, [rip + loop_grid] ; lea rdi, [rip + lp_kept] ; mov ecx, 4 ; rep movsd ; call .Lloose ; jmp .Lone
+
+/* loop_redo -> eax = 1: the layer taken away last comes back */
+.globl loop_redo
+loop_redo:
+    cmp DWORD PTR [rip + lp_redo], 0 ; je .Lone ; mov eax, [rip + loop_state] ; mov ecx, [rip + loop_layers]
+    test eax, eax ; jz 1f ; cmp eax, 3 ; je 2f ; cmp eax, 5 ; jne .Lone
+2:  bts DWORD PTR [rip + lp_muted], ecx ; jmp 3f                                                                       /* fades in */
+1:  lea rsi, [rip + lp_kept] ; lea rdi, [rip + loop_grid] ; mov ecx, 4 ; rep movsd ; xor ecx, ecx ; call .Lplay
+3:  btr DWORD PTR [rip + loop_muted], ecx ; inc DWORD PTR [rip + loop_layers] ; dec DWORD PTR [rip + lp_redo] ; jmp .Lone
 
 /* loop_mute(esi = layer from 0) -> eax = 1 */
 .globl loop_mute
@@ -237,7 +255,7 @@ loop_saved:
     mov eax, [rsp + 40] ; test ebx, ebx ; jnz 3f ; mov r13d, eax
 3:  cmp eax, r13d ; jne 4f ; mov esi, ebx ; call .Lmap ; js 4f
     lea rsi, [rip + lp_ptr] ; mov rsi, [rsi + rbx*8] ; mov edi, r12d ; mov edx, r13d ; call io_read_all ; cmp rax, r13 ; je 6f
-    lea rsi, [rip + lp_ptr] ; mov rdi, [rsi + rbx*8] ; call .Lunmap
+    lea rsi, [rip + lp_ptr] ; mov rdi, [rsi + rbx*8] ; mov QWORD PTR [rsi + rbx*8], 0 ; call .Lunmap
 4:  mov edi, r12d ; call io_close
 5:  add rsp, 112 ; mov eax, ebx ; shr r13d, 2 ; mov ecx, r13d ; pop r13 ; pop r12 ; pop rbx ; test eax, eax ; jz .Lnone
     mov [rip + loop_layers], eax ; mov [rip + loop_len], ecx ; call .Lloose ; call .Lplay ; jmp loop_fit
@@ -273,7 +291,6 @@ loop_mix:
     mov r13, [rip + lp_drop] ; test r13, r13 ; jz .Lmx_w ; mov QWORD PTR [rip + lp_drop], 0
     inc r15d
     lea rsi, [r13 + r12*4] ; movss xmm0, [rip + .Lk_one] ; movss xmm1, [rip + .Lk_down] ; lea rdi, [rip + lp_acc] ; call .Lacc
-    mov rdi, r13 ; call .Lunmap
     /* store */
 .Lmx_w:
     cmp DWORD PTR [rip + lp_wr], 0 ; je .Lmx_p

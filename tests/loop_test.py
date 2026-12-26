@@ -55,6 +55,12 @@ try:
     # The limiter of the two layers lets go over a few time constants: wait them out.
     xdo("key", "BackSpace"); time.sleep(n / 48000 + 2.5)
     check("undo brings the first phrase back", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
+    xdo("key", "shift+BackSpace"); time.sleep(n / 48000 * 2 + 0.5)
+    check("Shift+Backspace brings the layer back", same(heard(n / 48000)[-n:], two[-n:]) <= 8)
+    xdo("key", "BackSpace"); time.sleep(n / 48000 + 2.5)
+    check("and it can be removed again", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
+    xdo("key", "BackSpace"); time.sleep(8); xdo("key", "shift+BackSpace"); time.sleep(n / 48000 * 2 + 0.5)
+    check("even the only layer comes back", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
     xdo("key", "period"); time.sleep(1.5); size = os.path.getsize(pcm); time.sleep(0.5)
     check("stop is silent and frees the player", os.path.getsize(pcm) == size and abs(heard(0.01)[-1]) < 200, heard(0.01)[-1])
     xdo("key", "period"); time.sleep(n / 48000 + 1); check("and starts again", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
