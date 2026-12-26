@@ -1077,6 +1077,8 @@ fe_tex_soft_oct:.byte 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 4, 3, 0, 3
 fc_leg_reach:   .float 1.0, 0.0, 0.0, 0.0, 0.7, 1.0, 0.0, 0.3
 fc_leg_sl:      .float 0.991701
 fc_leg_rel:     .float 0.997226
+st_stac_k:      .float 2.6041667e-4  /* 2.5 / 9600 samples */
+st_stac_max:    .float 2.5
 fc_leg_rel_lo:  .float 0.995
 fc_leg_a90:     .float 2.314815e-4  /* 1 / (0.09 s * 48000) */
 fc_leg_a30:     .float 6.944444e-4
@@ -8241,6 +8243,11 @@ dsp_note_off:
     vmovss xmm1, [rip + fc_leg_rel_lo]      /* a low bowed note lets go sooner, or it muddies the next one's pitch */
 1:  vmovss xmm0, [rcx + 216] ; vminss xmm0, xmm0, xmm1 ; vmovss [rcx + 216], xmm0
 .Ldoff_nlg:
+    /* A short bowed stroke is stopped by the bow: release up to 3.5x faster under 0.15 s, as usual from 0.35 s */
+    cmp DWORD PTR [rip + p_base + 4], 1 ; jne 1f ; cmp DWORD PTR [rip + p_base + PO_BIAS + PO_SUSTAIN], 0 ; je 1f
+    mov eax, 16800 ; sub eax, [rcx + 4] ; jle 1f ; vcvtsi2ss xmm0, xmm0, eax ; vmulss xmm0, xmm0, [rip + st_stac_k] ; vminss xmm0, xmm0, [rip + st_stac_max] ; vaddss xmm0, xmm0, [rip + fc_one]
+    vmovss xmm1, [rip + fc_one] ; vsubss xmm1, xmm1, [rcx + 216] ; vmulss xmm1, xmm1, xmm0 ; vmovss xmm0, [rip + fc_one] ; vsubss xmm0, xmm0, xmm1 ; vmovss [rcx + 216], xmm0
+1:
     mov BYTE PTR [rcx + 2], 0 ; mov BYTE PTR [rcx + 1], 4
     vmovss xmm0, [rcx + 12] ; vmaxss xmm0, xmm0, [rip + fe_0001_f]
     vmovss [rcx + 208], xmm0
