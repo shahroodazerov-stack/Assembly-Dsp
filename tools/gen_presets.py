@@ -1822,7 +1822,8 @@ CUE_VOICES = {
     (10, 10): dict(mix=(0, 10), sub=(0, 0), cutoff=(186, 204)),  # thin shimmer
     (14, 10): dict(sub=(190, 220)),  # pedal weight
     (0, 10): dict(cutoff=(236, 248), sub=(16, 40)), (6, 10): dict(cutoff=(238, 250), reso=(56, 76)),
-    (5, 10): dict(cutoff=(244, 255), reso=(56, 76), sub=(8, 32)),  # wide-open filters
+    (5, 10): dict(cutoff=(244, 255), reso=(56, 76), sub=(8, 32), attack=(72, 92)),  # wide-open filters, rising
+    (0, 6): dict(attack=(84, 100)),  # rising through cathedral air
     (11, 10): dict(cutoff=(246, 255), reso=(100, 130), drive=(150, 200), noise=(70, 100)),  # wall of fire
     (15, 10): dict(cutoff=(246, 255), reso=(70, 92)),
     # Noise texture (ftype 0/1 low-pass, 2 band, 3 high-pass)

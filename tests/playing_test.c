@@ -4,6 +4,8 @@ typedef short s16;
 extern int dsp_trigger_voicing(int preset, int note, int voicing, const signed char *macros);
 extern int dsp_render_block(s16 *out, int frames), dsp_note_on(void *unused, int note, int vel), dsp_note_off(int note);
 extern void dsp_set_swell(int);
+extern void dsp_set_expr(int);
+extern void dsp_set_half(int);
 extern unsigned char dsp_voices[];
 enum { N = 24000, V_SIZE = 512, V_GATE = 2, V_NOTE = 3 };
 static s16 a[2 * N], b[2 * N], gap[2 * 480];
@@ -209,6 +211,32 @@ static long ring(void) {
     }
     return after * 100 / (held / 100 + 1);
 }
+/* Held level with expression at 64 against full, energy x1000 (GM curve: 1000 * (64/127)^4 = 64). */
+static long expr(void) {
+    unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 1);
+    long full, half;
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p);
+    dsp_note_on(0, 64, 100); dsp_render_block(a, N); full = energy(a + 2 * 12000, 9600);
+    dsp_note_off(64); for (int i = 0; i < 260; i++) dsp_render_block(gap, 480);
+    dsp_init(p); dsp_set_expr(64);
+    dsp_note_on(0, 64, 100); dsp_render_block(b, N); half = energy(b + 2 * 12000, 9600);
+    dsp_note_off(64); dsp_set_expr(127); for (int i = 0; i < 260; i++) dsp_render_block(gap, 480);
+    return half * 1000 / (full + 1);
+}
+/* Dry piano, energy 0.4..0.5 s after release, with half pedal (1) or without (0); lift = foot up after 0.5 s, then 0.4..0.5 s later. */
+static long half(int on, int lift) {
+    unsigned char p[40], *q = preset_get(0);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p); dsp_set_half(on);
+    dsp_note_on(0, 60, 100); dsp_render_block(a, N); dsp_note_off(60); dsp_render_block(b, N);
+    if (lift) { dsp_set_half(0); dsp_render_block(b, N); }
+    long e = energy(b + 2 * 19200, 4800);
+    dsp_set_half(0); for (int i = 0; i < 400; i++) dsp_render_block(gap, 480);
+    return e;
+}
 /* Loudest / quietest 0.1 s (energy x100) of a dry held string note from 1 to 3 s, average of 4 notes. */
 static long heave(int note) {
     unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 1);
@@ -299,6 +327,8 @@ static int run(void) {
     if (slur() > 250 || !duet()) return 21;                                                 /* slurred: one note gives way to the next, without a jump in level */
     if (fill(6 * 256 + 7 * 16 + 5, 75) < 92) return 20;                                      /* a trumpet speaks at once, then blooms */
     if (ring() < 50) { return 22; }                                                          /* a released trumpet rings on briefly */
+    { long e = expr(); if (e < 30 || e > 120) return 23; }                                   /* CC11 expression follows the GM curve */
+    { long n = half(0, 0), h = half(1, 0); if (h < 4 * n + 4 || half(1, 1) * 8 > h) return 24; }   /* half pedal lets a note ring longer, lifting damps it */
     if (heave(36) < 400) return 18;                                                          /* a held low string section moves in level */
     if (brass_vibrato(60) > 2400 || brass_vibrato(255) < 5000) return 19;                     /* trumpet: hardly any vibrato at preset depths, still wide at full depth */
     if (fill(4 * 256 + 4 * 16 + 1, 30) * 2 < fill(4 * 256 + 4 * 16 + 1, 110) * 7) return 17;                                             /* a softly bowed note fills out slowly */
