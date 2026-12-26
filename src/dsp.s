@@ -772,14 +772,14 @@ ch_spk_k:     .float 2.7
 ch_spk_lo:    .float -32.0      /* treble voices speak at most ~3x faster than the cue's attack */
 st_fill_v:    .float 0.75       /* only below this velocity, */
 st_fill_k:    .float 0.9        /* and this much per unit of velocity below it */
-st_fill_t:    .float 4.1666667e-5  /* 1 / (0.5 s * 48000) */
+st_fill_t:    .float 3.4722222e-5  /* 1 / (0.6 s * 48000) */
 leg_dk:       .float 0.29      /* 3 dB */
 leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
 leg_dk_up:    .float 0.0011105 /* 150 ms */
-st_swell:     .float 0.135      /* per semitone above F#3, up to F#4, and per unit of fill */
+st_swell:     .float 0.135      /* per semitone above C3, up to C4, and per unit of fill */
 br_fill_v:    .float 1.08       /* a trumpet swells by this minus the velocity, at most br_fill_max */
 br_fill_max:  .float 0.28
-br_fill_t:    .float 1.6666667  /* 0.5 s / 0.3 s */
+br_fill_t:    .float 2.0        /* 0.6 s / 0.3 s */
 st_heave:     .float 0.06       /* slow level wander per semitone below C4 */
 br_vib_k:     .float 83.333333, 175 /* trumpet: 1 / PO_VIB at full depth; horns use about twice as much */
 st_heave_t:   .float 2.0833333e-5 /* 1 / (1 s * 48000) */
@@ -2249,10 +2249,10 @@ dsp_fe_note_on:
     vmovss xmm3, [rip + fe_spk_slow] ; vsubss xmm3, xmm3, [rbx + PO_ATT_TAU] ; vmulss xmm3, xmm3, [rip + fe_spk_slow_k]
     vminss xmm3, xmm3, [rdi - 128] ; vmaxss xmm3, xmm3, [rdi - 124]     /* not where the cue swells slowly anyway */
     vmulss xmm0, xmm0, xmm3
-    /* Trumpets and soft high strings do not start quieter for it but swell to a higher level: gain g, fill 1 - (1 - fill) / g */
+    /* Trumpets and soft strings above C3 do not start quieter for it but swell to a higher level: gain g, fill 1 - (1 - fill) / g */
     vaddss xmm3, xmm0, [rdi - 128] ; cmp eax, 5 ; jne .Lno_fill_st ; vxorps xmm0, xmm0, xmm0 ; jmp .Lno_fill_g
 .Lno_fill_st:
-    lea ecx, [r12 - 54] ; xor edx, edx ; cmp ecx, edx ; cmovl ecx, edx ; mov edx, 12 ; cmp ecx, edx ; cmovg ecx, edx
+    lea ecx, [r12 - 48] ; xor edx, edx ; cmp ecx, edx ; cmovl ecx, edx ; mov edx, 12 ; cmp ecx, edx ; cmovg ecx, edx
     vcvtsi2ss xmm3, xmm3, ecx ; vmulss xmm3, xmm3, [rip + st_swell] ; vfmadd213ss xmm3, xmm0, [rdi - 128]
 .Lno_fill_g:
     vmulss xmm2, xmm3, [rbp + VF_VEL_AMP] ; vmovss [rbp + VF_VEL_AMP], xmm2
@@ -3059,7 +3059,7 @@ dsp_fe_block_env:
     /* 6. Exact C0-continuous 48 kHz FEB_AMP_BUF[s*8] */
     vmovss xmm3, [rsp + 36]                 /* env_next */
     vmulss xmm3, xmm3, xmm2                 /* * plk_blend */
-    /* Trumpets and softly bowed strings speak at once but take longer to fill out: gain 1 - fill / (1 + (t / T)^4), T 0.5 s, trumpet 0.3 s */
+    /* Trumpets and softly bowed strings speak at once but take longer to fill out: gain 1 - fill / (1 + (t / T)^4), T 0.6 s, trumpet 0.3 s */
     vmovss xmm0, [r15 + V_FILL] ; vucomiss xmm0, [rdi - 124] ; jbe .Lbe_nfill
     vcvtsi2ss xmm1, xmm1, DWORD PTR [r15 + V_AGE] ; vmulss xmm1, xmm1, [rip + st_fill_t]
     cmp DWORD PTR [rbx + PO_TEXTURE], 5 ; jne .Lbe_fill_st ; vmulss xmm1, xmm1, [rip + br_fill_t]
