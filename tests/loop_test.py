@@ -48,7 +48,12 @@ try:
     whole = heard(1.2 * n / 48000 + 0.1)[-n:]
     same = lambda a, b: min(np.abs(np.roll(a, k) - b).max() for k in range(0, n, 384))
     check("Backspace in the search leaves the loop alone", same(whole, two[-n:]) <= 2)
-    xdo("key", "BackSpace"); time.sleep(n / 48000 + 0.8)
+    xdo("key", "shift+2"); time.sleep(n / 48000 * 2 + 0.5)
+    check("Shift+2 mutes the second layer", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
+    xdo("key", "shift+2"); time.sleep(n / 48000 * 2 + 0.5)
+    check("and brings it back", same(heard(n / 48000)[-n:], two[-n:]) <= 8)
+    # The limiter of the two layers lets go over a few time constants: wait them out.
+    xdo("key", "BackSpace"); time.sleep(n / 48000 + 2.5)
     check("undo brings the first phrase back", same(heard(n / 48000)[-n:], first[-n:]) <= 2)
     xdo("key", "period"); time.sleep(1.5); size = os.path.getsize(pcm); time.sleep(0.5)
     check("stop is silent and frees the player", os.path.getsize(pcm) == size and abs(heard(0.01)[-1]) < 200, heard(0.01)[-1])
