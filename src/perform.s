@@ -76,6 +76,9 @@
 .equ SG_QN,     244                /* events waiting in perf_q */
 .equ SG_SIZE,   248
 .equ Q_MAX,     512
+.equ PB_N,      240                /* 5 ms */
+.equ PB_BLOCKS, 240                /* 1.2 s probe */
+.equ PB_MAX,    19200              /* slow parts lead by at most 400 ms */
 .equ MF_TAIL,       60*48000       /* room for the last part's release and reverb */
 .equ MF_MAX_MIX,    2*3600*48000   /* part mixes live in memory: 8 bytes per frame */
 .equ MAP_NORESERVE, 0x4000
@@ -158,6 +161,9 @@ perf_wav:       .space WAV_HDR
 .balign 32
 perf_blk:       .space MF_BLOCK * 4
 perf_q:         .space Q_MAX * 16      /* delayed song events: due frame, message */
+perf_env:       .space PB_BLOCKS * 8    /* probe note loudness per 5 ms */
+perf_lead:      .space 16 * 4           /* frames each channel's part starts early */
+perf_note:      .space 16               /* its first note */
 perf_ui:        .space UI_SIZE         /* stand-in UI state for offline renders */
 perf_trk:       .space MF_TRACKS * TK_SIZE
 .balign 4
@@ -613,36 +619,33 @@ perf_rec_write:
 .Lse_x:  pop r14 ; pop r13 ; jmp .Ltk_stop
 .Lse_scn:                                                          /* scan: which channels play notes? */
     bt [rbp + SG_MASK], ecx ; jnc .Lse_ok ; mov edx, r13d ; and edx, 0xF0 ; cmp edx, 0x90 ; jne .Lse_ok
-    test eax, eax ; jz .Lse_ok ; bts [rbp + SG_USED], ecx ; jmp .Lse_ok
+    test eax, eax ; jz .Lse_ok ; bts [rbp + SG_USED], ecx ; jc .Lse_ok
+    lea rdx, [rip + perf_note] ; mov [rdx + rcx], r14b ; jmp .Lse_ok                                        /* first note: the probe's pitch */
 .Lmidi_byte_st: mov eax, r13d ; jmp .Lmidi_byte
 
-/* .Llead(edi = cue) -> eax = frames the cue speaks behind a struck one; keeps rcx */
-.Llead:
-    mov eax, edi ; and eax, 15 ; mov edx, edi ; shr edx, 8 ; xor esi, esi
-    cmp eax, 1 ; jne 1f ; cmp edx, 13 ; je .Lld_r ; mov esi, 14400 ; jmp .Lld_r                       /* bowed, not pizzicato: 300 ms */
-1:  cmp eax, 6 ; jne 1f ; mov esi, 17280 ; jmp .Lld_r                                                 /* choir 360 ms */
-1:  cmp eax, 8 ; jne 1f ; mov esi, 13440 ; jmp .Lld_r                                                 /* flute 280 ms */
-1:  cmp eax, 9 ; jne 1f ; mov esi, 6240 ; jmp .Lld_r                                                  /* organ 130 ms */
-1:  cmp eax, 5 ; jne .Lld_r ; mov esi, 8160                                       /* brass 170 ms */
-.Lld_r: mov eax, esi ; ret
+/* .Lslow(edi = cue) -> ZF clear if it speaks late: bowed (not pizzicato), brass, choir, flute, organ; keeps rcx */
+.Lslow:
+    mov eax, edi ; and eax, 15 ; shr edi, 8 ; cmp eax, 1 ; jne 1f ; cmp edi, 13 ; je 2f ; test eax, eax ; ret
+1:  mov edx, 0x360 ; bt edx, eax ; jnc 2f ; test eax, eax ; ret                /* textures 5, 6, 8, 9 */
+2:  xor eax, eax ; ret
 
-/* .Llead_cue(edi = cue, just loaded) -> SG_LEAD: choir, brass and flute speak sooner in scenes with a quick attack,
- * so their lead follows the loaded attack time constant, up to the instrument's own (bows and pipes do not). */
-.Llead_cue:
-    push rdi ; call .Llead ; pop rdi ; and edi, 15
-    cvtss2si ecx, DWORD PTR [rip + .Llk_choir] ; mov edx, 2640
-    cmp edi, 6 ; je 1f
-    cvtss2si ecx, DWORD PTR [rip + .Llk_brass] ; xor edx, edx
-    cmp edi, 5 ; je 1f
-    cvtss2si ecx, DWORD PTR [rip + .Llk_flute]
-    cmp edi, 8 ; jne 2f
-1:  cvtsi2ss xmm0, ecx ; mulss xmm0, DWORD PTR [rip + p_base + 80] ; cvtss2si ecx, xmm0
-    sub ecx, edx ; jns 3f ; xor ecx, ecx
-3:  cmp ecx, eax ; cmovb eax, ecx
-2:  mov [rbp + SG_LEAD], eax ; ret
-.Llk_choir: .float 18240.0          /* frames of lead per second of attack tau */
-.Llk_brass: .float 14400.0
-.Llk_flute: .float 36000.0
+/* .Lprobe(rbp = song state, rbx = channel, its cue just loaded) -> SG_LEAD: play the part's first note unheard and see
+ * when it gets within 10 dB of its loudest, at most PB_MAX. The cue must be loaded again before playing.
+ * ponytail: one pitch per part; probe per register if a wide-ranging line sounds early or late at one end. */
+.Lprobe:
+    push rbx ; push r13 ; push r15
+    mov eax, 0x90 ; call .Lmidi_byte ; lea rax, [rip + perf_note] ; movzx eax, BYTE PTR [rax + rbx] ; call .Lmidi_byte ; mov eax, 100 ; call .Lmidi_byte
+    xor ebx, ebx ; xor r13d, r13d                          /* r13 = loudest 5 ms so far */
+.Lpb_r:
+    lea rdi, [rip + perf_blk] ; mov esi, PB_N ; call dsp_render_block
+    lea rsi, [rip + perf_blk] ; mov ecx, PB_N * 2 ; xor r15d, r15d
+.Lpb_s: movsx rax, WORD PTR [rsi] ; imul rax, rax ; add r15, rax ; add rsi, 2 ; dec ecx ; jnz .Lpb_s
+    lea rax, [rip + perf_env] ; mov [rax + rbx*8], r15 ; cmp r15, r13 ; cmova r13, r15
+    inc ebx ; cmp ebx, PB_BLOCKS ; jb .Lpb_r
+    mov rax, r13 ; xor edx, edx ; mov ecx, 10 ; div rcx ; lea rsi, [rip + perf_env] ; xor ebx, ebx
+.Lpb_f: cmp [rsi + rbx*8], rax ; jae .Lpb_d ; inc ebx ; cmp ebx, PB_BLOCKS - 1 ; jb .Lpb_f
+.Lpb_d: imul eax, ebx, PB_N ; mov ecx, PB_MAX ; cmp eax, ecx ; cmova eax, ecx ; mov [rbp + SG_LEAD], eax
+    pop r15 ; pop r13 ; pop rbx ; ret
 
 /* .Lq_put(r13d = status, r14d = first data byte, eax = second): hold a note or pedal event back so that all parts
  * are heard with the beat -> CF = not held, send it now; keeps eax, r13, r14.
@@ -839,16 +842,21 @@ perf_render_midi:
     mov DWORD PTR [rbp + SG_MODE], SM_MIX ; xor ebx, ebx
     mov edx, [rbp + SG_CUE] ; and edx, -16 ; inc edx ; call .Lsong_load    /* everybody plays in the strings' hall */
     mov edi, 1 ; call dsp_fx_lock_room
-    xor ecx, ecx ; mov DWORD PTR [rbp + SG_LMAX], 0
+    xor ebx, ebx ; mov DWORD PTR [rbp + SG_LMAX], 0                       /* how late does each part speak? */
 .Lsg_lm:
-    bt [rbp + SG_USED], ecx ; jnc .Lsg_ln ; cmp ecx, 9 ; je .Lsg_ln
-    movzx edi, WORD PTR [rbp + SG_CUES + rcx*2] ; call .Llead ; cmp eax, [rbp + SG_LMAX] ; jbe .Lsg_ln ; mov [rbp + SG_LMAX], eax
-.Lsg_ln: inc ecx ; cmp ecx, 16 ; jb .Lsg_lm
+    lea rax, [rip + perf_lead] ; mov DWORD PTR [rax + rbx*4], 0
+    bt [rbp + SG_USED], ebx ; jnc .Lsg_ln ; cmp ebx, 9 ; je .Lsg_ln
+    movzx edi, WORD PTR [rbp + SG_CUES + rbx*2] ; call .Lslow ; jz .Lsg_ln
+    movzx edx, WORD PTR [rbp + SG_CUES + rbx*2] ; call .Lsong_load ; call .Lprobe
+    mov eax, [rbp + SG_LEAD] ; lea rcx, [rip + perf_lead] ; mov [rcx + rbx*4], eax
+    cmp eax, [rbp + SG_LMAX] ; jbe .Lsg_ln ; mov [rbp + SG_LMAX], eax
+.Lsg_ln: inc ebx ; cmp ebx, 16 ; jb .Lsg_lm
+    xor ebx, ebx
 .Lsg_pt:
     bt [rbp + SG_USED], ebx ; jnc .Lsg_pn
     cmp ebx, 9 ; jne .Lsg_pc
     lea rdi, [rip + .Lmsg_drums] ; call io_print ; call drum_init ; mov r14d, [rbp + SG_CUE] ; and r14d, -16   /* hall send of the scene's piano */
-    mov BYTE PTR [rbp + SG_SEAT], 64 ; mov DWORD PTR [rbp + SG_TRIM], 16 ; mov DWORD PTR [rbp + SG_LEAD], 0 ; jmp .Lsg_pp
+    mov BYTE PTR [rbp + SG_SEAT], 64 ; mov DWORD PTR [rbp + SG_TRIM], 16 ; jmp .Lsg_pp
 .Lsg_pc:
     movzx r14d, WORD PTR [rbp + SG_CUES + rbx*2]
     sub rsp, 160 ; lea eax, [rbx + 1] ; mov [rsp], rax ; mov [rsp + 8], r14 ; lea rax, [rsp + 24] ; mov [rsp + 16], rax
@@ -859,7 +867,8 @@ perf_render_midi:
     mov [rbp + SG_SEAT], cl ; movzx ecx, BYTE PTR [rdx + rax*2 + 1] ; lea rdx, [rip + .Lgm_tex] ; movzx eax, BYTE PTR [rdx + rax]
     xor eax, r14d ; test al, 15 ; mov eax, 16 ; cmovnz ecx, eax ; mov [rbp + SG_TRIM], ecx   /* level only fits its own texture */
 .Lsg_pp: xor eax, eax ; bts eax, ebx ; mov [rbp + SG_MASK], eax
-    mov edx, r14d ; call .Lsong_load ; mov edi, [r12 + UI_CUR_PRESET] ; call .Llead_cue ; call .Lsong_play ; jc .Lsg_x
+    mov edx, r14d ; call .Lsong_load ; lea rax, [rip + perf_lead] ; mov eax, [rax + rbx*4] ; mov [rbp + SG_LEAD], eax
+    call .Lsong_play ; jc .Lsg_x
 .Lsg_pn: inc ebx ; cmp ebx, 16 ; jb .Lsg_pt
 
     /* Turn the whole mix down only if its peak needs it, so nothing clips or pumps */

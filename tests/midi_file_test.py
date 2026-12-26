@@ -144,7 +144,7 @@ check("song timing repeats exactly", x == again)
 
 r, l, rt = stereo(duo(), "--parts", "auto", "--preset", "741")
 check("instruments pick the sounds", [v.split()[1:3] for v in r.stdout.splitlines()[:2]] == [["1:", "0736"], ["2:", "0737"]], r.stdout.split("\n")[:2])
-check("hard left pan", level(l, 67, 0.3, 0.2) > 10 * level(rt, 67, 0.3, 0.2) and level(rt, 60, 0.2) > 100)
+check("hard left pan", level(l, 67, 0.2, 0.2) > 10 * level(rt, 67, 0.2, 0.2) and level(rt, 60, 0.6) > 100)   # strings alone: they lead the piano
 far = level(l, 67, 3.5) / level(rt, 67, 3.5)
 check("the room answers a hard-left player from both sides", 1 / 3 < far < 3, f"tail L/R {far:.1f}")
 
