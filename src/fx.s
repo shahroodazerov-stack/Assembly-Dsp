@@ -355,6 +355,7 @@ v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
 rev_late_back:   .float 0.45         /* the early echoes, which place the player, stay */
+rev_late_choir:  .float 0.55         /* choir: less far back, or an open vowel gains fundamental from the hall it loses */
 rev_late_sl:     .float 0.00020833   /* per sample: moves within ~0.1 s */
 rev_glide:       .float 0.01         /* per 96 samples: delays follow their LFOs within ~0.2 s; faster bends the tail audibly */
 rev_fdn_mod_a:   .float 20           /* samples (+-0.4 ms): keeps single tail modes from ringing on held tones */
@@ -720,11 +721,13 @@ dsp_fx_update_live:
     cmp DWORD PTR [rip + fx_has_rend], 0
     jne .Lfxu_room_ok
     call fx_rev_set_room
-    /* Brass and organ tones are nearly pure up high: a tail as loud as the player cancels or doubles whole
+    /* Brass, choir, flute and organ tones are nearly pure up high: a tail as loud as the player cancels or doubles whole
        notes. So their tail stays back while a note is held, and comes up to full on release. */
     mov DWORD PTR [rip + rev_late_cur], 0x3F800000 ; mov DWORD PTR [rip + rev_late_held], 0x3F800000
-    movzx eax, BYTE PTR [r12 + PR_TEXTURE] ; and eax, 15 ; mov edx, (1 << 5) | (1 << 9) ; bt edx, eax ; jnc .Lfxu_room_ok
-    mov eax, [rip + rev_late_back] ; mov [rip + rev_late_held], eax
+    movzx eax, BYTE PTR [r12 + PR_TEXTURE] ; and eax, 15 ; mov edx, (1 << 5) | (1 << 6) | (1 << 8) | (1 << 9) ; bt edx, eax ; jnc .Lfxu_room_ok
+    mov eax, [rip + rev_late_back]
+    movzx edx, BYTE PTR [r12 + PR_TEXTURE] ; and edx, 15 ; cmp edx, 6 ; cmove eax, [rip + rev_late_choir]
+    mov [rip + rev_late_held], eax
 .Lfxu_room_ok:
 
     /* Convert FP_PRED_L from [0..1] -> [576..1824] samples (12..38 ms @ 48 kHz) */

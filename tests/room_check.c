@@ -159,7 +159,7 @@ int main(void)
         printf("%s  cue %d repeats note %d within %.1f dB\n", spread < 4 ? "PASS" : "FAIL", repeated[i][0], repeated[i][1], spread);
         bad += !(spread < 4);
     }
-    for (int tex = 0; tex < 10; tex++) { /* brass and organ: the late tail stays back under a held note only */
+    for (int tex = 0; tex < 10; tex++) { /* brass, choir, flute and organ: the late tail stays back under a held note only */
         static short out[2 * N];
         double level[2];
         tail_t60(tex, 0); level[0] = wet;
@@ -169,7 +169,7 @@ int main(void)
         int left = fx_note_held;
         fx_note_held = 1; tail_t60(tex, 0); level[1] = wet; fx_note_held = 0;
         double back = 10 * log10(level[0] / level[1]);
-        int ok = held && !left && ((tex == 5 || tex == 9) ? back > 2 : fabs(back) < 0.01);
+        int ok = held && !left && ((tex == 5 || tex == 6 || tex == 8 || tex == 9) ? back > 2 : fabs(back) < 0.01);
         printf("%s  texture %d  room %.1f dB lower under a held note\n", ok ? "PASS" : "FAIL", tex, back);
         bad += !ok;
     }
