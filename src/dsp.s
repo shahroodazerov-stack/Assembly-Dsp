@@ -1321,6 +1321,9 @@ p2_bell_mode_gain:
     .float .06, .25, .50, .70, .45                                     /* celesta: no octave, a loud high click */
     .long 0x3E428F5C, 0x3EA3D70A, 0x3ECCCCCD, 0x3EC28F5C, 0x3E99999A
 .balign 16
+p2_mar_rat:     .float 4.0, 9.2, 9.2, 9.2, 9.2     /* a marimba bar is tuned to 4 times the fundamental */
+p2_mar_gain:    .float .3, .06, 0, 0, 0
+p2_mar_tau:     .float 0.025
 p2_bell_beat_hz:
     .long 0x3F147AE1, 0x3F8F5C29, 0x3FE147AE, 0x40147AE1  /* T2 */
     .long 0x3F51EB85, 0x3FB5C28F, 0x40028F5C, 0x401EB852  /* T3 */
@@ -1596,7 +1599,7 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
     .globl dsp_swell_tgt
 .globl dsp_reed
-dsp_reed:       .zero 4      /* song parts in the flute texture: 0 flute, 1 oboe, 2 clarinet */
+dsp_reed:       .zero 4      /* song parts in the flute texture: 0 none, 1 oboe, 2 clarinet (flute texture), 3 marimba (bell texture) */
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
@@ -2351,6 +2354,8 @@ dsp_fe_note_on:
     cmp DWORD PTR [rbx + PO_TEXTURE], 3 ; jne .Lno_dkb
     vminss xmm1, xmm1, [rip + p2_bl_dkt]    /* a small bell's strike note rings as long as a middle one */
 .Lno_dkb:
+    cmp DWORD PTR [rip + dsp_reed], 3 ; jne .Lno_dkw ; vdivss xmm1, xmm1, [rip + p2_mar_tau]
+.Lno_dkw:
     vmovss xmm0, [rip + fe_u8_dec] ; vmulss xmm0, xmm0, xmm1
     cmp DWORD PTR [rbx + PO_TEXTURE], 7 ; jne .Lno_dknh
     lea eax, [r12 - 60] ; vcvtsi2ss xmm1, xmm1, eax ; vminss xmm1, xmm1, [rdi - 124] ; vmulss xmm1, xmm1, [rip + p1_hp_dec + 4] ; vmaxss xmm1, xmm1, [rip + p1_hp_dec + 8]
@@ -6343,6 +6348,8 @@ dsp_phys2_note_on:
 
     mov r8d, r13d ; sub r8d, 2 ; and r8d, 1 /* tex_idx */
     vmovss xmm7, [rbx + PO_FENV_TAU]
+    cmp DWORD PTR [rip + dsp_reed], 3 ; jne .Lp2no_bmr ; vmulss xmm7, xmm7, [rip + p2_mar_tau]   /* a wooden bar stops almost at once */
+.Lp2no_bmr:
     lea rcx, [rip + p2_bell_tau_lo] ; vmulss xmm2, xmm7, [rcx + r8*4]
     vmovss xmm0, [rbp - 16] ; vmulss xmm0, xmm0, xmm8 ; vdivss xmm0, xmm0, xmm2
     call .Lexp_neg ; vmovss [r15 + V_BM_R8_LO], xmm0
@@ -6847,6 +6854,8 @@ dsp_phys2_osc_subblock:
     lea rdx, [rip + p2_bell_mode_rat]  ; add rdx, rax
     lea r11, [rip + p2_bell_mode_gain] ; add r11, rax
 
+    cmp DWORD PTR [rip + dsp_reed], 3 ; jne .Lbm_wood ; lea rdx, [rip + p2_mar_rat] ; lea r11, [rip + p2_mar_gain]
+.Lbm_wood:
     /* Modes 1..3: Independent Radially-Split Inharmonic Modes */
     xor ecx, ecx
 .Lbm_m13:
@@ -7070,7 +7079,7 @@ dsp_phys2_osc_subblock:
     vmulss xmm4, xmm3, [rip + p2_fl_sft + 20] ; vfmadd231ss xmm3, xmm4, xmm0 ; vmovss [rsp + 168], xmm3
     vfnmadd231ss xmm14, xmm14, xmm7 ; vmulss xmm14, xmm14, [rip + p2_fl_sft + 4] ; vfnmadd231ss xmm1, xmm1, xmm14 ; vmovss [rsp + 160], xmm1
 
-    mov eax, [rip + dsp_reed] ; test eax, eax ; jz .Lfl_nr
+    mov eax, [rip + dsp_reed] ; dec eax ; cmp eax, 1 ; ja .Lfl_nr ; inc eax
     shl eax, 4 ; lea rcx, [rip + p2_reed - 16] ; add rcx, rax
     vmovss xmm1, [rcx] ; vmovss xmm2, [rcx + 4] ; vmovss xmm3, [rcx + 8]
     vmovss [rsp + 160], xmm1 ; vmovss [rsp + 164], xmm2 ; vmovss [rsp + 168], xmm3
@@ -7129,7 +7138,7 @@ dsp_phys2_osc_subblock:
     vmovups ymm0, [r14 + VR_PH1_8] ; lea rdi, [rsp + 160] ; call .Lp2_cheb4 ; vmovaps ymm4, ymm0
     vmovss xmm7, [rip + p2_fl_hi] ; vfnmadd231ss xmm7, xmm12, [rip + p2_fl_hi + 4]
     vmaxss xmm7, xmm7, [rbp + 4] ; vminss xmm7, xmm7, [rip + p2_fl_hi + 8]
-    mov eax, [rip + dsp_reed] ; test eax, eax ; jz .Lfl_nr2 ; shl eax, 4 ; lea rcx, [rip + p2_reed - 4] ; vmovss xmm7, [rcx + rax]
+    mov eax, [rip + dsp_reed] ; dec eax ; cmp eax, 1 ; ja .Lfl_nr2 ; inc eax ; shl eax, 4 ; lea rcx, [rip + p2_reed - 4] ; vmovss xmm7, [rcx + rax]
     mov DWORD PTR [rsp + 180], 0      /* no overblown chiff */
 .Lfl_nr2:
     vmulss xmm8, xmm7, [rsp + 168] ; call .Lp2_cheb_hi

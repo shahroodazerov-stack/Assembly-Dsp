@@ -715,9 +715,10 @@ perf_rec_write:
     call preset_get ; mov rdi, rax ; call dsp_init ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
     mov edi, [r12 + UI_CUR_PRESET] ; jmp perf_reset
 
-/* .Lreed(rbx = channel): oboe, english horn and bassoon (GM 68-70) and clarinet (71) get a reed's partials */
+/* .Lreed(rbx = channel): oboe, english horn and bassoon (GM 68-70) and clarinet (71) get a reed's partials; marimba (12) gets wooden bars */
 .Lreed:
-    cmp ebx, 9 ; je 2f ; movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 68 ; cmp eax, 3 ; ja 2f
+    cmp ebx, 9 ; je 2f ; cmp BYTE PTR [rbp + SG_PROG + rbx], 12 ; jne 4f ; mov DWORD PTR [rip + dsp_reed], 3 ; ret
+4:  movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 68 ; cmp eax, 3 ; ja 2f
     mov eax, 1
     cmp BYTE PTR [rbp + SG_PROG + rbx], 71 ; jne 3f ; mov eax, 2
 3:  mov [rip + dsp_reed], eax

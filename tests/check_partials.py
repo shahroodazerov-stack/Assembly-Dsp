@@ -299,6 +299,19 @@ with tempfile.TemporaryDirectory() as d:
         good = quick and (h[0] > -8 if prog == 68 else h[0] < -18 and h[1] > -20)
         ok &= good
         print(f"{'PASS' if good else 'FAIL'}  {name}: partial 2 {h[0]:.1f}, partial 3 {h[1]:.1f} dB, quick start {quick}")
+    # Recorded marimbas (GM 12) lose 20 dB in about 40 ms (slowest 200 ms); our bell voice alone rang for about a second.
+    t = bytes([0, 0xC0, 12, 0, 0x90, 72, 90, 0x8f, 0, 0x80, 72, 0, 0, 0xff, 0x2f, 0])
+    with open(mid, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+    subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2]
+    lv = [10 * math.log10(sum(v * v for v in pcm[i:i + 240]) + 1) for i in range(0, 48000, 48)]
+    peak = max(range(len(lv) // 2), key=lv.__getitem__)
+    ms = next((i for i in range(peak, len(lv)) if lv[i] < lv[peak] - 20), len(lv)) - peak
+    good = ms < 200
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  marimba: 20 dB down after {ms} ms")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
