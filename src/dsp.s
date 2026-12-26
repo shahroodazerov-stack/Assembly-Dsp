@@ -1329,7 +1329,7 @@ p2_mar_tau:     .float 0.025
 p2_ep_rat:      .float 2.0, 3.0, 4.0, 4.0, 4.0     /* an electric piano's tine: near harmonics, the third strongest */
 p2_ep_gain:     .float .4, .85, .3, 0, 0
 p2_ep_dec:      .float 0.2
-p2_xy_gain:     .float .3, 0, 0, 0, 0             /* recorded xylophones have nothing at partials 4 and 6 */
+p2_xy_gain:     .float .006, 0, 0, 0, 0           /* recorded xylophones are all but pure: partial 2 at -50 dB, nothing at 4 and 6 */
 p2_tb_gain:     .float .65, .3, .12, 0, 0         /* tubular bells: partial 2 nearly as strong as the strike note */
 p2_bell_beat_hz:
     .long 0x3F147AE1, 0x3F8F5C29, 0x3FE147AE, 0x40147AE1  /* T2 */
