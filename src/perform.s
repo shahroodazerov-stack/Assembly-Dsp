@@ -721,6 +721,8 @@ perf_rec_write:
 /* .Lreed(rbx = channel): oboe, english horn and bassoon (GM 68-70) and clarinet (71) get a reed's partials; marimba (12) gets wooden bars */
 .Lreed:
     cmp ebx, 9 ; je 2f ; movzx edx, BYTE PTR [rbp + SG_PROG + rbx]
+    mov eax, 9 ; cmp edx, 13 ; je 3f
+    mov eax, 10 ; cmp edx, 14 ; je 3f
     mov eax, 7 ; cmp edx, 12 ; je 3f
     mov eax, 4 ; cmp edx, 58 ; je 3f
     mov eax, 5 ; cmp edx, 21 ; je 3f
@@ -878,6 +880,9 @@ perf_render_midi:
     mov BYTE PTR [rbp + SG_SEAT], 64 ; mov DWORD PTR [rbp + SG_TRIM], 16 ; jmp .Lsg_pp
 .Lsg_pc:
     movzx r14d, WORD PTR [rbp + SG_CUES + rbx*2]
+    cmp BYTE PTR [rbp + SG_PROG + rbx], 59 ; jne .Lsg_nm ; mov eax, r14d ; and eax, 15 ; cmp eax, 5 ; jne .Lsg_nm
+    and r14d, 255 ; or r14d, 3 * 256    /* muted trumpet: this brass speaks fast and keeps its upper partials, the closest to recordings */
+.Lsg_nm:
     sub rsp, 160 ; lea eax, [rbx + 1] ; mov [rsp], rax ; mov [rsp + 8], r14 ; lea rax, [rsp + 24] ; mov [rsp + 16], rax
     mov edi, r14d ; call preset_get ; mov rdi, rax ; lea rsi, [rsp + 24] ; call preset_build_name
     lea rdi, [rsp + 80] ; lea rsi, [rip + .Lfmt_part] ; mov rdx, rsp ; call io_fmt
