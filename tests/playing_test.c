@@ -237,6 +237,29 @@ static long half(int on, int lift) {
     dsp_set_half(0); for (int i = 0; i < 400; i++) dsp_render_block(gap, 480);
     return e;
 }
+/* How far the pitch of a dry flute moves: summed change from one run of 8 cycles to the next (1/100 samples, jumps left out), 1..1.5 s. */
+static long vibrato(int wheel) {
+    unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 8);
+    for (int i = 0; i < 40; i++) p[i] = q[i];
+    p[24] = p[25] = p[26] = p[27] = 0;
+    dsp_init(p); dsp_set_swell(wheel);
+    dsp_note_on(0, 69, 100); dsp_render_block(a, N); dsp_render_block(a, N); dsp_render_block(a, N);
+    long sum = 0, prev = 0, start = -1, n = 0, peak = 0, armed = 0;
+    for (int i = 0; i < N; i++) if (a[2 * i] > peak) peak = a[2 * i];
+    for (int i = 1; i < N; i++) {
+        long x = a[2 * i - 2], y = a[2 * i];
+        if (y < -peak / 8) armed = 1;
+        if (!armed || x >= 0 || y < 0) continue;
+        armed = 0;
+        long t = 100L * i - 100 * y / (y - x);
+        if (start < 0) { start = t; continue; }
+        if (++n < 8) continue;
+        long d = t - start, step = d > prev ? d - prev : prev - d; if (step < 3000) sum += step; prev = d;
+        start = t; n = 0;
+    }
+    dsp_note_off(69); dsp_set_swell(0); for (int i = 0; i < 300; i++) dsp_render_block(gap, 480);
+    return sum;
+}
 /* Loudest / quietest 0.1 s (energy x100) of a dry held string note from 1 to 3 s, average of 4 notes. */
 static long heave(int note) {
     unsigned char p[40], *q = preset_get(4 * 256 + 4 * 16 + 1);
@@ -329,6 +352,7 @@ static int run(void) {
     if (ring() < 50) { return 22; }                                                          /* a released trumpet rings on briefly */
     { long e = expr(); if (e < 30 || e > 120) return 23; }                                   /* CC11 expression follows the GM curve */
     { long n = half(0, 0), h = half(1, 0); if (h < 4 * n + 4 || half(1, 1) * 8 > h) return 24; }   /* half pedal lets a note ring longer, lifting damps it */
+    { long v0 = vibrato(0), v1 = vibrato(127); if (v1 * 2 < v0 * 3) return 25; }          /* the wheel adds vibrato */
     if (heave(36) < 400) return 18;                                                          /* a held low string section moves in level */
     if (brass_vibrato(60) > 2400 || brass_vibrato(255) < 5000) return 19;                     /* trumpet: hardly any vibrato at preset depths, still wide at full depth */
     if (fill(4 * 256 + 4 * 16 + 1, 30) * 2 < fill(4 * 256 + 4 * 16 + 1, 110) * 7) return 17;                                             /* a softly bowed note fills out slowly */

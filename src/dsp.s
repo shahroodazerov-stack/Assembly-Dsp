@@ -1057,6 +1057,7 @@ fc_swell_sl:    .float 0.0277778
 fc_expr_sl:     .float 0.01
 fc_expr_min:    .float 1.0e-5
 fc_one:         .float 1.0
+swell_vib:      .float 0.008    /* +-14 cents at full wheel */
 fc_half_rel:    .float 0.25
 fc_swell_g:     .float 0.8      /* +5 dB at full */
 fc_swell_oct:   .float 1.0
@@ -3170,6 +3171,7 @@ dsp_fe_block_env:
 .Lbe_vib_tr:
     vmulss xmm0, xmm0, [rbx + PO_VIB] ; vminss xmm0, xmm0, [rdi - 128] ; vmulss xmm3, xmm3, xmm0     /* brass players barely use vibrato: as the square of the depth */
 .Lbe_vib_nbr:
+    vmovss xmm0, [rsp + 72] ; vfmadd231ss xmm3, xmm0, [rip + swell_vib]   /* wheel or pressure: the player adds vibrato */
     vmovss xmm0, [rdi - 128]
     vfmadd231ss xmm0, xmm3, [r14 + FEB_LFO_ARR + r13*4] /* vib_mul */
     vmulss xmm0, xmm0, [rsp + 28]           /* vib_mul * drift_p */
