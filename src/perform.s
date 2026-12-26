@@ -22,6 +22,7 @@
 .equ KC_SHIFT_R,    62
 .equ KC_RECORD,     54             /* C */
 .equ KC_ARP,        49             /* grave accent */
+.equ KC_BACKSPACE,  22
 .equ KC_1,          10             /* 1..8 are 10..17 */
 .equ KC_F2,         68
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
@@ -304,7 +305,8 @@ perf_key_down:
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
     cmp esi, KC_RECORD ; je perf_rec_toggle
-    lea eax, [rsi - KC_1] ; cmp eax, 8 ; jae 1f ; cmp eax, [rip + loop_layers] ; jae 1f
+    cmp esi, KC_BACKSPACE ; jne 1f ; mov al, [rcx + KC_SHIFT_L] ; or al, [rcx + KC_SHIFT_R] ; jnz loop_redo
+1:  lea eax, [rsi - KC_1] ; cmp eax, 8 ; jae 1f ; cmp eax, [rip + loop_layers] ; jae 1f
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz 1f ; mov esi, eax ; jmp loop_mute
 1:  cmp esi, KC_ARP ; jne 1f ; mov al, [rcx + KC_SHIFT_L] ; or al, [rcx + KC_SHIFT_R] ; jz arp_cycle ; jmp arp_speed
 1:
