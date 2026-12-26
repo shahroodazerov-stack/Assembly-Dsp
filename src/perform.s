@@ -119,7 +119,7 @@
     tex 4, 0  ; tex 2, 2 ; tex 2, 0  ; tex 6, 2  ; tex 1, 3 ; tex 1, 7      /* pianos; mallets and music box, tubular bells, dulcimer */
     tex 8, 9  ; tex 8, 7  ; tex 8, 13                /* organs, guitars, basses */
     tex 5, 1  ; tex 2, 7  ; tex 1, 15                /* bowed strings, pizzicato and harp, timpani */
-    tex 4, 1  ; tex 3, 6  ; tex 1, 15 ; tex 8, 5     /* string ensembles, voices, orchestra hit, brass */
+    tex 4, 1  ; tex 3, 6  ; tex 1, 15 ; tex 2, 5 ; tex 1, 8 ; tex 5, 5     /* string ensembles, voices, orchestra hit, brass */
     tex 16, 8 ; tex 8, 10 ; tex 3, 14 ; tex 1, 6 ; tex 4, 14   /* reeds and flutes, leads, pads with a choir pad */
     tex 8, 14 ; tex 8, 7  ; tex 8, 15 ; tex 8, 11    /* effects, plucked world, percussive, noises */
 .if . - .Lgm_tex != 128 ; .error "GM table must cover 128 instruments" ; .endif
@@ -134,7 +134,7 @@
     seat 1, -47, 14 ; seat 1, 18, 18 ; seat 1, 40, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -14, 18  ; seat 1, -50, 19 ; seat 1, -25, 16             /* tremolo and pizzicato strings, harp, timpani */
     seat 4, -14, 16  ; seat 3, 0, 14 ; seat 1, 0, 16                 /* string ensembles, voices, orchestra hit */
-    seat 1, 25, 20  ; seat 1, 43, 28 ; seat 1, 28, 51 ; seat 1, 25, 20   /* trumpet, trombone, tuba, muted trumpet */
+    seat 1, 25, 20  ; seat 1, 43, 28 ; seat 1, 28, 64 ; seat 1, 25, 20   /* trumpet, trombone, tuba, muted trumpet */
     seat 1, -36, 28 ; seat 3, 29, 28                                /* horn, brass sections */
     seat 4, 22, 16  ; seat 2, -14, 16 ; seat 1, 29, 16 ; seat 1, 18, 16   /* saxophones, oboes, bassoon, clarinet */
     seat 8, -22, 21 ; seat 48, 0, 16                                /* flutes; synths, world, percussion, noises */
@@ -720,12 +720,13 @@ perf_rec_write:
 
 /* .Lreed(rbx = channel): oboe, english horn and bassoon (GM 68-70) and clarinet (71) get a reed's partials; marimba (12) gets wooden bars */
 .Lreed:
-    cmp ebx, 9 ; je 2f ; cmp BYTE PTR [rbp + SG_PROG + rbx], 12 ; jne 4f ; mov DWORD PTR [rip + dsp_reed], 3 ; ret
-4:  movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 4 ; cmp eax, 1 ; ja 5f
-    mov DWORD PTR [rip + dsp_reed], 4 ; ret
-5:  sub eax, 64 ; cmp eax, 3 ; ja 2f
-    mov eax, 1
-    cmp BYTE PTR [rbp + SG_PROG + rbx], 71 ; jne 3f ; mov eax, 2
+    cmp ebx, 9 ; je 2f ; movzx edx, BYTE PTR [rbp + SG_PROG + rbx]
+    mov eax, 5 ; cmp edx, 12 ; je 3f
+    mov eax, 4 ; cmp edx, 58 ; je 3f
+    mov eax, 6 ; lea ecx, [rdx - 4] ; cmp ecx, 1 ; jbe 3f
+    mov eax, 3 ; lea ecx, [rdx - 64] ; cmp ecx, 3 ; jbe 3f
+    mov eax, 2 ; cmp edx, 71 ; je 3f
+    mov eax, 1 ; lea ecx, [rdx - 68] ; cmp ecx, 2 ; ja 2f
 3:  mov [rip + dsp_reed], eax
 2:  ret
 

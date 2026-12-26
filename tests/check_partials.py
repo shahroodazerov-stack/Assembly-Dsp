@@ -325,6 +325,19 @@ with tempfile.TemporaryDirectory() as d:
     good = h[1] < h[0] - 37
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  electric piano: partial 6 {h[1] - h[0]:.1f} dB")
+    # Recorded tubas (GM 58) fall away from the fundamental; as a brass patch partials 5 to 8 stood above it.
+    t = bytes([0, 0xC0, 58, 0, 0x90, 41, 90, 0x8f, 0, 0x80, 41, 0, 0, 0xff, 0x2f, 0])
+    with open(mid, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+    subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][14400:48000]
+    def band(f):
+        return 20 * math.log10(max(abs(sum(v * cmath.exp(-2j * math.pi * f * (1 + d / 1000) * i / 48000) for i, v in enumerate(pcm))) for d in range(-6, 7, 2)) + 1)
+    h1, h5 = band(87.31), band(87.31 * 5)
+    good = h5 < h1 - 15
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  tuba: partial 5 {h5 - h1:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
