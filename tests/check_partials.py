@@ -97,6 +97,24 @@ with tempfile.TemporaryDirectory() as d:
     good = h4[48] > -16 and h4[60] < -15 and h4[84] < -6
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  harp: H4 at C3 {h4[48]:.1f}, at C4 {h4[60]:.1f}, H2 at C6 {h4[84]:.1f} dB from the loudest partial")
+    # Singers slide into a note from below (recorded 'oo': about 30 cents flat at 0.1 s, settled by 0.6 s).
+    def cents(preset, at, note=67):
+        subprocess.run([BIN, "--render", path, "--preset", str(preset), "--note", str(note), "--duration", "2",
+                        "--gate-ms", "2000"], check=True, stdout=subprocess.DEVNULL)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))[0::2]
+        x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[at:at + N])]
+        f = 440 * 2 ** ((note - 69) / 12)
+        def power(c):
+            k, a, b = 2 * math.cos(2 * math.pi * f * 2 ** (c / 1200) / 48000), 0.0, 0.0
+            for v in x:
+                a, b = v + k * a - b, a
+            return a * a + b * b - k * a * b
+        return max(range(-80, 61, 4), key=power)
+    flat = sum(cents(c, 2400) - cents(c, 48000) for c in (6, 278, 2054, 3846)) / 4
+    good = -50 < flat < -5
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  choir G4 starts {flat:.0f} cents from where it settles")
     # Organ: a soft flute's even partials lie far below its fundamental; in a full chorus the octaves
     # (H2, H4) stand level with it and the odd partials stay well under.
     # Only a big registration draws the mixture, which gives a low C2 its pipes at H12 and H16.
