@@ -995,7 +995,7 @@ p2_fl_ov_min:   .float 0.44
 p2_fl_v_ov_b2:  .long 0x4029999A  /* 2.65 (Flute vel>64 H2/H3 jet overblow bloom -> 380-480 Hz) */
 p2_fl_sft:      .float 0.9, 0.7, 0.0061, 208, 0.6, 2.4   /* soft flute: velocity where it starts, octave lost, then D4 in phase steps and slope to C5, partials 3 and 4 gained */
 /* reeds: partials 2, 3 and 4 against 1, then each next against the one before (means of recorded oboes and clarinets) */
-p2_reed:        .float 1.2, 0.33, 0.3, 0.7,  0.085, 0.5, 0.25, 0.8
+p2_reed:        .float 1.2, 0.8, 0.7, 0.7,  0.085, 0.5, 0.25, 0.8
 p2_reed_att:    .float 0.012         /* a tongued reed speaks in about 15 ms */
 p2_fl_hi:       .float 1.2, 50, .9   /* flute partial n + 1 against n from 4 up: high on low notes, less with pitch (per phase step), at most */
 p2_fl_v_ov_b4:  .long 0x3F666666  /* 0.90 (Flute vel>64 H4 sparkle bloom) */
