@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Low piano/harp notes must keep audible upper partials (up to 56 are synthesized)
 every partial must decay, and the choir's sung 'ah' must have a real vowel's shape."""
-import cmath, math, os, subprocess, sys, tempfile, wave
+import cmath, math, os, struct, subprocess, sys, tempfile, wave
 from array import array
 
 BIN = sys.argv[1] if len(sys.argv) > 1 else "build/celluloid86"
@@ -282,6 +282,23 @@ with tempfile.TemporaryDirectory() as d:
         good = noise > floor
         ok &= good
         print(f"{'PASS' if good else 'FAIL'}  {name}: noise between partials {noise:.1f} dB")
+    # Imported songs: oboe (GM 68) has a strong octave, clarinet (71) a weak one and a strong partial 3; both speak at once.
+    for prog, key, name in ((68, 67, "oboe"), (71, 60, "clarinet")):
+        t = bytes([0, 0xC0, prog, 0, 0x90, key, 90, 0x8f, 0, 0x80, key, 0, 0, 0xff, 0x2f, 0])
+        mid = os.path.join(d, "r.mid")
+        with open(mid, "wb") as f:
+            f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+        subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))[0::2]
+        x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm[24000:24000 + N])]
+        f0 = 440 * 2 ** ((key - 69) / 12)
+        h = [peak_db(x, f0 * n, f0) - peak_db(x, f0, f0) for n in (2, 3)]
+        lv = [sum(v * v for v in pcm[i:i + 480]) for i in range(0, 24000, 480)]
+        quick = lv[5] > 0.25 * max(lv)
+        good = quick and (h[0] > -8 if prog == 68 else h[0] < -18 and h[1] > -20)
+        ok &= good
+        print(f"{'PASS' if good else 'FAIL'}  {name}: partial 2 {h[0]:.1f}, partial 3 {h[1]:.1f} dB, quick start {quick}")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
