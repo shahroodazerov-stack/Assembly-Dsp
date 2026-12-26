@@ -636,6 +636,11 @@ perf_rec_write:
 .Lse_own: cmp WORD PTR [rdx + rcx*2], PF_NONE ; je .Lse_on ; dec r8d
 .Lse_on: inc ecx ; cmp ecx, 128 ; jb .Lse_own ; test r8d, r8d ; jnz .Lse_ok
 .Lse_two:
+    /* A flute is much the same loudness soft or hard (about 5 dB in recordings): narrow its velocities around 90 */
+    mov ecx, r13d ; and ecx, 0xF0 ; cmp ecx, 0x90 ; jne .Lse_nfl ; test eax, eax ; jz .Lse_nfl
+    mov ecx, r13d ; and ecx, 15 ; movzx ecx, BYTE PTR [rbp + SG_PROG + rcx] ; sub ecx, 72 ; cmp ecx, 7 ; ja .Lse_nfl
+    lea ecx, [rax + rax*2 + 450] ; shr ecx, 3 ; mov eax, ecx
+.Lse_nfl:
     cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; jne .Lse_now
     call .Lq_put ; jnc .Lse_ok
 .Lse_now:
@@ -768,6 +773,7 @@ perf_rec_write:
     mov eax, 9 ; cmp edx, 13 ; je 3f
     mov eax, 10 ; cmp edx, 14 ; je 3f
     mov eax, 12 ; cmp edx, 59 ; je 3f
+    mov eax, 13 ; cmp edx, 57 ; je 3f
     mov eax, 7 ; cmp edx, 12 ; je 3f
     mov eax, 4 ; cmp edx, 58 ; je 3f
     mov eax, 5 ; cmp edx, 21 ; je 3f

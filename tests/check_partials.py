@@ -409,6 +409,19 @@ with tempfile.TemporaryDirectory() as d:
     good = h2[1] > h2[0] + 8
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  saxophone: partial 3 rises {h2[1] - h2[0]:.1f} dB from soft to loud")
+    # A flute played hard is only about 5 dB louder than played softly; ours was 15 dB.
+    lv = []
+    for vel in (40, 120):
+        t = bytes([0, 0xC0, 73, 0, 0x90, 72, vel, 0x8f, 0, 0x80, 72, 0, 0, 0xff, 0x2f, 0])
+        with open(mid, "wb") as f:
+            f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+        subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+        with wave.open(path) as w:
+            pcm = array("h", w.readframes(w.getnframes()))[0::2][14400:62400]
+        lv.append(10 * math.log10(sum(v * v for v in pcm) + 1))
+    good = lv[1] - lv[0] < 9
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  flute: {lv[1] - lv[0]:.1f} dB from soft to loud")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
