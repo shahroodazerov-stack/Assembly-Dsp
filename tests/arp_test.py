@@ -82,6 +82,11 @@ try:
     send(0x90, 60, 100, 0x90, 64, 100); time.sleep(2.7); send(0x80, 60, 0, 0x80, 64, 0); time.sleep(0.3)
     xdo("key", "i"); time.sleep(0.4); on, ends = saved(9)
     check("Ctrl+grave adds an octave", [p for _, p in on][:5] == [60, 64, 72, 76, 60] and ends, [p for _, p in on])
+    quiet()
+    xdo("mousemove", "485", "402", "click", "1"); time.sleep(0.3)   # the range button: 2 -> 3 octaves
+    xdo("mousemove", "429", "402", "click", "1"); time.sleep(0.3)   # and 2 per beat, so all six notes fit
+    p, t, ends = play(10, 0, 67, 60)
+    check("mouse: three octaves", p[:6] == [60, 67, 72, 79, 84, 91] and ends, p)
 finally:
     for pr in reversed(procs):
         if pr.poll() is None:

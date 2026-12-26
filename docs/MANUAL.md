@@ -93,8 +93,8 @@ scales up to 2560×1600.
 | <kbd>'</kbd> or `Metronome` | Metronome on / off. You hear it, but takes and loops do not hold it |
 | <kbd>\</kbd> | Tap the tempo: press in time, twice or more |
 | <kbd>`</kbd> or `Arp off` | Arpeggiator: off, up, down, up and down |
-| <kbd>Ctrl</kbd>+<kbd>`</kbd> | Arpeggiator range: 1, 2 or 3 octaves |
-| <kbd>Shift</kbd>+<kbd>`</kbd> or `2 per beat` | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
+| <kbd>Ctrl</kbd>+<kbd>`</kbd> or `1 oct` | Arpeggiator range: 1, 2 or 3 octaves |
+| <kbd>Shift</kbd>+<kbd>`</kbd> or `2/beat` | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
 | <kbd>Shift</kbd>+<kbd>1</kbd>..<kbd>8</kbd> | Mute / unmute that loop layer; the numbered buttons on the scope do the same |
 | <kbd>Shift</kbd>+<kbd>Backspace</kbd> | Bring back the layer you removed last |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
