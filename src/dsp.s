@@ -776,6 +776,7 @@ st_fill_t:    .float 3.4722222e-5  /* 1 / (0.6 s * 48000) */
 leg_dk:       .float 0.29      /* 3 dB */
 leg_dk_dn:    .float 0.0036969 /* 45 ms per 8 samples */
 leg_dk_up:    .float 0.0011105 /* 150 ms */
+st_fill_mid:  .float 0.0017361   /* 0.25 / 144 */
 st_swell:     .float 0.135      /* per semitone above C3, up to C4, and per unit of fill */
 br_fill_v:    .float 1.08       /* a trumpet swells by this minus the velocity, at most br_fill_max */
 br_fill_max:  .float 0.28
@@ -3062,7 +3063,10 @@ dsp_fe_block_env:
     /* Trumpets and softly bowed strings speak at once but take longer to fill out: gain 1 - fill / (1 + (t / T)^4), T 0.6 s, trumpet 0.3 s */
     vmovss xmm0, [r15 + V_FILL] ; vucomiss xmm0, [rdi - 124] ; jbe .Lbe_nfill
     vcvtsi2ss xmm1, xmm1, DWORD PTR [r15 + V_AGE] ; vmulss xmm1, xmm1, [rip + st_fill_t]
-    cmp DWORD PTR [rbx + PO_TEXTURE], 5 ; jne .Lbe_fill_st ; vmulss xmm1, xmm1, [rip + br_fill_t]
+    cmp DWORD PTR [rbx + PO_TEXTURE], 5 ; jne .Lbe_fill_mid ; vmulss xmm1, xmm1, [rip + br_fill_t] ; jmp .Lbe_fill_st
+.Lbe_fill_mid:                              /* strings around C4 take longest: T * 1.3 there, back to 0.6 s at C3 and C5 */
+    movzx eax, BYTE PTR [r15 + V_NOTE] ; sub eax, 60 ; imul eax, eax ; neg eax ; add eax, 144 ; jle .Lbe_fill_st
+    vcvtsi2ss xmm0, xmm0, eax ; vmulss xmm0, xmm0, [rip + st_fill_mid] ; vfnmadd231ss xmm1, xmm1, xmm0 ; vmovss xmm0, [r15 + V_FILL]
 .Lbe_fill_st:
     vmulss xmm1, xmm1, xmm1 ; vfmadd213ss xmm1, xmm1, [rdi - 128] ; vdivss xmm0, xmm0, xmm1 ; vfnmadd231ss xmm3, xmm3, xmm0
 .Lbe_nfill:

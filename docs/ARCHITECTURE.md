@@ -212,7 +212,7 @@ denormal stalls.
   Chords and pedalled notes keep full attacks. The new note goes straight to its held level, and both start
   3 dB down (`V_DUCK`), so the melody does not swell at each change. If the old key is still down after 0.3 s that note comes
   back, so chords built one note at a time stay whole; a drone under a melody gives way only to the first note.
-  **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over 0.6 s or more
+  **Soft bowing:** below velocity 95 a string note still sounds at once but fills out over 0.6 s or more (up to 0.77 s around C4)
   (`V_FILL`, up to 6 dB lower at velocity 30 at the start). Not on pizzicato, slurred notes or cues that swell slowly.
   Above C3 they start as loud as before but swell to a higher level (`st_swell`), up to 5 dB more at velocity 30 from C4 up.
   **Trumpet bloom:** the same fill, over about 0.3 s: held notes end 2 dB above their start, 1 dB when loud. Short notes keep their level.
