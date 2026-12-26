@@ -876,7 +876,7 @@ p1_br_side_hi: .long 0X3F051EB8
 p1_br_side_p2: .long 0X3F510069
 p1_br_sub_slp: .long 0X42C80000
 p1_br_tr_r8: .long 0X3F7F7FA0
-p1_br_air:  .float 0.3, 0.155, 0.07, 0.08, 0.012     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient; the horn's second low-pass, and its air when soft */
+p1_br_air:  .float 0.3, 0.19, 0.07, 0.08, 0.012, 0.45     /* air noise against the tone at full force: horn, trumpet; low-pass coefficient; the horn's second low-pass, and its air when soft; the trumpet's second low-pass */
 p1_br_nz_hp: .long 0X3DCB9E5B
 p2_fc_950: .long 0X446D8000
 p2_fc_4800: .long 0X45960000
@@ -5470,7 +5470,7 @@ dsp_phys1_osc_subblock:
 .Lbr_air:
     vmulss  xmm11, xmm11, [rbx + PO_OSC1_G] ; call .Lwhite8 ; vmovaps [r14 + BRS_NZTMP], ymm0
     vmovss  xmm2, [r15 + V_NZ_S + 8] ; lea eax, [r13 + 8] ; mov ecx, r13d
-    vmovss  xmm3, [r15 + V_BODY + 12] ; vmovss xmm5, [rbp - 128] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_airl ; vmovss xmm5, [rip + p1_br_air + 12]
+    vmovss  xmm3, [r15 + V_BODY + 12] ; vmovss xmm5, [rip + p1_br_air + 20] ; cmp DWORD PTR [rbx + PO_WAVE1], 3 ; je .Lbr_airl ; vmovss xmm5, [rip + p1_br_air + 12]
 .Lbr_airl:
     mov     edi, ecx ; and edi, 7 ; vmovss xmm0, [r14 + rdi*4 + BRS_NZTMP] ; vsubss xmm0, xmm0, xmm2 ; vfmadd231ss xmm2, xmm0, [rip + p1_br_air + 8]
     vsubss  xmm0, xmm2, xmm3 ; vfmadd231ss xmm3, xmm0, xmm5 ; vmulss xmm0, xmm3, xmm11
