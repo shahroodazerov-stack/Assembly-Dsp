@@ -8352,9 +8352,10 @@ dsp_render_block:
     vmulss xmm0, xmm0, [rip + fc_poly_a96] ; vmulss xmm0, xmm0, [rip + fc_swell_sl] ; vmovss [rip + dsp_swell_step], xmm0
 
     lea rdi, [rip + mix_buf] ; xor eax, eax ; mov ecx, MIX_BUF_FRAMES * 2 ; rep stosd
-    lea rbx, [rip + dsp_voices] ; xor eax, eax ; mov [rsp], eax ; mov DWORD PTR [rsp + 4], 16
+    lea rbx, [rip + dsp_voices] ; xor eax, eax ; mov [rsp], eax ; mov [rip + fx_note_held], eax ; mov DWORD PTR [rsp + 4], 16
 .Lrb_vl:
     cmp BYTE PTR [rbx], 0 ; je .Lrb_vn
+    movzx eax, BYTE PTR [rbx + 2] ; or [rip + fx_note_held], eax
     mov DWORD PTR [rsp], 1 ; mov DWORD PTR [rip + dsp_tail], 432000
     mov eax, [rip + vq_n] ; lea rdx, [rip + vq_ptr] ; mov [rdx + rax*8], rbx
     inc eax ; mov [rip + vq_n], eax

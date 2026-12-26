@@ -354,7 +354,8 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
-rev_brass_late:  .float 0.5          /* the early echoes, which place the player, stay */
+rev_late_back:   .float 0.45         /* the early echoes, which place the player, stay */
+rev_late_sl:     .float 0.00020833   /* per sample: moves within ~0.1 s */
 rev_glide:       .float 0.01         /* per 96 samples: delays follow their LFOs within ~0.2 s; faster bends the tail audibly */
 rev_fdn_mod_a:   .float 20           /* samples (+-0.4 ms): keeps single tail modes from ringing on held tones */
 v_in_hp85:       .long 0x3C354927  /* 0.01106480371 (85 Hz 1-pole input HPF) */
@@ -460,6 +461,10 @@ fx_rev_qcnt:    .zero 4
 .balign 32
 fx_glue_zero_end:
 fx_send_g:      .zero 4                 /* s16 -> hall input for fx_send_ptr: the same seat whatever the cue's own send is */
+rev_late_held:  .zero 4                 /* this cue's tail gain while a note is held */
+rev_late_cur:   .zero 4                 /* moves between rev_late_held and 1 */
+.globl fx_note_held
+fx_note_held:   .zero 4                 /* nonzero = a note is held (set by dsp_render_block) */
 fx_hall_only:   .zero 4                 /* 1 = reverb without the dry sound (dsp_fx_add_hall) */
 .balign 8
 .globl fx_send_ptr
@@ -715,9 +720,11 @@ dsp_fx_update_live:
     cmp DWORD PTR [rip + fx_has_rend], 0
     jne .Lfxu_room_ok
     call fx_rev_set_room
-    /* Brass tones are nearly pure up high: a long tail as loud as the player cancels or doubles whole notes */
-    movzx eax, BYTE PTR [r12 + PR_TEXTURE] ; and eax, 15 ; cmp eax, 5 ; jne .Lfxu_room_ok
-    vmovss xmm0, [rip + rev_late_g] ; vmulss xmm0, xmm0, [rip + rev_brass_late] ; vmovss [rip + rev_late_g], xmm0
+    /* Brass and organ tones are nearly pure up high: a tail as loud as the player cancels or doubles whole
+       notes. So their tail stays back while a note is held, and comes up to full on release. */
+    mov DWORD PTR [rip + rev_late_cur], 0x3F800000 ; mov DWORD PTR [rip + rev_late_held], 0x3F800000
+    movzx eax, BYTE PTR [r12 + PR_TEXTURE] ; and eax, 15 ; mov edx, (1 << 5) | (1 << 9) ; bt edx, eax ; jnc .Lfxu_room_ok
+    mov eax, [rip + rev_late_back] ; mov [rip + rev_late_held], eax
 .Lfxu_room_ok:
 
     /* Convert FP_PRED_L from [0..1] -> [576..1824] samples (12..38 ms @ 48 kHz) */
@@ -2736,6 +2743,7 @@ fx_render_reverb_stage2:
     vcvtsi2ss xmm6, xmm6, ebx
     vbroadcastss ymm6, xmm6             /* (float)N */
     vbroadcastss ymm7, [rip + rev_fdn_mod_a]
+    mov eax, 0x3F800000 ; cmp DWORD PTR [rip + fx_note_held], 0 ; cmovne eax, [rip + rev_late_held] ; mov [rsp + 64], eax   /* tail gain to move to */
     vmulss xmm8, xmm5, [rip + rev_glide] ; vdivss xmm8, xmm8, xmm6 ; vbroadcastss ymm8, xmm8
 
     /* FDN Bank A (lines 0..7) */
@@ -3069,7 +3077,10 @@ fx_render_reverb_stage2:
     vmaxps xmm3, xmm3, xmm4
     vmovq QWORD PTR [rsp + 48], xmm3
 
-    vbroadcastss xmm3, [rip + rev_late_g]
+    vmovss xmm4, [rip + rev_late_cur]
+    vmovss xmm3, [rsp + 64] ; vsubss xmm3, xmm3, xmm4
+    vfmadd231ss xmm4, xmm3, [rip + rev_late_sl] ; vmovss [rip + rev_late_cur], xmm4
+    vmulss xmm3, xmm4, [rip + rev_late_g] ; vbroadcastss xmm3, xmm3
     vfmadd231ps xmm2, xmm1, xmm3        /* rev_out = er_out + late_g*late_raw */
 
     vmovq xmm0, QWORD PTR [rsp + 56]    /* clean dry [L, R] */
