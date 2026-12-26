@@ -1606,7 +1606,7 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
     .globl dsp_swell_tgt
 .globl dsp_reed
-dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture) */
+dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture), 11 synth lead */
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
@@ -2327,6 +2327,8 @@ dsp_fe_note_on:
 .Lno_spk_dn:
     cmp DWORD PTR [rbx + PO_TEXTURE], 8 ; jne .Lno_reed ; mov eax, [rip + dsp_reed] ; dec eax ; cmp eax, 5 ; ja .Lno_reed ; lea rdx, [rip + p2_reed_att] ; vminss xmm1, xmm1, [rdx + rax*4]
 .Lno_reed:
+    cmp DWORD PTR [rip + dsp_reed], 11 ; jne .Lno_lead ; vminss xmm1, xmm1, [rip + p2_reed_att]   /* a lead synth starts at once: a melody's short notes must sound */
+.Lno_lead:
     mov eax, [rbx + PO_TEXTURE] ; mov edx, 0x162 ; bt edx, eax ; jnc .Lno_avar
     vmovaps xmm4, xmm1 ; call .Lnext_rng                 /* no two tongued, bowed or sung starts are alike */
     vmovss xmm1, [rip + pl_att_s] ; vdivss xmm1, xmm1, xmm4 ; vmulss xmm1, xmm1, xmm1 ; vminss xmm1, xmm1, [rdi - 128]
