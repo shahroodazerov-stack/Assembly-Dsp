@@ -149,6 +149,12 @@ far = level(l, 67, 3.5) / level(rt, 67, 3.5)
 check("the room answers a hard-left player from both sides", 1 / 3 < far < 3, f"tail L/R {far:.1f}")
 
 
+pick = lambda p: stereo(smf(track(prog(p, 0), (0, on(52, 90)), (960, off(52)))), "--parts", "auto", "--preset", "512")[1]
+rough = lambda x: math.sqrt(sum((b - a) ** 2 for a, b in zip(x, x[1:])) / sum(v * v for v in x))
+g, h = rough(pick(25)[2400:26400]), rough(pick(46)[2400:26400])
+check("a guitar is mellower than a harp", g < 0.7 * h, f"brightness {g:.3f} against {h:.3f}")
+
+
 def decay(program):
     _, a, b = stereo(smf(track(prog(program, 0), *[(0, on(n, 110)) for n in (60, 64, 67)], (480, off(60)), (0, off(64)), (0, off(67)))),
                      "--parts", "auto", "--preset", "741")
