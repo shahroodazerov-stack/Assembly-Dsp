@@ -50,7 +50,9 @@ loop_grid:  .zero 4                /* 1 = the loop has beats and holds the tempo
 loop_due:   .zero 4                /* length the first phrase will get at the end of its bar, 0 = not closing */
 loop_beats: .zero 4                /* 0 until the first phrase is closed */
 loop_early: .zero 4                /* the first note came this many frames after its beat (or before: negative) */
-loop_at:    .zero 4                /* place in the loop of the block that was mixed last, -1 = none */
+loop_at:    .zero 4
+.globl loop_comp
+loop_comp:  .zero 4                /* how late played notes are: LP_LAG, but 0 for the arpeggiator, which is not */                /* place in the loop of the block that was mixed last, -1 = none */
 .balign 8
 lp_drop:  .zero 8                  /* undone layer that still has to fade out */
 .globl loop_state, loop_layers, loop_pos, loop_len
@@ -113,8 +115,10 @@ lp_gain:  .zero 4                  /* limiter, 0 = not running */
 loop_mark:
     mov eax, [rip + loop_state] ; cmp eax, 1 ; je .Lmk_1 ; cmp eax, 3 ; je .Lcut ; cmp eax, 4 ; jne .Lmk_r ; cmp DWORD PTR [rip + lp_new], 0 ; je .Lmk_r
     call .Lcut ; mov esi, [rip + loop_layers] ; cmp esi, LP_LAYERS ; jae 1f ; call .Lmap ; js 1f ; inc DWORD PTR [rip + loop_layers]
-1:  mov DWORD PTR [rip + lp_lag], LP_LAG ; mov eax, [rip + loop_layers] ; jmp .Lbegin
-.Lmk_1: mov DWORD PTR [rip + loop_state], 2 ; mov DWORD PTR [rip + lp_lag], 0 ; mov DWORD PTR [rip + loop_pos], 0 ; mov DWORD PTR [rip + loop_layers], 1 ; call .Lloose
+1:  call .Lcomp ; mov [rip + lp_lag], eax ; mov eax, [rip + loop_layers] ; jmp .Lbegin
+.Lcomp: xor eax, eax ; cmp [rip + arp_mode], eax ; jne 2f ; mov eax, LP_LAG
+2:  mov [rip + loop_comp], eax ; ret
+.Lmk_1: call .Lcomp ; mov DWORD PTR [rip + loop_state], 2 ; mov DWORD PTR [rip + lp_lag], 0 ; mov DWORD PTR [rip + loop_pos], 0 ; mov DWORD PTR [rip + loop_layers], 1 ; call .Lloose
     mov eax, [rip + click_on] ; mov [rip + loop_grid], eax ; test eax, eax ; jz 1f ; call click_mark ; mov [rip + loop_early], eax
 1:  mov eax, 1 ; jmp .Lbegin
 .Lloose: xor eax, eax ; mov [rip + loop_grid], eax ; mov [rip + loop_due], eax ; mov [rip + loop_beats], eax ; mov [rip + loop_early], eax ; ret
@@ -229,7 +233,8 @@ loop_saved:
 
 /* loop_runs -> eax != 0 while the loop or the metronome needs the player, notes or not */
 loop_runs:
-    mov eax, [rip + loop_state] ; sub eax, 2 ; cmp eax, 3 ; sbb eax, eax ; or eax, [rip + click_on] ; cmp DWORD PTR [rip + lp_edge], 1 ; ja 1f ; cmp QWORD PTR [rip + lp_drop], 0 ; je 2f
+    mov eax, [rip + loop_state] ; sub eax, 2 ; cmp eax, 3 ; sbb eax, eax ; or eax, [rip + click_on] ; or eax, [rip + arp_live] ; cmp DWORD PTR [rip + arp_mode], 0 ; je 3f ; or eax, [rip + perf_nheld]
+3:  cmp DWORD PTR [rip + lp_edge], 1 ; ja 1f ; cmp QWORD PTR [rip + lp_drop], 0 ; je 2f
 1:  or eax, 1                                                       /* one more block to fade out */
 2:  ret
 
@@ -290,8 +295,8 @@ loop_mix:
     mov eax, [rip + loop_state] ; sub eax, 2 ; cmp eax, 3 ; jae 2f ; add r12d, LB ; mov [rip + loop_pos], r12d
     test eax, eax ; jz 1f ; cmp r12d, [rip + loop_len] ; jb 2f ; mov DWORD PTR [rip + loop_pos], 0 ; jmp 2f
 1:  mov eax, [rip + loop_due] ; test eax, eax ; jnz 3f ; cmp r12d, LP_BLOCKS*LB ; jb 2f ; call .Lclose ; mov eax, [rip + loop_due] ; test eax, eax ; jz 2f
-3:  sub eax, LP_LAG ; mov ebx, r12d ; sub ebx, eax ; js 2f                                                            /* ebx = how late it closes */
-    call .Lfold ; mov [rip + loop_pos], ebx ; mov DWORD PTR [rip + lp_lag], LP_LAG ; mov DWORD PTR [rip + loop_state], 3 ; mov eax, [rip + loop_len] ; mov [rip + lp_tail], eax
+3:  sub eax, [rip + loop_comp] ; mov ebx, r12d ; sub ebx, eax ; js 2f                                                            /* ebx = how late it closes */
+    call .Lfold ; mov [rip + loop_pos], ebx ; mov eax, [rip + loop_comp] ; mov [rip + lp_lag], eax ; mov DWORD PTR [rip + loop_state], 3 ; mov eax, [rip + loop_len] ; mov [rip + lp_tail], eax
     test ebx, ebx ; jz 2f ; mov DWORD PTR [rip + lp_edge], 1
 2:  pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbx ; ret
 

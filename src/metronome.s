@@ -34,6 +34,7 @@ ck_y:       .zero 8                /* f32 cos, sin of the sounding click */
 ck_rot:     .zero 8
 
 .section .text
+.globl ck_acc
 .globl click_toggle, click_tap, click_tempo, click_meter, click_mix, click_mark, click_since
 /* click_toggle -> eax = 1: starts at once, with the first beat */
 click_toggle:
@@ -62,13 +63,13 @@ click_tap:
 /* click_since -> eax = frames since the bar line that the player last heard */
 click_since:
     mov eax, [rip + click_beat] ; test eax, eax ; jns 1f ; xor eax, eax
-1:  imul rax, rax, CK_BEAT ; mov ecx, [rip + ck_acc] ; add rax, rcx ; xor edx, edx ; mov ecx, [rip + click_bpm] ; div rcx ; sub eax, CK_LAG ; jns 2f
+1:  imul rax, rax, CK_BEAT ; mov ecx, [rip + ck_acc] ; add rax, rcx ; xor edx, edx ; mov ecx, [rip + click_bpm] ; div rcx ; cmp DWORD PTR [rip + arp_mode], 0 ; jne 2f ; sub eax, CK_LAG ; jns 2f
     push rax ; imul eax, [rip + click_bar], CK_BEAT ; xor edx, edx ; div DWORD PTR [rip + click_bpm] ; pop rdx ; add eax, edx
 2:  ret
 
 /* click_mark -> eax = frames from the beat the player meant to the note that starts now; that beat becomes the first of a bar */
 click_mark:
-    mov eax, [rip + ck_acc] ; xor edx, edx ; mov ecx, [rip + click_bpm] ; div ecx ; mov r8d, eax ; sub r8d, CK_LAG
+    mov eax, [rip + ck_acc] ; xor edx, edx ; mov ecx, [rip + click_bpm] ; div ecx ; mov r8d, eax ; sub r8d, [rip + loop_comp]
     mov eax, CK_BEAT ; xor edx, edx ; div ecx ; mov ecx, eax ; shr ecx, 1 ; xor edx, edx
     cmp r8d, ecx ; jl 1f ; sub r8d, eax ; mov edx, [rip + click_bar] ; dec edx ; jmp 2f
 1:  neg ecx ; cmp r8d, ecx ; jge 2f ; add r8d, eax ; mov edx, 1
