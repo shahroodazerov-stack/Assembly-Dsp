@@ -94,6 +94,7 @@ scales up to 2560×1600.
 | <kbd>`</kbd> or `Arp off` | Arpeggiator: off, up, down, up and down |
 | <kbd>Shift</kbd>+<kbd>`</kbd> or `2 per beat` | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
 | <kbd>Shift</kbd>+<kbd>1</kbd>..<kbd>8</kbd> | Mute / unmute that loop layer; the numbered buttons on the scope do the same |
+| <kbd>Shift</kbd>+<kbd>Backspace</kbd> | Bring back the layer you removed last |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
@@ -199,7 +200,8 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   already in the loop keeps its sound. Notes that still ring when you end a phrase carry on across
   the seam until your next note. The loop holds up to two minutes and eight layers
   (more go into the eighth). <kbd>Shift</kbd>+<kbd>1</kbd> to <kbd>8</kbd> mutes or brings back a single layer, so you can
-  arrange the loop while it plays; saving still writes every layer. Press <kbd>;</kbd> to save it:
+  arrange the loop while it plays; saving still writes every layer. <kbd>Shift</kbd>+<kbd>Backspace</kbd> brings removed layers back,
+  even the only one, until you record a new layer or start a new loop. Press <kbd>;</kbd> to save it:
   every layer becomes its own WAV of the same length, `./celluloid86-loop-NNN-1.wav` and so on, ready to
   line up as tracks in a music program. With an empty loop, <kbd>.</kbd> opens the saved loop with the highest
   number, so you can go on building it. It opens only files the app wrote. A take

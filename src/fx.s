@@ -354,7 +354,7 @@ v_fdn_gch:       .float 0.3118269   /* 6500 Hz TPT air high-shelf */
 v_fdn_gcl:       .long 0x3C989C10  /* 0.01862910388 (290 Hz TPT warmth low-shelf) */
 v_fdn_inv_lor:   .long 0x3F5E9BD3  /* 1 / 1.15 = 0.86956522 */
 v_fdn_glo_cap:   .long 0x3F7F9DB2  /* 0.9985 strict passivity ceiling */
-rev_late_back:   .float 0.45         /* the early echoes, which place the player, stay */
+rev_late_back:   .float 0.35         /* the early echoes, which place the player, stay */
 rev_late_choir:  .float 0.55         /* choir: less far back, or an open vowel gains fundamental from the hall it loses */
 rev_late_sl:     .float 0.00020833   /* per sample: moves within ~0.1 s */
 rev_glide:       .float 0.01         /* per 96 samples: delays follow their LFOs within ~0.2 s; faster bends the tail audibly */

@@ -197,9 +197,9 @@
 .equ KS_X,          170               /* shortcut sheet */
 .equ KS_Y,          76
 .equ KS_W,          940
-.equ KS_H,          674
+.equ KS_H,          700
 .equ KS_COL,        460
-.equ KS_LEFT,       22                /* rows in the left column */
+.equ KS_LEFT,       23                /* rows in the left column */
 .equ SG_X,          HB_X+32
 .equ SG_W,          HB_W-64
 .equ SG_Y,          166
@@ -319,6 +319,7 @@
     str S_xl1 "Comma" ; str S_yl1 "Loop a phrase, then add layers to it"
     str S_xl2 "Period" ; str S_yl2 "Stop the loop, or start it again"
     str S_xl3 "Backspace" ; str S_yl3 "Remove the last layer"
+    str S_xl6 "Shift + Bksp" ; str S_yl6 "Bring that layer back"
     str S_xl4 "Semicolon" ; str S_yl4 "Save the loop, one WAV per layer"
     str S_xl5 "Shift + 1 to 8" ; str S_yl5 "Mute or unmute that loop layer"
     str S_x6 "Find sounds" ; str S_y6 ""
@@ -352,7 +353,7 @@
     str S_xa2 "Shift with it" ; str S_ya2 "Arpeggio notes per beat"
     str S_x28 "Leave" ; str S_y28 ""
     str S_x29 "Esc" ; str S_y29 "Leave a search or list, then quit"
-.equ N_HELP, 43
+.equ N_HELP, 44
     /* Hover hints. Sliders and chords have one each, in their own order */
     str SP_KHINT "Warmth: darker and fuller, with more low end" ; str S_j1 "Air: brighter, with more breath" ; str S_j2 "Grit: more drive and bite"
     str S_j3 "Width: wider and more detuned" ; str S_j4 "Motion: deeper, faster movement" ; str S_j5 "Tension: a sharper, more ringing tone"
