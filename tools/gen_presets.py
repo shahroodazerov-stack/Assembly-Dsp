@@ -1831,7 +1831,7 @@ CUE_VOICES = {
     (2, 11): _weather(3, (134, 146), **_STEADY), (8, 11): _weather(2, (162, 174), **_STEADY),  # rain
     (4, 11): _weather(3, (126, 138), **_STEADY),  # crackle and rain
     (3, 11): _weather(0, (116, 128), **_STEADY),  # blanket
-    (5, 11): _weather(2, (150, 162), **_GUSTS), (15, 11): _weather(1, (172, 186)),
+    (5, 11): _weather(2, (150, 162), **_GUSTS), (15, 11): _weather(2, (168, 182), **_GUSTS),  # bright, open air
     (6, 11): _weather(1, (118, 130), **_GUSTS),  # smoke and thunder
     (7, 11): _weather(3, (142, 154)), (11, 11): _weather(3, (134, 146)), (13, 11): _weather(3, (142, 154)),
     (10, 11): _weather(2, (144, 154), reso=(60, 72), **_GUSTS),  # cold wind
