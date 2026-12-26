@@ -279,7 +279,7 @@ plug_press: /* (edi = 0, esi = note, edx = velocity) */
     push rsi ; push rdx ; call .Lsend ; pop rdx ; pop rsi
     test DWORD PTR [r12 + UI_PLAYING], 1 ; jnz 1f ; mov [r12 + UI_NOTE], esi
 1:  mov eax, edx ; shl eax, 8 ; or eax, esi ; shl eax, 16 ; or eax, CG_ON ; call .Lpush ; jmp .Lpublish
-.globl plug_press
+.globl plug_press, plug_release
 plug_release: mov eax, CG_OFF ; call .Lpush ; jmp .Lpublish
 
 /* Window state -> cg_now */
