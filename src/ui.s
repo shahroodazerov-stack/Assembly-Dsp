@@ -133,6 +133,9 @@
 .equ ARP_W,         130
 .equ ADIV_X,        410
 .equ ADIV_W,        92
+.equ LMUTE_X,       SCOPE_X+8         /* a mute button per loop layer, along the top of the scope */
+.equ LMUTE_W,       22
+.equ LMUTE_DX,      26
 .equ LBTN_W,        62
 .equ LTXT_X,        388
 .equ LTXT_W,        138
@@ -194,9 +197,9 @@
 .equ KS_X,          170               /* shortcut sheet */
 .equ KS_Y,          76
 .equ KS_W,          940
-.equ KS_H,          648
+.equ KS_H,          674
 .equ KS_COL,        460
-.equ KS_LEFT,       21                /* rows in the left column */
+.equ KS_LEFT,       22                /* rows in the left column */
 .equ SG_X,          HB_X+32
 .equ SG_W,          HB_W-64
 .equ SG_Y,          166
@@ -317,6 +320,7 @@
     str S_xl2 "Period" ; str S_yl2 "Stop the loop, or start it again"
     str S_xl3 "Backspace" ; str S_yl3 "Remove the last layer"
     str S_xl4 "Semicolon" ; str S_yl4 "Save the loop, one WAV per layer"
+    str S_xl5 "Shift + 1 to 8" ; str S_yl5 "Mute or unmute that loop layer"
     str S_x6 "Find sounds" ; str S_y6 ""
     str S_x7 "Left or Right" ; str S_y7 "Previous or next cue"
     str S_x8 "Up or Down" ; str S_y8 "Previous or next feel"
@@ -348,7 +352,7 @@
     str S_xa2 "Shift with it" ; str S_ya2 "Arpeggio notes per beat"
     str S_x28 "Leave" ; str S_y28 ""
     str S_x29 "Esc" ; str S_y29 "Leave a search or list, then quit"
-.equ N_HELP, 42
+.equ N_HELP, 43
     /* Hover hints. Sliders and chords have one each, in their own order */
     str SP_KHINT "Warmth: darker and fuller, with more low end" ; str S_j1 "Air: brighter, with more breath" ; str S_j2 "Grit: more drive and bite"
     str S_j3 "Width: wider and more detuned" ; str S_j4 "Motion: deeper, faster movement" ; str S_j5 "Tension: a sharper, more ringing tone"
@@ -371,6 +375,7 @@
     str S_JLPS "Stop the loop, or start it again" ; str S_JLPU "Remove the last layer of the loop"
     str S_ARP0 "Arp off" ; str S_ARP1 "Arp up" ; str S_ARP2 "Arp down" ; str S_ARP3 "Arp up and down" ; str S_ADIV "%u per beat"
     str S_JARP "Arpeggiator: held keys play one after another" ; str S_JADIV "Arpeggiator: notes per beat, 1 to 4"
+    str S_UNUM "%u" ; str S_JMUTE "Loop layer: mute or unmute"
     str S_LPDUE "Closing on the bar" ; str S_MET "Metronome" ; str S_BPM "%u BPM" ; str S_TAP "Tap" ; str S_BEATS "%u beats"
     str S_JMET "Click a steady beat. It is heard, not recorded" ; str S_JBPM "Tempo: arrows change it by 1, the wheel by 5" ; str S_JTAP "Tap the tempo you want" ; str S_JBTS "Beats in each bar, 2 to 7"
     str S_JLPO "Open the last loop saved in this folder"
@@ -520,6 +525,7 @@ ui_accents:
     .word BEATS_X, MET_Y, BEATS_W, MET_H, ONE, ONE, 1, 1, 45, 0
     .word ARP_X, MET_Y, ARP_W, MET_H, ONE, ONE, 1, 1, 46, 0
     .word ADIV_X, MET_Y, ADIV_W, MET_H, ONE, ONE, 1, 1, 47, 0
+    .word LMUTE_X, SCOPE_Y+6, LMUTE_W, 18, LMUTE_DX, ONE, 8, 1, 48, 0
     .word IDEA_X, EXP_Y, IDEA_W, EXP_H, ONE, ONE, 1, 1, 37, 0
     .word EXP_X, EXP_Y, EXP_W, EXP_H, ONE, ONE, 1, 1, 6, 0
     .word HELP_X, HELP_Y, HELP_W, HELP_H, ONE, ONE, 1, 1, 17, 0
@@ -566,13 +572,13 @@ ui_accents:
     .word .La12-.La0, .La13-.La0, .La14-.La0, .La15-.La0, .La16-.La0, .La17-.La0
     .word .La18-.La0, .La19-.La0, .La20-.La0, .La21-.La0, .La22-.La0, .La23-.La0
     .word .La24-.La0, .La25-.La0, .La26-.La0, .La27-.La0, .La28-.La0, .La29-.La0
-    .word .La30-.La0, .La31-.La0, .La32-.La0, .La33-.La0, .La34-.La0, .La35-.La0, .La36-.La0, .La37-.La0, .La38-.La0, .La39-.La0, .La40-.La0, .La41-.La0, .La42-.La0, .La43-.La0, .La44-.La0, .La45-.La0, .La46-.La0, .La47-.La0
+    .word .La30-.La0, .La31-.La0, .La32-.La0, .La33-.La0, .La34-.La0, .La35-.La0, .La36-.La0, .La37-.La0, .La38-.La0, .La39-.La0, .La40-.La0, .La41-.La0, .La42-.La0, .La43-.La0, .La44-.La0, .La45-.La0, .La46-.La0, .La47-.La0, .La48-.La0
 
 .Ldrum_t: /* GM notes 35 to 81, 7 bytes each: black keys have room for 4 letters */
     .irp n Kick, Kick, Rim, Snare, Clap, Snare, Tom, Hat, Tom, Foot, Tom, Open, Tom, Tom, Cym, Tom, Ride, China, Bell, Tamb, Splash, Bell, Crash, Vibe, Ride, Bongo, Bong, Conga, Cong, Conga, Timbal, Timb, Agogo, Agog, Shaker, Mara, Whistl, Whistl, Guir, Guiro, Clav, Block, Block, Cuic, Cuica, Tri, Triang
     1: .asciz "\n" ; .org 1b + 7, 0
     .endr
-.Lhints: .word S_y7, 0, S_y1, S_y3, S_JRESET, 0, S_y26, 0, 0, 0, 0, 0, 0, 0, S_y11, S_y13, S_y12, S_JHELP, 0, 0, 0, S_y25, 0, S_y14, S_y14, S_JFAVS, S_y15, S_y27, 0, 0, 0, 0, S_JDRUMS, S_JSEC, S_JSPL, S_JSPL, S_JLEV, S_yi, S_yl1, S_JLPS, S_JLPU, S_yl4, S_JMET, S_JBPM, S_JTAP, S_JBTS, S_JARP, S_JADIV     /* action -> hover hint, 0 = the feel's subtitle */
+.Lhints: .word S_y7, 0, S_y1, S_y3, S_JRESET, 0, S_y26, 0, 0, 0, 0, 0, 0, 0, S_y11, S_y13, S_y12, S_JHELP, 0, 0, 0, S_y25, 0, S_y14, S_y14, S_JFAVS, S_y15, S_y27, 0, 0, 0, 0, S_JDRUMS, S_JSEC, S_JSPL, S_JSPL, S_JLEV, S_yi, S_yl1, S_JLPS, S_JLPU, S_yl4, S_JMET, S_JBPM, S_JTAP, S_JBTS, S_JARP, S_JADIV, S_JMUTE     /* action -> hover hint, 0 = the feel's subtitle */
 .equ N_HINT, (. - .Lhints) / 2
 
 .Lmini_x:    .word 286, 308, 330, 352, 412, 456
@@ -1154,6 +1160,14 @@ ui_text_ex:
     mov edi, [rip + arp_mode] ; add edi, S_ARP0 ; mov esi, ARP_X+ARP_W/2 ; mov edx, MET_Y+17 ; mov ecx, r14d ; call .Ltxt_s
     mov edi, ADIV_X ; mov esi, MET_Y ; mov edx, ADIV_W ; mov ecx, MET_H ; mov r8d, B_BTN ; call .Lbox
     mov eax, [rip + arp_div] ; mov [rsp], rax ; mov edi, S_ADIV ; mov rsi, rsp ; call .Lfmt ; mov esi, ADIV_X+ADIV_W/2 ; mov edx, MET_Y+17 ; mov ecx, ebx ; call .Ltxt_t
+    /* Loop layers: lit while heard, dim while muted */
+    xor ebx, ebx
+.Ld_lm: cmp ebx, [rip + loop_layers] ; jae .Ld_lme
+    mov r8d, BX_CH|P_ACC ; mov r14d, (P_DARK<<8)|F_LBL|T_CTR ; bt DWORD PTR [rip + loop_muted], ebx ; jnc 1f ; mov r8d, B_BTN ; mov r14d, (P_FAINT<<8)|F_LBL|T_CTR
+1:  imul edi, ebx, LMUTE_DX ; add edi, LMUTE_X ; mov esi, SCOPE_Y+6 ; mov edx, LMUTE_W ; mov ecx, 18 ; call .Lbox
+    lea eax, [rbx + 1] ; mov [rsp], rax ; mov edi, S_UNUM ; mov rsi, rsp ; call .Lfmt ; imul esi, ebx, LMUTE_DX ; add esi, LMUTE_X+LMUTE_W/2 ; mov edx, SCOPE_Y+20 ; mov ecx, r14d ; call .Ltxt_t
+    inc ebx ; jmp .Ld_lm
+.Ld_lme:
 .else
     xor ebx, ebx
 .Ld_mb2:
@@ -1681,6 +1695,7 @@ ui_render_band:
 .La45: jmp click_meter
 .La46: jmp arp_cycle
 .La47: jmp arp_speed
+.La48: mov esi, r9d ; jmp loop_mute
 .La37: jmp perf_idea                             /* rax = 1 */
 .La32: xor DWORD PTR [rip + perf_drums], 1 ; jmp .La_y
 .La33: /* second sound: off, then the 16 sounds */
@@ -1754,7 +1769,12 @@ ui_set_cue:
     movzx eax, WORD PTR [r11 + 10] ; imul eax, r10d ; shl eax, 16 ; movzx ecx, WORD PTR [r11 + 8] ; imul ecx, r9d ; or eax, ecx
     mov r8, [r11] ; add r8, rax ; movzx eax, WORD PTR [r11 + 16] ; movsx esi, WORD PTR [r11 + 18]
     lea ecx, [rax - 34] ; cmp ecx, 3 ; jae .Lht_y ; cmp DWORD PTR [rip + perf_second], 0 ; je .Lht_n      /* hidden without a second sound */
-.Lht_y: lea ecx, [rax - 39] ; cmp ecx, 3 ; jae .Lht_k ; imul ecx, ecx, 6 ; add ecx, [rip + loop_state]                      /* and the looper's buttons as drawn: */
+.Lht_y:
+.ifndef PLUG
+    cmp eax, 48 ; jne 1f ; cmp r9d, [rip + loop_layers] ; jae .Lht_n              /* only the layers there are */
+1:
+.endif
+    lea ecx, [rax - 39] ; cmp ecx, 3 ; jae .Lht_k ; imul ecx, ecx, 6 ; add ecx, [rip + loop_state]                      /* and the looper's buttons as drawn: */
     mov edx, 0b111000111100011101 ; bt edx, ecx ; jnc .Lht_n               /* a bit per loop_state, 0 first, for Stop, Undo and Save */
 .Lht_k: clc ; ret
 .Lht_n: add r11, 20 ; dec edi ; jnz .Lht_l ; stc ; ret
