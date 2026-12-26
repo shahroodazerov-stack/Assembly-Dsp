@@ -490,6 +490,13 @@ if [ "$DO_X11" -eq 1 ]; then
         sed 's/^/      /' "$OUT/loop.txt"
         fail "looper failed"
     fi
+    if python3 tests/arp_test.py "$BIN" >"$OUT/arp.txt" 2>&1; then
+        sed 's/^/      /' "$OUT/arp.txt"
+        pass "arpeggiator passed or skipped"
+    else
+        sed 's/^/      /' "$OUT/arp.txt"
+        fail "arpeggiator failed"
+    fi
 else
     echo "SKIP  x11 smoke (disabled with --no-x11 / SKIP_X11=1)"
 fi

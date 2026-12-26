@@ -91,6 +91,8 @@ scales up to 2560×1600.
 | <kbd>Backspace</kbd> | Remove the last layer; removing the only one empties the loop |
 | <kbd>'</kbd> or `Metronome` | Metronome on / off. You hear it, but takes and loops do not hold it |
 | <kbd>\</kbd> | Tap the tempo: press in time, twice or more |
+| <kbd>`</kbd> | Arpeggiator: off, up, down, up and down |
+| <kbd>Shift</kbd>+<kbd>`</kbd> | Arpeggiator speed: 1, 2, 3 or 4 notes per beat |
 | <kbd>F2</kbd>..<kbd>F9</kbd>, with <kbd>Shift</kbd> | Recall one of eight sounds; with Shift, save the current cue, voicing and DNA tweaks there (`~/.celluloid86`) |
 | `My sounds` buttons | Click an empty slot to save the current sound, a filled one to recall it. Right-click or Shift-click replaces it. Hover shows what is stored |
 | <kbd>O</kbd> or `MIDI song` | Open the song panel: turn a MIDI file into a WAV (see below) |
@@ -205,6 +207,11 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   the last bar. The loop closes at the end of that bar by itself. A press up to half a beat late
   still counts, but the first repeat then starts a moment late. The loop keeps its tempo until you empty it.
   If you switch the metronome on over a loop played without it, it takes the tempo that fits that loop.
+- **Arpeggiator:** press <kbd>`</kbd> and hold some keys: their notes play one after another. It
+  starts at two notes per beat; <kbd>Shift</kbd>+<kbd>`</kbd> changes that. With the metronome on, the notes sit
+  on its beat, so loops stay in time; use it whenever you loop an arpeggio. The sustain pedal holds
+  notes in the pattern. Drums and the second sound are not arpeggiated, so a split gives you a bass under it.
+  Keys already held when you switch it on must be pressed again. Saved MIDI files hold the notes as played out.
 - **Your notes as MIDI:** open the `.mid` files in any music program, or turn them into
   sound again with `--render OUT.wav --midi FILE.mid --preset N --parts auto`, where N is the
   cue number stored as the track name. The cue is on channel 1, the second sound on 2
