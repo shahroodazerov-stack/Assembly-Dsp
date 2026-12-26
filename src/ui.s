@@ -385,7 +385,7 @@
     str S_JLPO "Open the last loop saved in this folder"
     str S_IDEAB "Save idea" ; str S_IDEA "Saved celluloid86-idea-%3.mid" ; str S_NOIDEA "Play something first"
     str S_SLOTS "My sounds" ; str S_FSLOT "F%u" ; str S_HFULL "F%u: %s / right-click replaces"
-    str S_HEMPTY "F%u is empty / click to save this sound" ; str S_MIDI "MIDI on" ; str S_NOMIDI "No MIDI"
+    str S_HEMPTY "F%u is empty / click to save this sound" ; str S_MIDI "MIDI on" ; str S_NOMIDI "No MIDI" ; str S_SUS "Sustain" ; str S_SOFT "Soft" ; str S_SUSSOFT "Sus+Soft"
     str S_SONG "MIDI song" ; str S_STITLE "Turn a MIDI song into a WAV" ; str S_SSOUND "Sounds" ; str S_SM0 "This cue" ; str S_SM1 "One per instrument" ; str S_SM2 "My sounds"
     str S_SD0 "Every instrument plays %s" ; str S_SD1 "Each channel gets a fitting sound from this cue's feel and scene"
     str S_SD2 "F2 plays the first channel, F3 the next. Empty slots are chosen for you"
@@ -1287,7 +1287,11 @@ ui_text_ex:
     /* 8. MIDI state, octave, voicing buttons, 2-octave keyboard with computer-key letters */
 .ifndef PLUG
     mov edi, S_NOMIDI ; mov ecx, (P_FAINT<<8)|F_LBL ; cmp DWORD PTR [rip + perf_midi_fd1], 0 ; je .Ld_mi ; mov edi, S_MIDI ; mov ecx, (P_OK<<8)|F_LBL
-.Ld_mi: mov esi, 424 ; mov edx, 685 ; call .Ltxt_s
+.Ld_mi: /* a pedal that is down takes the MIDI line: the player hears it and should see why */
+    mov eax, S_SUS ; cmp DWORD PTR [rip + perf_soft], 0 ; je 1f ; mov eax, S_SOFT ; cmp DWORD PTR [rip + perf_pedal], 0 ; je 2f ; mov eax, S_SUSSOFT ; jmp 2f
+1:  cmp DWORD PTR [rip + perf_pedal], 0 ; je 3f
+2:  mov edi, eax ; mov ecx, (P_ACC<<8)|F_LBL
+3: mov esi, 424 ; mov edx, 685 ; call .Ltxt_s
 .endif
     mov r8d, B_BTN ; mov r14d, (P_IDIM<<8)|F_UI|T_CTR ; cmp DWORD PTR [rip + perf_drums], 0 ; je .Ld_dr ; mov r8d, BX_CH|P_ACC ; mov r14d, (P_DARK<<8)|F_UI|T_CTR
 .Ld_dr: mov edi, DRUM_X ; mov esi, OCT_Y ; mov edx, DRUM_W ; mov ecx, OCT_S ; call .Lbox
