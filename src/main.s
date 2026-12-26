@@ -395,6 +395,6 @@ main_export_cue_wav:
     mov rbp, [rip + dsp_bend_tgt] ; and QWORD PTR [rip + dsp_bend_tgt], 0   /* pitch wheel, swell and expression (target + current) stay out of exports */
     mov rax, [rip + dsp_expr_tgt] ; mov [rsp + 16], rax ; and QWORD PTR [rip + dsp_expr_tgt], 0
     mov rax, [rip + dsp_swell_tgt] ; mov [rsp + 24], rax ; and QWORD PTR [rip + dsp_swell_tgt], 0
-    call .Lrender_wav ; mov rax, [rsp + 16] ; mov [rip + dsp_expr_tgt], rax ; mov [rip + dsp_bend_tgt], rbp ; mov rax, [rsp + 24] ; mov [rip + dsp_swell_tgt], rax ; mov WORD PTR [rip + dsp_cur_preset], -1 ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret
+    call .Lrender_wav ; mov rcx, [rsp + 16] ; mov [rip + dsp_expr_tgt], rcx ; mov [rip + dsp_bend_tgt], rbp ; mov rcx, [rsp + 24] ; mov [rip + dsp_swell_tgt], rcx ; mov WORD PTR [rip + dsp_cur_preset], -1 ; add rsp, 32 ; pop r12 ; pop rbx ; pop rbp ; ret
 
 .section .note.GNU-stack,"",@progbits
