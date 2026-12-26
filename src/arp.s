@@ -17,6 +17,7 @@
 arp_mode:   .zero 4                /* 0 off, 1 up, 2 down, 3 up and down */
 arp_div:    .zero 4                /* steps per beat, 1..4; perf_init: 2 */
 arp_vel:    .zero 4                /* velocity of the last key */
+arp_oct:    .zero 4                /* octaves added above the held notes, 0..2 */
 ar_note:    .zero 4                /* sounding note, 0 = none */
 arp_live:    .zero 4                /* note of the last step, 0 = start over */
 ar_down:    .zero 4                /* up and down: 1 = going down */
@@ -24,7 +25,7 @@ ar_left:    .zero 4                /* without metronome: frames to the next step
 ar_gate:    .zero 4                /* frames until the note ends */
 
 .section .text
-.globl arp_cycle, arp_speed, arp_render
+.globl arp_cycle, arp_speed, arp_octaves, arp_oct, arp_render
 /* arp_cycle -> eax = 1: what sounds stops, keys held now have to be pressed again */
 arp_cycle:
     mov eax, [rip + arp_mode] ; inc eax ; and eax, 3 ; mov [rip + arp_mode], eax ; cmp eax, 1 ; jne 1f ; xor edi, edi ; call dsp_note_off
@@ -34,13 +35,23 @@ arp_cycle:
 arp_speed:
     mov eax, [rip + arp_div] ; and eax, 3 ; inc eax ; mov [rip + arp_div], eax ; mov eax, 1 ; ret
 
+/* arp_octaves -> eax = 1: 1, 2 or 3 octaves */
+arp_octaves:
+    mov eax, [rip + arp_oct] ; inc eax ; cmp eax, 3 ; jb 1f ; xor eax, eax
+1:  mov [rip + arp_oct], eax ; mov eax, 1 ; ret
+
 .Loff:
     mov edi, [rip + ar_note] ; test edi, edi ; jz 1f ; mov DWORD PTR [rip + ar_note], 0
     mov esi, edi ; mov edi, 0x80 ; xor edx, edx ; call log_note ; mov edi, esi ; call dsp_note_off
 1:  ret
 
 /* .Lheld(edi = pitch) -> ZF clear if a key or the pedal holds it */
-.Lheld: lea rcx, [rip + perf_cnt] ; mov al, [rcx + rdi] ; or al, [rcx + rdi + 128] ; ret
+/* A pitch also counts when it is held one or two octaves below, as far as arp_oct reaches. */
+.Lheld:
+    lea rcx, [rip + perf_cnt] ; mov edx, edi ; mov r8d, [rip + arp_oct]
+1:  mov al, [rcx + rdx] ; or al, [rcx + rdx + 128] ; jnz 2f ; sub edx, 12 ; js 3f ; dec r8d ; jns 1b
+3:  xor eax, eax
+2:  ret
 /* .Labove(edi = from) -> edi = next held pitch above, 0 = none. .Lbelow likewise */
 .Labove: inc edi ; cmp edi, 127 ; ja 1f ; call .Lheld ; jz .Labove ; ret
 1:  xor edi, edi ; ret
