@@ -264,6 +264,15 @@ with tempfile.TemporaryDirectory() as d:
         good = noise > floor
         ok &= good
         print(f"{'PASS' if good else 'FAIL'}  {name}: noise between partials {noise:.1f} dB")
+    # Loud recorded horns keep their edge well above 5 kHz: partial 26 of C4 (6.8 kHz) against the octave.
+    pluck(5, 60)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][24000:24000 + N]
+    x = [v * (0.5 - 0.5 * math.cos(2 * math.pi * i / N)) for i, v in enumerate(pcm)]
+    edge = peak_db(x, 261.63 * 26, 261.63) - peak_db(x, 261.63 * 2, 261.63)
+    good = edge > -74.5
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  loud horn C4: partial 26 {edge:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11

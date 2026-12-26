@@ -1213,7 +1213,7 @@ p1_str_w_lo:     .float 0.50      /* low strings still span half the stage; the 
 .equ BRI_VK, 72
 .equ BRI_VC, 76
 .equ BRI_SIZE, 80
-p1_br_horn:      .float 551.6, 0.5196, 0.84, 1.04544, 4500, 0.41, 0.002, 1.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145, 2.2, -1.2
+p1_br_horn:      .float 551.6, 0.5196, 0.84, 1.04544, 5500, 0.7, 0.002, 2.5, 20000, 0.0290229, 0.82, 60, -0.013, 0, .008, 2, 47, 0.0145, 2.2, -1.2
 p1_br_tpt:       .float 1450, .42, 1, 0.342198, 3840, 1.4475, 0, -.2, 20000, 0.199509, 2.6, 72, -0.025, -0.025, 0.0555556, 1.3, 58, .0145, 3, -1
 /* Horns 1 & 2: near-side / far-side gain, and how loud they sit against horn 0 */
 p1_br_near:      .float 0.89
