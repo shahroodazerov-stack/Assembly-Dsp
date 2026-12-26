@@ -178,7 +178,8 @@ What a song file can contain is described under `--render FILE.wav --midi SONG.m
   `CELLULOID_MIDI=/dev/snd/midiC2D0` to choose a port. Your user needs read access
   to it (usually the `audio` group). Handled: note on/off with velocity, soft pedal (CC67), sustain
   pedal (CC64), mod wheel (CC1, moves the Motion macro) and all notes off
-  (CC120/123). On strings, brass, choir and flute, the mod wheel and key pressure
+  (CC120/123). Program change 1 to 8 recalls the sounds saved in `My sounds`
+  (<kbd>F2</kbd>..<kbd>F9</kbd>), on any channel but 10. On strings, brass, choir and flute, the mod wheel and key pressure
   (aftertouch) also swell held notes: up to about 5 dB louder (8 dB on brass) and brighter. Pitch bend moves
   every sounding note by up to ±2 semitones. ALSA sequencer-only software ports are not seen.
 - **Drums:** MIDI channel 10 plays the drum kit over the current cue, which is the

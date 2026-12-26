@@ -421,9 +421,11 @@ perf_midi_msg:
 .Lmb_r: ret
 .Lmb_d:
     mov edx, [rip + perf_midi_st] ; and edx, 0xF0 ; jz .Lmb_r
-    cmp edx, 0xC0 ; je .Lmb_r ; cmp edx, 0xD0 ; je .Lmb_at
+    cmp edx, 0xC0 ; je .Lmb_pc ; cmp edx, 0xD0 ; je .Lmb_at
     mov ecx, [rip + perf_midi_d1] ; test ecx, ecx ; jnz .Lmb_2
     inc eax ; mov [rip + perf_midi_d1], eax ; ret
+.Lmb_pc:                                               /* program change 1..8 recalls My sounds; not from the kit */
+    cmp eax, PF_SLOTS ; jae .Lmb_r ; cmp BYTE PTR [rip + perf_midi_st], 0xC9 ; je .Lmb_r ; call .Lslot ; jmp .Lrecall_d
 .Lmb_2:
     mov DWORD PTR [rip + perf_midi_d1], 0 ; dec ecx ; mov r8d, [rip + perf_midi_st] ; and r8d, 15
     mov edi, r8d ; shl edi, 7 ; lea edi, [rdi + rcx + PF_MIDI]

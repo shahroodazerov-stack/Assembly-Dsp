@@ -223,7 +223,7 @@ try:
     # Second sound, set up by the slots: felt piano (cue 0) with the strings of the same scene.
     slot = lambda second, split, level: struct.pack("<I4B8b", 1, 0, second, split, level, *[0] * 8)
     with open(os.path.join(tmp, ".celluloid86"), "wb") as f:
-        f.write(slot(2, 60, 100) + slot(2, 0, 100) + slot(2, 0, 0) + slot(0, 0, 0) + struct.pack("<I4B8b", 1, 0, 1, 60, 100, *[0] * 8) + bytes(48))
+        f.write(slot(2, 60, 100) + slot(2, 0, 100) + slot(2, 0, 0) + slot(0, 0, 0) + struct.pack("<I4B8b", 1, 0, 1, 60, 100, *[0] * 8) + struct.pack("<I4B8b", 2, 0, 0, 0, 0, *[0] * 8) + bytes(32))
     app = launch()
     fd = os.open(midi, os.O_WRONLY)
     rms = lambda x: math.sqrt(sum(v * v for v in x) / len(x))
@@ -309,6 +309,9 @@ try:
     xdo("key", "1"); xdo("key", "equal"); time.sleep(0.4); changed = pixels(178, 728, 8, 6)
     xdo("key", "shift+F9"); time.sleep(0.4)
     check("the saved sound that is playing is filled in", full != changed and pixels(178, 728, 8, 6) == full)
+    send(0xC0, 5); time.sleep(0.4); six = title()[0]; send(0xC0, 0); time.sleep(0.4); two = title()[0]
+    send(0xC9, 5, 0xC0, 7); time.sleep(0.4)
+    check("program change 1..8 recalls My sounds; the kit's and empty slots change nothing", (six, two, title()[0]) == (1, 0, 0), (six, two, title()[0]))
     # A player that ends (a speaker was unplugged) stops Play, and the next Play starts a new one.
     xdo("key", "space"); time.sleep(0.6); live = title()[4]
     subprocess.run(["pkill", "-P", str(app.pid)]); time.sleep(0.6); stopped = title()
