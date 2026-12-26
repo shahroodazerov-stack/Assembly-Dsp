@@ -1054,6 +1054,8 @@ fe_undamped_r8: .float 0.9998333 /* 1 s: lets the strings' own decay lead, then 
 .equ SWELL_TEX, 0x162           /* strings, brass, choir, flute */
 fc_swell_in:    .float 0.007874016
 fc_swell_sl:    .float 0.0277778
+fc_expr_sl:     .float 0.01
+fc_expr_min:    .float 1.0e-5
 fc_swell_g:     .float 0.8      /* +5 dB at full */
 fc_swell_oct:   .float 1.0
 
@@ -1583,6 +1585,8 @@ dsp_bend_step:  .zero 4
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
+dsp_expr_tgt:   .zero 4      /* how much expression (CC11) takes off: 0 = nothing */
+dsp_expr_cur:   .zero 4
 dsp_trem_ph:    .zero 4
 .balign 8
 dsp_last_on:    .zero 8      /* the voice of the latest note */
@@ -8412,6 +8416,15 @@ dsp_render_block:
     vmulps ymm1, ymm0, [rbx + rax] ; vmovaps [rbx + rax], ymm1
     vmulps ymm1, ymm0, [rbx + 384 + rax] ; vmovaps [rbx + 384 + rax], ymm1
     add eax, 32 ; cmp eax, ecx ; jb .Lrb_gl
+    /* Expression: a second pass over the dry mix, before the room, so tails ring on; ~17 ms ramp per 8 samples */
+    vmovss xmm0, [rip + dsp_expr_cur] ; vmaxss xmm1, xmm0, [rip + dsp_expr_tgt] ; vucomiss xmm1, [rip + fc_expr_min] ; jbe .Lrb_fxp
+    xor eax, eax
+.Lrb_ex:
+    vmovss xmm1, [rip + dsp_expr_tgt] ; vsubss xmm1, xmm1, xmm0 ; vfmadd231ss xmm0, xmm1, [rip + fc_expr_sl]
+    vbroadcastss ymm1, xmm0 ; vmulps ymm2, ymm1, [rbx + rax] ; vmovaps ymm3, [rbx + rax] ; vsubps ymm3, ymm3, ymm2 ; vmovaps [rbx + rax], ymm3
+    vmulps ymm2, ymm1, [rbx + 384 + rax] ; vmovaps ymm3, [rbx + 384 + rax] ; vsubps ymm3, ymm3, ymm2 ; vmovaps [rbx + 384 + rax], ymm3
+    add eax, 32 ; cmp eax, ecx ; jb .Lrb_ex
+    vmovss [rip + dsp_expr_cur], xmm0
 .Lrb_fxp:
     mov rdi, r12 ; cmp r15d, ebp ; je .Lrb_fx ; lea rdi, [rsp + 8]
 .Lrb_fx:
@@ -8461,6 +8474,13 @@ dsp_f16_unpack: vcvtph2ps ymm0, XMMWORD PTR [rsi] ; vmovaps [rdi], ymm0 ; add rs
 dsp_set_bend:
     sub edi, 8192 ; vcvtsi2ss xmm0, xmm0, edi ; vmulss xmm0, xmm0, [rip + fc_bend_oct] ; call dsp_exp2
     vsubss xmm0, xmm0, [rip + fc_1_f] ; vmovss [rip + dsp_bend_tgt], xmm0 ; vzeroupper ; ret
+
+/* dsp_set_expr(edi = 0..127): expression, General MIDI curve (40 log10) */
+.globl dsp_set_expr
+dsp_set_expr:
+    vcvtsi2ss xmm0, xmm0, edi ; vmulss xmm0, xmm0, [rip + fc_swell_in] ; vmulss xmm0, xmm0, xmm0
+    vxorps xmm1, xmm1, xmm1 ; mov eax, 1 ; vcvtsi2ss xmm1, xmm1, eax
+    vsubss xmm0, xmm1, xmm0 ; vmovss [rip + dsp_expr_tgt], xmm0 ; ret
 
 /* dsp_set_swell(edi = 0..127): louder and brighter held strings, brass, choir and flute */
 .globl dsp_set_swell
