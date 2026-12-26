@@ -22,7 +22,7 @@ BUILD = os.path.join(ROOT, "build")
 PACK_DIR = os.path.join(BUILD, "pack")
 
 C0_OBJS = ["main.o", "io.o", "dsp.o", "fx.o", "audio.o", "presets.o"]
-C1_OBJS = ["ui.o", "x11.o", "font.o", "perform.o", "drums.o", "layer.o", "idea.o", "loop.o", "metronome.o"]
+C1_OBJS = ["ui.o", "x11.o", "font.o", "perform.o", "drums.o", "layer.o", "idea.o", "loop.o", "metronome.o", "arp.o"]
 C2_OBJS = ["preset_text.o"]
 
 C0_BASE = 0x500000

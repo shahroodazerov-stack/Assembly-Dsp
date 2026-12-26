@@ -72,7 +72,7 @@ lay_bad:      .zero 4              /* the system refused a copy */
 .Lao_done:
     mov edi, ebp ; call io_close ; mov [rip + lay_d], r15
     lea rax, [rip + log_up] ; mov rcx, r15 ; neg rcx ; mov [rax + r15], rcx ; lea rax, [rip + log_ch] ; mov DWORD PTR [rax + r15], 1
-    lea rax, [rip + perf_second] ; mov DWORD PTR [rax + r15], 0 ; lea rax, [rip + perf_drums] ; mov DWORD PTR [rax + r15], 0
+    lea rax, [rip + perf_second] ; mov DWORD PTR [rax + r15], 0 ; lea rax, [rip + arp_mode] ; mov DWORD PTR [rax + r15], 0 ; lea rax, [rip + perf_drums] ; mov DWORD PTR [rax + r15], 0
     mov edi, -1 ; LCALL perf_reset ; mov eax, 1
 .Lao_r: add rsp, 4096 + 24 ; pop r15 ; pop r14 ; pop r13 ; pop r12 ; pop rbp ; pop rbx
 .Lao_r0: ret

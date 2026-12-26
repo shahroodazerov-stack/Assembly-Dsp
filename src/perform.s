@@ -21,6 +21,7 @@
 .equ KC_SHIFT_L,    50
 .equ KC_SHIFT_R,    62
 .equ KC_RECORD,     54             /* C */
+.equ KC_ARP,        49             /* grave accent */
 .equ KC_F2,         68
 .equ KC_REPEATS,    100            /* cursor keys (>= 100) keep auto-repeat, */
 .equ WAV_HDR,       44
@@ -186,7 +187,7 @@ perf_quiet:
 .globl perf_init
 perf_init:
     push rbx ; sub rsp, 16
-    call drum_init ; mov edi, -1 ; call perf_reset ; mov DWORD PTR [rip + perf_level], 70
+    call drum_init ; mov edi, -1 ; call perf_reset ; mov DWORD PTR [rip + perf_level], 70 ; mov DWORD PTR [rip + arp_div], 2
     lea rdi, [rip + .Lenv_home] ; call io_getenv ; test rax, rax ; jz .Lpi_r
     mov [rsp], rax ; mov rdi, rax ; call io_strlen ; cmp rax, 200 ; ja .Lpi_r
     lea rdi, [rip + perf_slot_path] ; lea rsi, [rip + .Lfmt_slot] ; mov rdx, rsp ; call io_fmt
@@ -214,7 +215,7 @@ perf_press:
 .Lpp_dr: call log_first ; call log_drum ; mov edi, esi ; mov esi, edx ; call drum_hit ; or DWORD PTR [r12 + UI_PLAYING], 2 ; mov eax, 1 ; ret
 .Lpp_nt:
     push rbx ; push r13 ; push r14 ; push r15 ; sub rsp, 24
-    mov r13d, edi ; mov r14d, esi ; mov r15d, edx
+    mov r13d, edi ; mov r14d, esi ; mov r15d, edx ; mov [rip + arp_vel], edx
     call log_first ; call perf_release
     mov edi, r13d ; mov esi, r14d ; mov edx, r15d ; call lay_press ; test eax, eax ; jnz .Lpp_n
     mov ebx, [r12 + UI_CUR_PRESET] ; lea eax, [rbx + 1] ; cmp eax, [rip + perf_engine] ; je .Lpp_go
@@ -230,10 +231,11 @@ perf_press:
     movzx edi, BYTE PTR [rsp + r13]
     lea rcx, [rip + perf_cnt] ; inc BYTE PTR [rcx + rdi]
     cmp BYTE PTR [rcx + 128 + rdi], 0 ; je .Lpp_on      /* re-strike of a pedalled pitch: damp it first */
-    mov BYTE PTR [rcx + 128 + rdi], 0 ; call dsp_note_off
+    mov BYTE PTR [rcx + 128 + rdi], 0 ; cmp DWORD PTR [rip + arp_mode], 0 ; jne .Lpp_on ; call dsp_note_off
 .Lpp_on:
+    cmp DWORD PTR [rip + arp_mode], 0 ; jne 1f
     movzx esi, BYTE PTR [rsp + r13] ; mov edx, r15d ; mov edi, 0x90 ; call log_note ; call dsp_note_on
-    inc r13d ; cmp r13d, ebx ; jb .Lpp_l
+1:  inc r13d ; cmp r13d, ebx ; jb .Lpp_l
 
 .Lpp_n:
     test DWORD PTR [r12 + UI_PLAYING], 1 ; jnz .Lpp_r   /* play over a latched audition without moving it */
@@ -252,10 +254,11 @@ perf_release:
     movzx edi, al ; movzx esi, ah ; mov rcx, rsp ; call .Lexpand ; mov ebx, eax ; xor r13d, r13d
 .Lpl_l:
     movzx edi, BYTE PTR [rsp + r13] ; lea rcx, [rip + perf_cnt]
-    dec BYTE PTR [rcx + rdi] ; jnz .Lpl_n ; mov esi, edi ; mov edi, 0x80 ; xor edx, edx ; call log_note ; mov edi, esi
+    dec BYTE PTR [rcx + rdi] ; jnz .Lpl_n ; cmp DWORD PTR [rip + arp_mode], 0 ; jne 2f ; mov esi, edi ; mov edi, 0x80 ; xor edx, edx ; call log_note ; mov edi, esi
+2:
     cmp DWORD PTR [rip + perf_pedal], 0 ; je .Lpl_off
     mov BYTE PTR [rcx + 128 + rdi], 1 ; jmp .Lpl_n
-.Lpl_off: call .Lnote_off
+.Lpl_off: cmp DWORD PTR [rip + arp_mode], 0 ; jne .Lpl_n ; call .Lnote_off
 .Lpl_n: inc r13d ; cmp r13d, ebx ; jb .Lpl_l
     add rsp, 24 ; pop r13 ; pop rbx
 .Lpl_0: ret
@@ -300,6 +303,8 @@ perf_key_down:
 .Lkd_new:
     cmp esi, KC_SHIFT_L ; je .Lkd_ped ; cmp esi, KC_SHIFT_R ; je .Lkd_ped
     cmp esi, KC_RECORD ; je perf_rec_toggle
+    cmp esi, KC_ARP ; jne 1f ; mov al, [rcx + KC_SHIFT_L] ; or al, [rcx + KC_SHIFT_R] ; jz arp_cycle ; jmp arp_speed
+1:
     lea eax, [rsi - KC_F2] ; cmp eax, PF_SLOTS ; jae .Lkd_ui
     mov dl, [rcx + KC_SHIFT_L] ; or dl, [rcx + KC_SHIFT_R] ; jz .Lrecall ; jmp .Lstore
 .Lkd_ped: mov edi, PD_SHIFT ; mov esi, 1 ; call perf_pedal_set
