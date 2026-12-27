@@ -999,7 +999,8 @@ p2_fl_sft:      .float 0.9, 0.7, 0.0061, 208, 0.6, 2.4   /* soft flute: velocity
 /* reeds: partials 2, 3 and 4 against 1, then each next against the one before (means of recorded oboes and clarinets) */
 p2_reed:        .float 1.2, 0.8, 0.7, 0.7,  0.085, 0.5, 0.25, 0.8
                 .float 0.35, 0.6, 0.35, 0.88,  0.5, 0.22, 0.11, 0.45      /* sax, tuba */
-                .float 0.8, 0.8, 0.7, 0.85,  0.15, 0.7, 0.15, 0.95      /* accordion, harmonica */
+                .float 0.8, 0.8, 0.7, 0.85,  0.15, 0.7, 0.5, 1.0      /* accordion, harmonica */
+p2_loud:        .float 0.7, 12, 9       /* velocity above which violin and oboe brighten; violin's and oboe's gain per unit */
 p2_reed_att:    .float 0.012, 0.012, 0.09, 0.045, 0.03, 0.03   /* reeds speak in about 15 ms in this order: oboe, clarinet; sax and tuba slower */
 p2_fl_hi:       .float 1.2, 50, .9   /* flute partial n + 1 against n from 4 up: high on low notes, less with pitch (per phase step), at most */
 p2_fl_v_ov_b4:  .long 0x3F666666  /* 0.90 (Flute vel>64 H4 sparkle bloom) */
@@ -1608,7 +1609,7 @@ dsp_bend_cur:   .zero 4
 dsp_bend_step:  .zero 4
     .globl dsp_swell_tgt
 .globl dsp_reed
-dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture), 11 synth lead, 12 muted trumpet, 13 trombone */
+dsp_reed:       .zero 4      /* song voices: 0 none, 1 oboe, 2 clarinet, 3 sax, 4 tuba, 5 accordion, 6 harmonica (flute texture), 7 marimba, 8 electric piano, 9 xylophone, 10 tubular bells (bell texture), 11 synth lead, 12 muted trumpet, 13 trombone, 14 contrabass, 15 violin */
 dsp_swell_tgt:  .zero 4      /* 0..1: how far the player leans into held strings, brass, choir and flute */
 dsp_swell_cur:  .zero 4
 dsp_swell_step: .zero 4
@@ -5107,7 +5108,8 @@ dsp_phys1_osc_subblock:
     vmaxss  xmm13, xmm13, [rip + p1_str_ros_hifl] ; vminss xmm13, xmm13, xmm10
 
     /* Dynamic bow pressure dyn = clamp(0.68*vel + 0.32*env1, 0, 1) -> xmm14 */
-    vmovss  xmm14, [r15 + V_VEL] ; vmovss xmm1, [rip + dsp_swell_cur] ; vfmadd231ss xmm14, xmm1, [rbp - 108] ; vmulss xmm14, xmm14, [rip + p1_str_dyn_v]
+    vmovss  xmm14, [r15 + V_VEL] ; vmovss xmm1, [rip + dsp_swell_cur] ; vfmadd231ss xmm14, xmm1, [rbp - 108]
+    vmulss xmm14, xmm14, [rip + p1_str_dyn_v]
     vmovss  xmm1, [rdx + P1C_ENV1] ; vfmadd231ss xmm14, xmm1, [rbp + 28]
     vmaxss  xmm14, xmm14, xmm9 ; vminss xmm14, xmm14, xmm10
 
@@ -5132,6 +5134,10 @@ dsp_phys1_osc_subblock:
     vmulss  xmm0, xmm14, xmm14 ; vmulss xmm0, xmm0, xmm14 ; vmulss xmm0, xmm0, [r8]
     vaddss  xmm0, xmm0, [r8 + 4]
     vmulss  xmm0, xmm0, xmm2                  /* bite_amt */
+    cmp DWORD PTR [rip + dsp_reed], 15 ; jne .Lst_nv    /* a violin bowed harder than medium grows a sharper edge */
+    vmovss xmm4, [r15 + V_VEL] ; vsubss xmm4, xmm4, [rip + p2_loud] ; vmaxss xmm4, xmm4, [rbp - 124]
+    vmulss xmm4, xmm4, [rip + p2_loud + 4] ; vaddss xmm4, xmm4, [rbp - 128] ; vmulss xmm0, xmm0, xmm4
+.Lst_nv:
     vmovaps xmm3, xmm0
     vmulss  xmm1, xmm1, [rip + p1_str_2pi] ; vmaxss xmm1, xmm1, [rip + p1_str_wmin]
     vdivss  xmm0, xmm0, xmm1                  /* cbite_tgt = bite_amt / max(0.022, 2*pi*dt) */
@@ -7122,6 +7128,9 @@ dsp_phys2_osc_subblock:
     vmovss xmm1, [rcx] ; vmovss xmm2, [rcx + 4] ; vmovss xmm3, [rcx + 8]
     cmp eax, 3 * 16 ; jb 1f ; cmp eax, 4 * 16 ; ja 1f   /* sax and tuba blown harder are brighter: partials x 2 v^2 */
     vmovss xmm7, [r15 + V_VEL] ; vmulss xmm7, xmm7, xmm7 ; vaddss xmm7, xmm7, xmm7
+    vmulss xmm1, xmm1, xmm7 ; vmulss xmm2, xmm2, xmm7 ; vmulss xmm3, xmm3, xmm7
+1:  cmp eax, 16 ; jne 1f                               /* an oboe blown harder than medium brightens; softer it stays as it was */
+    vmovss xmm7, [r15 + V_VEL] ; vsubss xmm7, xmm7, [rip + p2_loud] ; vmaxss xmm7, xmm7, [rbp - 124] ; vmulss xmm7, xmm7, [rip + p2_loud + 8] ; vaddss xmm7, xmm7, [rbp - 128]
     vmulss xmm1, xmm1, xmm7 ; vmulss xmm2, xmm2, xmm7 ; vmulss xmm3, xmm3, xmm7
 1:  vmovss [rsp + 160], xmm1 ; vmovss [rsp + 164], xmm2 ; vmovss [rsp + 168], xmm3
 .Lfl_nr:
