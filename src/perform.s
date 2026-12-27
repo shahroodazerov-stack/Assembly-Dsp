@@ -762,7 +762,7 @@ perf_rec_write:
     mov DWORD PTR [rip + dsp_reed], 0
     mov [r12 + UI_CUR_PRESET], edx ; mov edi, edx ; shr edx, 8 ; mov [r12 + UI_CATEGORY], edx
     mov rax, [rbp + SG_MACROS] ; mov [r12 + UI_MACROS], rax ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0
-    call preset_get ; cmp BYTE PTR [rip + dsp_guitar], 2 ; jne .Lsl_rec ; mov BYTE PTR [rax + PR_SUSTAIN], 0      /* an electric bass is plucked */
+    call preset_get ; cmp BYTE PTR [rip + dsp_guitar], 2 ; jb .Lsl_rec ; mov BYTE PTR [rax + PR_SUSTAIN], 0      /* an electric bass is plucked, a timpani struck */
 .Lsl_rec: mov rdi, rax ; call dsp_init ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
     mov edi, [r12 + UI_CUR_PRESET] ; jmp perf_reset
 
@@ -958,6 +958,8 @@ perf_render_midi:
     movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 24 ; cmp eax, 5 ; setb BYTE PTR [rip + dsp_guitar]     /* overdriven and distortion guitars stay bright */
     movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; sub eax, 33 ; cmp eax, 5 ; jae .Lsg_noeb ; mov BYTE PTR [rip + dsp_guitar], 2     /* electric bass, 33 to 37 */
 .Lsg_noeb:
+    cmp BYTE PTR [rbp + SG_PROG + rbx], 47 ; jne .Lsg_notp ; mov BYTE PTR [rip + dsp_guitar], 3     /* timpani */
+.Lsg_notp:
     movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; lea rdx, [rip + .Lgm_seat] ; movzx ecx, BYTE PTR [rdx + rax*2]
     mov [rbp + SG_SEAT], cl ; movzx ecx, BYTE PTR [rdx + rax*2 + 1] ; lea rdx, [rip + .Lgm_tex] ; movzx eax, BYTE PTR [rdx + rax]
     xor eax, r14d ; test al, 15 ; mov eax, 16 ; cmovnz ecx, eax ; mov [rbp + SG_TRIM], ecx   /* level only fits its own texture */

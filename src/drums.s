@@ -118,6 +118,7 @@
 .Ld_i64:  .float 0.015625
 .Ld_i32k: .float 3.0517578e-5
 .Ld_det:  .float 0.004
+.Ld_clap: .float 0.12
 .Ld_vary: .float 0.35
 .Ld_top:  .float 20000
 .Ld_chk:  .float 0.9988            /* choke: 17 ms */
@@ -158,8 +159,8 @@
                     dn 6180, 0.3, 1, 0.0614, 0.00448, 0.135
                     dx 0, 0, 0, 0.782, 20000, 0
 /* 4 clap */        dp 2, 1000, 0, 0.02, 0.5, 0.3, 3000, 0
-                    dn 1250, 0.75, 0, 1.5, 0.0003, 0.12
-                    dn 3400, 1.2, 0, 0.35, 0.002, 0.24
+                    dn 1250, 0.75, 0, 1.5, 0.0003, 0.04
+                    dn 3400, 1.2, 0, 0.35, 0.002, 0.07
                     dx 3, 0.0105, 0, 1.49
 /* 5 tom */         dp 0, 97.9, 0, 2.4, 1.79, 2.44, 1943, 0.637, 0.295, 0.06
                     dn 3664, 2, 0, 1.51, 0.00171, 0.0526
@@ -358,6 +359,8 @@ drum_hit:
     mov rdi, rbx ; mov ecx, DV_SIZE/4 ; xor eax, eax ; rep stosd
     mov [rbx + DV_CHOKE], r8d ; mov eax, [rip + .Ld_1] ; mov [rbx + DV_ENV], eax ; mov [rbx + DV_ENVK], eax
     mov eax, [rip + dr_near] ; mov [rbx + DV_SEND], eax
+    cvttss2si eax, [r12 + DP_KIND] ; cmp eax, 2 ; jne 1f ; mov eax, [rip + .Ld_clap] ; mov [rbx + DV_SEND], eax     /* claps: little hall, they stop short */
+1:
 
     /* modes: r13d index, r14d count */
     cvttss2si r15d, [r12 + DP_KIND] ; lea rax, [rip + .Ld_kn] ; movzx r14d, BYTE PTR [rax + r15] ; xor r13d, r13d

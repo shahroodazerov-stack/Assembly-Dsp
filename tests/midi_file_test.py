@@ -203,6 +203,12 @@ check("a held triangle stops short of an open one", rms(kit[45][1], 0) > 0.03 an
 check("drums die away", all(l and max(map(abs, l[-2400:])) < 5 for _, l, _ in kit))
 ring = rms(kit[29][1], 0.1) / rms(kit[29][1], 0)
 check("an open low conga rings on", ring > 0.3, f"{ring:.2f} left after 0.1 s")
+timp = stereo(smf(track(prog(47, 0), (0, on(45, 100)), (3840, off(45)))), "--parts", "auto", "--preset", "512")[1]
+left = rms(timp, 1.0, 0.1) / rms(timp, 0.05, 0.1)
+check("a timpani stroke is soon over", left < 0.1, f"{left:.3f} left after 1 s")
+clap = hit((0, 39, 100))[1]
+left = rms(clap, 0.1) / rms(clap, 0)
+check("a hand clap is short", left < 0.25, f"{left:.3f} left after 0.1 s")
 snare = kit[3][1][:14400]
 edge = lambda x: math.sqrt(sum((b - a) ** 2 for a, b in zip(x, x[1:])) / sum(v * v for v in x))
 bright, soft = edge(snare), edge(hit((0, 38, 30))[1][:14400])
