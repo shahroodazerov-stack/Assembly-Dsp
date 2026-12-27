@@ -175,6 +175,9 @@ def bright(program):
 check("a distortion guitar is brighter than a clean one", bright(30) > 2 * bright(27), f"{bright(30):.3f} against {bright(27):.3f}")
 
 
+check("a muted guitar is darker than a clean one", bright(28) < 0.75 * bright(27), f"{bright(28):.3f} against {bright(27):.3f}")
+
+
 def decay(program):
     _, a, b = stereo(smf(track(prog(program, 0), *[(0, on(n, 110)) for n in (60, 64, 67)], (480, off(60)), (0, off(64)), (0, off(67)))),
                      "--parts", "auto", "--preset", "741")

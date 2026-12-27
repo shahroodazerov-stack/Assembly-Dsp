@@ -131,7 +131,7 @@
  * The levels even out how loud the textures are in each instrument's own register. */
 .Lgm_seat:
     seat 4, -18, 19 ; seat 2, -18, 9 ; seat 2, -18, 19 ; seat 4, -29, 16 ; seat 1, -29, 56 ; seat 3, -29, 16 ; seat 5, 0, 11 ; seat 2, 0, 16 ; seat 1, 0, 11               /* piano, mallets, organ */
-    seat 5, 25, 34  ; seat 3, 25, 16  ; seat 1, 0, 23 ; seat 5, 0, 29 ; seat 2, 0, 23  /* guitars (mellow pluck, so turned up), basses; basses sit 3 dB under even (songs were far heavier below 60 Hz than orchestras) */
+    seat 4, 25, 34  ; seat 1, 25, 42  ; seat 3, 25, 16  ; seat 1, 0, 23 ; seat 5, 0, 29 ; seat 2, 0, 23  /* guitars (mellow pluck, so turned up), basses; basses sit 3 dB under even (songs were far heavier below 60 Hz than orchestras) */
     seat 1, -47, 14 ; seat 1, 18, 18 ; seat 1, 40, 18 ; seat 1, 28, 40   /* violin, viola, cello, contrabass */
     seat 2, -14, 18  ; seat 1, -50, 19 ; seat 1, -25, 16             /* tremolo and pizzicato strings, harp, timpani */
     seat 4, -14, 16  ; seat 3, 0, 14 ; seat 1, 0, 16                 /* string ensembles, voices, orchestra hit */
@@ -769,7 +769,7 @@ perf_rec_write:
     mov DWORD PTR [rip + dsp_reed], 0
     mov [r12 + UI_CUR_PRESET], edx ; mov edi, edx ; shr edx, 8 ; mov [r12 + UI_CATEGORY], edx
     mov rax, [rbp + SG_MACROS] ; mov [r12 + UI_MACROS], rax ; mov DWORD PTR [r12 + UI_MACROS_DIRTY], 0
-    call preset_get ; cmp BYTE PTR [rip + dsp_guitar], 2 ; jb .Lsl_rec ; mov BYTE PTR [rax + PR_SUSTAIN], 0      /* an electric bass is plucked, a timpani struck */
+    call preset_get ; cmp BYTE PTR [rip + dsp_guitar], 2 ; jb .Lsl_rec ; cmp BYTE PTR [rip + dsp_guitar], 4 ; je .Lsl_rec ; mov BYTE PTR [rax + PR_SUSTAIN], 0      /* an electric bass is plucked, a timpani struck */
 .Lsl_rec: mov rdi, rax ; call dsp_init ; lea rdi, [r12 + UI_MACROS] ; call dsp_set_macros
     mov edi, [r12 + UI_CUR_PRESET] ; jmp perf_reset
 
@@ -968,6 +968,8 @@ perf_render_midi:
 .Lsg_noeb:
     cmp BYTE PTR [rbp + SG_PROG + rbx], 47 ; jne .Lsg_notp ; mov BYTE PTR [rip + dsp_guitar], 3     /* timpani */
 .Lsg_notp:
+    cmp BYTE PTR [rbp + SG_PROG + rbx], 28 ; jne .Lsg_notm ; mov BYTE PTR [rip + dsp_guitar], 4     /* muted guitar */
+.Lsg_notm:
     movzx eax, BYTE PTR [rbp + SG_PROG + rbx] ; lea rdx, [rip + .Lgm_seat] ; movzx ecx, BYTE PTR [rdx + rax*2]
     mov [rbp + SG_SEAT], cl ; movzx ecx, BYTE PTR [rdx + rax*2 + 1] ; lea rdx, [rip + .Lgm_tex] ; movzx eax, BYTE PTR [rdx + rax]
     xor eax, r14d ; test al, 15 ; mov eax, 16 ; cmovnz ecx, eax ; mov [rbp + SG_TRIM], ecx   /* level only fits its own texture */
