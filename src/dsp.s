@@ -2385,6 +2385,8 @@ dsp_fe_note_on:
     vaddss xmm1, xmm1, [rdi - 128] ; vmulss xmm1, xmm1, [rip + p2_bs_dec] ; cmp BYTE PTR [rip + dsp_guitar], 2 ; jne .Lno_dkm
     vmulss xmm1, xmm1, [rip + p1_eb_dec] ; jmp .Lno_dkm    /* and dies sooner */
 .Lno_dkpz:
+    cmp BYTE PTR [rip + dsp_guitar], 3 ; jne .Lno_dktp ; vmulss xmm0, xmm0, [rip + p1_tp_dec] ; jmp .Lno_dkp   /* a kettledrum head is soon still */
+.Lno_dktp:
     cmp DWORD PTR [rbx + PO_TEXTURE], 1 ; jne .Lno_dkp
     vmovaps xmm4, xmm0                      /* pizzicato: the finger damps the string, short ones most */
     lea eax, [r12 - 60] ; vcvtsi2ss xmm0, xmm0, eax
@@ -8732,6 +8734,7 @@ dsp_apply_params:
 
 .section .rodata
 .balign 4
+p1_tp_dec:  .float 6.0
 p1_gt_dec:  .float 5.0
 p1_gt_bri:  .float 0.22
 p1_eb_att:  .float 0.003
@@ -8739,4 +8742,4 @@ p1_eb_dec:  .float 0.13
 p1_eb_pk:   .float 0.32, 0.4, 0.12, 0.03   /* electric bass: a stronger third partial */
 .section .bss
 .globl dsp_guitar
-dsp_guitar: .zero 1                      /* 1: a General MIDI guitar part, 2: an electric bass part, set while a song plays one */
+dsp_guitar: .zero 1                      /* 1: a General MIDI guitar part, 2: an electric bass part, 3: timpani, set while a song plays one */
