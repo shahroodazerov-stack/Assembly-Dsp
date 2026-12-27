@@ -322,6 +322,9 @@ try:
     xdo("keydown", "shift"); time.sleep(0.4); down = pixels(420, 676, 80, 20)
     xdo("keyup", "shift"); time.sleep(0.4)
     check("a held pedal is shown above the piano", down != idle and pixels(420, 676, 80, 20) == idle)
+    xdo("key", "p"); time.sleep(3)                             # export: the status line's dot and text turn green
+    px = [(v >> 16 & 255, v >> 8 & 255) for v in pixels(980, 14, 110, 20)]
+    check("a finished export says Saved, not failed", any(g > r + 60 for r, g in px) and not any(r > g + 90 for r, g in px))
     time.sleep(11); was = {f for f in os.listdir(tmp) if "idea" in f}
     at(530, 768, "mousedown", 1); at(583, 700); xdo("mouseup", 1); time.sleep(0.5); xdo("key", "i"); time.sleep(0.5)
     new = sorted({f for f in os.listdir(tmp) if "idea" in f} - was)
