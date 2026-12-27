@@ -782,6 +782,7 @@ perf_rec_write:
     mov eax, 12 ; cmp edx, 59 ; je 3f
     mov eax, 13 ; cmp edx, 57 ; je 3f
     mov eax, 14 ; cmp edx, 43 ; je 3f
+    mov eax, 15 ; cmp edx, 40 ; je 3f
     mov eax, 7 ; cmp edx, 12 ; je 3f
     mov eax, 4 ; cmp edx, 58 ; je 3f
     mov eax, 5 ; cmp edx, 21 ; je 3f
