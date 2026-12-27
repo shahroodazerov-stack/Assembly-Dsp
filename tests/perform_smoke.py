@@ -194,7 +194,8 @@ try:
     w = array.array("h", d[44:])[::2]
     power = lambda t: sum(v * v for v in w[max(0, int(t * 48000)):int((t + .03) * 48000)])
     at = play[0][0] if play else 0
-    check("a take has a MIDI file in step with it", [e[1:3] for e in play] == [(0x90, 60), (0x80, 60)] and power(at + .1) > 9 * power(at - .03) > power(at)
+    # Sound starts at the MIDI time: little just before it, plenty just after. Before may be pure silence.
+    check("a take has a MIDI file in step with it", [e[1:3] for e in play] == [(0x90, 60), (0x80, 60)] and power(at + .1) > 9 * power(at - .03)
           and abs(ev[-1][0] - n / 192000) < 0.001 and ev[-1][1:] == (0xFF, 0x2F) and label == "Celluloid 86 cue 0001", f"{play} {power(at - .03)} {power(at)} {power(at + .1)} {label}")
 
     xdo("key", "v"); xdo("key", "shift+F3"); time.sleep(0.3)
