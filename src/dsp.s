@@ -1001,6 +1001,7 @@ p2_reed:        .float 1.2, 0.8, 0.7, 0.7,  0.085, 0.5, 0.25, 0.8
                 .float 0.35, 0.6, 0.35, 0.88,  0.5, 0.22, 0.11, 0.45      /* sax, tuba */
                 .float 0.8, 0.8, 0.7, 0.85,  0.15, 0.7, 0.5, 1.0      /* accordion, harmonica */
 p2_loud:        .float 0.7, 12, 9       /* velocity above which violin and oboe brighten; violin's and oboe's gain per unit */
+p2_ob_hi:       .float 1.0
 p2_reed_att:    .float 0.012, 0.012, 0.09, 0.045, 0.03, 0.03   /* reeds speak in about 15 ms in this order: oboe, clarinet; sax and tuba slower */
 p2_fl_hi:       .float 1.2, 50, .9   /* flute partial n + 1 against n from 4 up: high on low notes, less with pitch (per phase step), at most */
 p2_fl_v_ov_b4:  .long 0x3F666666  /* 0.90 (Flute vel>64 H4 sparkle bloom) */
@@ -7190,6 +7191,8 @@ dsp_phys2_osc_subblock:
     vmaxss xmm7, xmm7, [rbp + 4] ; vminss xmm7, xmm7, [rip + p2_fl_hi + 8]
     mov eax, [rip + dsp_reed] ; dec eax ; cmp eax, 5 ; ja .Lfl_nr2 ; inc eax ; shl eax, 4 ; lea rcx, [rip + p2_reed - 4] ; vmovss xmm7, [rcx + rax]
     mov DWORD PTR [rsp + 180], 0      /* no overblown chiff */
+    cmp eax, 16 ; jne .Lfl_nr2                  /* a loud oboe: its upper partials stop falling away */
+    vmovss xmm8, [r15 + V_VEL] ; vsubss xmm8, xmm8, [rip + p2_loud] ; vmaxss xmm8, xmm8, [rbp - 124] ; vfmadd231ss xmm7, xmm8, [rip + p2_ob_hi]
 .Lfl_nr2:
     vmulss xmm8, xmm7, [rsp + 168] ; call .Lp2_cheb_hi
     vbroadcastss ymm1, [rsp + 172] ; vmulps ymm4, ymm4, ymm1

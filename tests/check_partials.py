@@ -459,7 +459,7 @@ with tempfile.TemporaryDirectory() as d:
             with wave.open(path) as w:
                 pcm = array("h", w.readframes(w.getnframes()))[0::2][14400:38400]
             r.append(10 * math.log10(sum((pcm[i] - pcm[i - 1]) ** 2 for i in range(1, len(pcm))) / sum(v * v for v in pcm)))
-        good = r[1] - r[0] > 1.2
+        good = r[1] - r[0] > (2.6 if prog == 68 else 1.2)
         ok &= good
         print(f"{'PASS' if good else 'FAIL'}  {name}: {r[1] - r[0]:.1f} dB brighter at full force")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
