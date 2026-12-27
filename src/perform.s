@@ -555,6 +555,8 @@ perf_rec_write:
 
 .balign 16
 .Lmx_mute: .float .95, .95, .95, .95, 55, 55, 55, 55     /* corner; makeup */
+.balign 16
+.Lmx_bass: .float .035, .035, .035, .035, 1.8, 1.8, 1.8, 1.8     /* contrabass low-pass near 270 Hz; makeup */
 /* .Lmix_add(rdi = s16 stereo, esi = frames): add one part to the float mix with its channel volume and pan */
 .Lmix_add:
     mov rax, [rbp + SG_POS] ; mov rdx, [rbp + SG_MIX] ; lea rdx, [rdx + rax*8]
@@ -564,11 +566,15 @@ perf_rec_write:
     mov rcx, [rbp + SG_CAP] ; sub rcx, rax ; cmp rsi, rcx ; cmova rsi, rcx
     add rax, rsi ; mov [rbp + SG_POS], rax ; cmp rax, [rbp + SG_LEN] ; jbe .Lma_t ; mov [rbp + SG_LEN], rax
 .Lma_t: test esi, esi ; jz .Lma_d
-    xorps xmm5, xmm5 ; xorps xmm6, xmm6 ; cmp DWORD PTR [rip + dsp_reed], 12 ; jne .Lma_l
+    xorps xmm5, xmm5 ; xorps xmm6, xmm6 ; cmp DWORD PTR [rip + dsp_reed], 14 ; je 1f ; cmp DWORD PTR [rip + dsp_reed], 12 ; jne .Lma_l
+1:
     test rax, rax ; jz .Lma_l ; movq xmm5, QWORD PTR [rip + perf_mute] ; movq xmm6, QWORD PTR [rip + perf_mute + 8]
 .Lma_l:
     movaps xmm1, xmm2 ; subps xmm1, xmm3 ; mulps xmm1, xmm4 ; addps xmm3, xmm1
     movd xmm0, [rdi] ; pmovsxwd xmm0, xmm0 ; cvtdq2ps xmm0, xmm0
+    cmp DWORD PTR [rip + dsp_reed], 14 ; jne .Lma_nb
+    subps xmm0, xmm5 ; mulps xmm0, [rip + .Lmx_bass] ; addps xmm5, xmm0 ; movaps xmm0, xmm5 ; mulps xmm0, [rip + .Lmx_bass + 16]   /* a big wooden body: little bow hiss on top */
+.Lma_nb:
     cmp DWORD PTR [rip + dsp_reed], 12 ; jne .Lma_om
     /* a mute in the bell: two one-pole high-passes take the body out and leave a nasal top */
     movaps xmm1, xmm0 ; mulps xmm5, [rip + .Lmx_mute] ; subps xmm0, xmm5 ; movaps xmm5, xmm1
@@ -638,7 +644,8 @@ perf_rec_write:
 .Lse_two:
     /* A flute is much the same loudness soft or hard (about 5 dB in recordings): narrow its velocities around 90 */
     mov ecx, r13d ; and ecx, 0xF0 ; cmp ecx, 0x90 ; jne .Lse_nfl ; test eax, eax ; jz .Lse_nfl
-    mov ecx, r13d ; and ecx, 15 ; movzx ecx, BYTE PTR [rbp + SG_PROG + rcx] ; sub ecx, 72 ; cmp ecx, 7 ; ja .Lse_nfl
+    mov ecx, r13d ; and ecx, 15 ; movzx ecx, BYTE PTR [rbp + SG_PROG + rcx] ; cmp ecx, 43 ; jne 1f ; lea ecx, [rax + rax + 90] ; imul ecx, ecx, 21846 ; shr ecx, 16 ; mov eax, ecx ; jmp .Lse_nfl   /* contrabass: two thirds */
+1:  sub ecx, 72 ; cmp ecx, 7 ; ja .Lse_nfl
     lea ecx, [rax + rax*2 + 450] ; shr ecx, 3 ; mov eax, ecx
 .Lse_nfl:
     cmp DWORD PTR [rbp + SG_MODE], SM_MIX ; jne .Lse_now
@@ -774,6 +781,7 @@ perf_rec_write:
     mov eax, 10 ; cmp edx, 14 ; je 3f
     mov eax, 12 ; cmp edx, 59 ; je 3f
     mov eax, 13 ; cmp edx, 57 ; je 3f
+    mov eax, 14 ; cmp edx, 43 ; je 3f
     mov eax, 7 ; cmp edx, 12 ; je 3f
     mov eax, 4 ; cmp edx, 58 ; je 3f
     mov eax, 5 ; cmp edx, 21 ; je 3f

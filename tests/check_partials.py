@@ -437,6 +437,17 @@ with tempfile.TemporaryDirectory() as d:
     good = r[1] - r[0] > 1.5
     ok &= good
     print(f"{'PASS' if good else 'FAIL'}  trombone: {r[1] - r[0]:.1f} dB brighter at full force")
+    # A contrabass (GM 43) is dark: recordings have a centroid under twice the note. Ours sat well above.
+    t = bytes([0, 0xC0, 43, 0, 0x90, 55, 90, 0x8f, 0, 0x80, 55, 0, 0, 0xff, 0x2f, 0])
+    with open(mid, "wb") as f:
+        f.write(b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480) + b"MTrk" + struct.pack(">I", len(t)) + t)
+    subprocess.run([BIN, "--render", path, "--midi", mid, "--parts", "auto", "--preset", "517"], check=True, stdout=subprocess.DEVNULL)
+    with wave.open(path) as w:
+        pcm = array("h", w.readframes(w.getnframes()))[0::2][14400:38400]
+    r = 10 * math.log10(sum((pcm[i] - pcm[i - 1]) ** 2 for i in range(1, len(pcm))) / sum(v * v for v in pcm))
+    good = r < -21
+    ok &= good
+    print(f"{'PASS' if good else 'FAIL'}  contrabass: brightness {r:.1f} dB")
     # Recorded piano C4 (three pianos): partial 4 lies 16 dB under the octave, which is as strong as the fundamental.
     drop, h = pluck(0, 60)
     good = abs(h[2]) < 9 and h[4] - h[2] < -11
