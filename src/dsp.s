@@ -4467,7 +4467,9 @@ dsp_phys1_note_on:
 .Lp1no_hbri:
     vmovss  xmm1, [rbp - 128] ; vdivss xmm0, xmm1, xmm0 ; vbroadcastss ymm0, xmm0 ; vmovaps ymm14, ymm0
     vmulps  ymm0, ymm0, [rip + p1_e4_nm1_vec] ; vmulps ymm0, ymm0, ymm0 ; vaddps ymm0, ymm0, [rip + v_one]
-    vmulps  ymm1, ymm5, [rip + p1_e4_harp_w] ; vdivps ymm0, ymm1, ymm0
+    lea     rax, [rip + p1_e4_harp_w] ; cmp BYTE PTR [rip + dsp_guitar], 4 ; jne .Lp1no_mg ; lea rax, [rip + p1_mg_w]
+.Lp1no_mg:
+    vmulps  ymm1, ymm5, [rax] ; vdivps ymm0, ymm1, ymm0
     vmulss  xmm2, xmm13, xmm0 ; vblendps ymm0, ymm0, ymm2, 1
     vbroadcastss ymm1, [rbp + 28] ; vmulps ymm0, ymm0, ymm1 ; vmulps ymm0, ymm0, ymm8
     vmovaps [r12 + VE4_PAMP], ymm0
@@ -8734,6 +8736,7 @@ dsp_apply_params:
 
 .section .rodata
 .balign 4
+p1_mg_w:    .float 1.0, 0.19, 0.07, 0.04, 0.09, 0.07, 0.05, 0.03   /* palm-muted guitar */
 p1_tp_dec:  .float 6.0
 p1_gt_dec:  .float 5.0
 p1_gt_bri:  .float 0.22
@@ -8742,4 +8745,4 @@ p1_eb_dec:  .float 0.13
 p1_eb_pk:   .float 0.32, 0.4, 0.12, 0.03   /* electric bass: a stronger third partial */
 .section .bss
 .globl dsp_guitar
-dsp_guitar: .zero 1                      /* 1: a General MIDI guitar part, 2: an electric bass part, 3: timpani, set while a song plays one */
+dsp_guitar: .zero 1                      /* 1: a General MIDI guitar part, 2: an electric bass part, 3: timpani, 4: muted guitar, set while a song plays one */
